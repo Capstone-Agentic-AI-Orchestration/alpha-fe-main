@@ -20,7 +20,11 @@ export function inquiryFor(item: Pick<PmCentralIntakeItem, 'kind' | 'status' | '
   return item.kind === 'project_proposal' ? 'For a new project' : 'Project not decided';
 }
 
-/** The reference people can read aloud: "INQ-02D05BE4" rather than all 36 characters. */
+/**
+ * The reference people can read aloud: "INQ-02D05BE4" rather than all 36 characters.
+ * The client's success screen, the PM inbox and the backend acknowledgment email
+ * all show this same 8-character form.
+ */
 export function shortReference(reference: string | undefined): string | null {
   if (!reference) return null;
   const match = /^INQ-([A-F0-9]{8})[A-F0-9]*$/i.exec(reference);

@@ -45,7 +45,8 @@ export function PmInquiriesPage() {
   const started = useRef<PmIntakeProjectStart | null>(null);
 
   // Whether starting a project from a public inquiry also invites its sender to the client portal.
-  const [inviteClient, setInviteClient] = useState(true);
+  // Off by default: the address is unverified, so the PM ticks it once they know it is right.
+  const [inviteClient, setInviteClient] = useState(false);
   const invited = useRef<ClientInviteOutcome | null>(null);
 
   const openTicket = (ticketId: string, reference?: string) => setOpenRequest({ ticketId, reference });
@@ -108,7 +109,7 @@ export function PmInquiriesPage() {
         onStartNewProject={item => {
           started.current = null;
           invited.current = null;
-          setInviteClient(true);
+          setInviteClient(false);
           setDiscoverySummary(startOperations.current.get(item.id)?.summary ?? '');
           setStartFor(item);
         }}

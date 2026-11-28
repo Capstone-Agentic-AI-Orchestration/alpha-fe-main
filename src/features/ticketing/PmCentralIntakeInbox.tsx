@@ -1,14 +1,16 @@
 import './pmTickets.css';
 import { PmQueueSelect } from './PmQueueSelect';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { AlertCircle, ArrowLeft, CalendarDays, CheckCircle2, Copy, FolderPlus, Inbox, Rocket, Mail, MessageSquare, PanelLeftClose, PanelLeftOpen, RefreshCw, Search, Send, UserRound, XCircle } from 'lucide-react';
+import { AlertCircle, ArrowLeft, CalendarDays, CheckCircle2, Copy, FolderPlus, Inbox, Rocket, Mail, MessageSquare, PanelLeftClose, PanelLeftOpen, Pencil, RefreshCw, Search, Send, UserRound, XCircle } from 'lucide-react';
 import { acceptOutcome, handledOutcome, inquiryContact, inquiryFor, inquiryKind, inquiryStatus, shortReference } from './inquiryPresentation';
 import { Button } from '@/shared/components/ui/button';
 import { Skeleton, SkeletonRegion } from '@/shared/components/ui/skeleton';
 import { ApiRequestError } from '@/shared/services/apiService';
-import { pmTicketApi, type PmCentralIntakeItem, type PmIntakeProjectChoice, type PmIntakeProjectStart } from './pmApi';
+import { pmTicketApi, type PmCentralIntakeItem, type PmIntakeProjectChoice, type PmIntakeProjectStart, type PmTicketInvitationReceipt } from './pmApi';
 import { secondary } from './ticketUi';
 import { InviteClientOption } from './InviteClientOption';
+import { InquiryEmailEditor } from './InquiryEmailEditor';
+import { inviteClientToPortal, inviteOutcomeText } from './clientInvite';
 
 interface CentralIntakeApi {
   listCentralIntakes(after?: string | null, filter?: 'pending' | 'handled'): ReturnType<typeof pmTicketApi.listCentralIntakes>;
@@ -16,6 +18,15 @@ interface CentralIntakeApi {
   clarifyCentralIntake?(intakeId: string, operationId: string, body: string): ReturnType<typeof pmTicketApi.clarifyCentralIntake>;
   declineCentralIntake(intakeId: string, operationId: string, reason?: string | null): ReturnType<typeof pmTicketApi.declineCentralIntake>;
   startProjectFromIntake?(intakeId: string, operationId: string, project: PmIntakeProjectChoice, clientVisible: boolean): ReturnType<typeof pmTicketApi.startProjectFromIntake>;
+  correctCentralIntakeEmail?(intakeId: string, email: string): ReturnType<typeof pmTicketApi.correctCentralIntakeEmail>;
+}
+
+/** Invite the sender of an accepted website inquiry from the inbox, e.g. after fixing their email. */
+const inviteFromInbox = (ticketId: string) => inviteClientToPortal(pmTicketApi, ticketId);
+
+function inviteError(error: unknown): string {
+  if (error instanceof ApiRequestError && (error.status === 409 || error.status === 503) && error.message) return error.message;
+  return 'The invitation could not be sent. Check your connection and try again.';
 }
 
 function friendlyError(error: unknown): string {
@@ -54,7 +65,7 @@ function formatCompactDate(value: string): string {
 
 // eslint-disable-next-line sonarjs/cognitive-complexity -- existing inbox; this change adds the initial selection and moves display rules into inquiryPresentation
 export function PmCentralIntakeInbox({ workspaceName, workspaceId, workspaceCanReview, onAccepted, api = pmTicketApi, refreshToken, initialSelection = null,
-  onStartNewProject, projects = [], onProjectStarted, onOpenTicket, onOpenProject }: {
+  onStartNewProject, projects = [], onProjectStarted, onOpenTicket, onOpenProject, sendInvitation = inviteFromInbox }: {
   workspaceName: string | null;
   workspaceId: string | null;
   workspaceCanReview: boolean;
@@ -74,6 +85,8 @@ export function PmCentralIntakeInbox({ workspaceName, workspaceId, workspaceCanR
   /** Open what a handled inquiry became. */
   onOpenTicket?: (ticketId: string, reference?: string) => void;
   onOpenProject?: (projectId: string) => void;
+  /** Invite an accepted website inquiry's sender to the client portal. */
+  sendInvitation?: (ticketId: string) => Promise<PmTicketInvitationReceipt>;
 }) {
   const [items, setItems] = useState<PmCentralIntakeItem[]>([]);
   const [filter, setFilter] = useState<'pending' | 'handled'>(initialSelection?.view ?? 'pending');
@@ -92,7 +105,11 @@ export function PmCentralIntakeInbox({ workspaceName, workspaceId, workspaceCanR
   const [confirmingDecline, setConfirmingDecline] = useState(false);
   const [choosingExisting, setChoosingExisting] = useState(false);
   const [existingChoice, setExistingChoice] = useState('');
-  const [inviteClient, setInviteClient] = useState(true);
+  // Off by default: a website inquiry's email is unverified, so the PM checks it before inviting.
+  const [inviteClient, setInviteClient] = useState(false);
+  const [editingEmail, setEditingEmail] = useState(false);
+  const [emailNotice, setEmailNotice] = useState('');
+  const [inviting, setInviting] = useState(false);
   const startOperations = useRef(new Map<string, string>());
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
@@ -276,8 +293,33 @@ export function PmCentralIntakeInbox({ workspaceName, workspaceId, workspaceCanR
     setSelectedId(id);
     setNavigationCollapsed(false);
     setNewIds(current => { const next = new Set(current); next.delete(id); return next; });
-    setDeclineReason(''); setConfirmingDecline(false); setChoosingExisting(false); setExistingChoice(''); setInviteClient(true);
-    setClarifying(false); setClarificationDraft('');
+    setDeclineReason(''); setConfirmingDecline(false); setChoosingExisting(false); setExistingChoice(''); setInviteClient(false);
+    setClarifying(false); setClarificationDraft(''); setEditingEmail(false); setEmailNotice('');
+  };
+
+  /** Fix a mistyped address; the list shows the new one at once. Errors are shown by the editor. */
+  const correctEmail = async (email: string) => {
+    if (!selected || !api.correctCentralIntakeEmail) return;
+    const result = await api.correctCentralIntakeEmail(selected.id, email);
+    setItems(current => {
+      const next = current.map(item => item.id === result.intakeId ? { ...item, email: result.email } : item);
+      itemsRef.current = next;
+      return next;
+    });
+    setEditingEmail(false);
+    setEmailNotice(result.invitationCancelled
+      ? `Email changed to ${result.email}. The invitation to the old address was cancelled; send a new one below.`
+      : `Email changed to ${result.email}.`);
+  };
+
+  const inviteSender = async () => {
+    if (!selected?.acceptedTicketId || inviting) return;
+    setInviting(true); setError('');
+    try {
+      const sent = await sendInvitation(selected.acceptedTicketId);
+      setEmailNotice(inviteOutcomeText(selected.email, { sent }));
+    } catch (sendError) { setError(inviteError(sendError)); }
+    finally { setInviting(false); }
   };
 
   /** Add the inquiry to a project that exists, or open its request with no project yet. */
@@ -434,10 +476,17 @@ export function PmCentralIntakeInbox({ workspaceName, workspaceId, workspaceCanR
               <li title={selected.kind === 'project_proposal' ? 'Signed-in client account' : 'Sent from the public website form'}>
                 <Mail size={13} aria-hidden="true" />{selected.email}
                 <span className={selected.kind === 'project_proposal' ? 'is-verified' : 'is-unverified'}>{selected.kind === 'project_proposal' ? 'Verified' : 'Not verified'}</span>
+                {selected.kind === 'public_inquiry' && selected.status !== 'declined' && api.correctCentralIntakeEmail && !editingEmail
+                  && <button type="button" onClick={() => { setEditingEmail(true); setEmailNotice(''); }} disabled={accepting || declining || inviting}
+                    className="inline-flex items-center gap-1 rounded px-1 text-[11px] font-medium text-link hover:underline disabled:opacity-50">
+                    <Pencil size={11} aria-hidden="true" />Change</button>}
               </li>
               {selected.company && <li><UserRound size={13} aria-hidden="true" />{selected.company}</li>}
               <li><CalendarDays size={13} aria-hidden="true" />{selected.requestedDeadline ? `Target ${selected.requestedDeadline}` : 'No target date'}</li>
             </ul>
+            {editingEmail && <InquiryEmailEditor key={selected.id} email={selected.email} accepted={selected.status === 'accepted'}
+              onSave={correctEmail} onCancel={() => setEditingEmail(false)} />}
+            {emailNotice && <p role="status" className="text-xs text-content-secondary">{emailNotice}</p>}
             <section className="pm-inquiries__section" aria-label={descriptionHeading}>
               <h3>{descriptionHeading}</h3>
               <p className="pm-inquiries__description">{selected.description}</p>
@@ -520,6 +569,10 @@ export function PmCentralIntakeInbox({ workspaceName, workspaceId, workspaceCanR
             {(selected.acceptedTicketId || selected.acceptedProjectId) && <p className="flex flex-wrap gap-3">
               {selected.acceptedTicketId && onOpenTicket && <button type="button" onClick={() => onOpenTicket(selected.acceptedTicketId!, selected.acceptedTicketReference ?? undefined)} className="font-medium text-link hover:underline">Open request</button>}
               {selected.acceptedProjectId && onOpenProject && <button type="button" onClick={() => onOpenProject(selected.acceptedProjectId!)} className="font-medium text-link hover:underline">Open project</button>}
+              {selected.kind === 'public_inquiry' && selected.acceptedTicketId && <button type="button" onClick={() => void inviteSender()} disabled={inviting || editingEmail}
+                className="inline-flex items-center gap-1 font-medium text-link hover:underline disabled:opacity-50">
+                {inviting ? <RefreshCw size={12} className="animate-spin" aria-hidden="true" /> : <Send size={12} aria-hidden="true" />}
+                {inviting ? 'Sending invitation…' : `Invite ${selected.email} to the client portal`}</button>}
             </p>}
             {selected.status === 'declined' && selected.kind === 'public_inquiry' && <p>{selected.outcomeEmailStatus === 'delivered'
               ? 'Outcome email accepted by the provider; inbox delivery is not confirmed.'

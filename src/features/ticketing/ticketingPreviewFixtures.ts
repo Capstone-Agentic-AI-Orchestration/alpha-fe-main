@@ -376,6 +376,14 @@ export const pmPreviewIntakeApi = {
   async declineCentralIntake(): Promise<never> {
     throw new Error('Inquiry changes are disabled in the local UI preview.');
   },
+  /** Kept in memory only, so the "Change email" flow can be tried in the preview. */
+  async correctCentralIntakeEmail(intakeId: string, email: string) {
+    await previewDelay();
+    const item = DEMO_INQUIRIES.find(inquiry => inquiry.id === intakeId && inquiry.kind === 'public_inquiry');
+    if (!item) throw new Error('This inquiry is not in the preview.');
+    item.email = email;
+    return { intakeId, email, invitationCancelled: false };
+  },
 };
 
 export function createClientPreviewModel() {
