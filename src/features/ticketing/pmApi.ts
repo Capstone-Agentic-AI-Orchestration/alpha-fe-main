@@ -305,6 +305,8 @@ export interface PmIntakeProjectStart {
 export interface PmCentralIntakePage { items: PmCentralIntakeItem[]; nextCursor: string | null }
 export interface PmCentralIntakeAcceptance { ticketId: string; workspaceId: string; reference: string; operationId: string }
 export interface PmCentralIntakeDecline { intakeId: string; operationId: string; status: 'declined' }
+/** A fixed inquiry email. `invitationCancelled`: an invite to the old address was stopped. */
+export interface PmCentralIntakeEmailCorrection { intakeId: string; email: string; invitationCancelled: boolean }
 export interface PmCentralIntakeClarify { intakeId: string; operationId: string; status: 'awaiting_client' }
 export type PmTicketInvitationEmailReceipt = PmTicketInvitationReceipt;
 
@@ -437,6 +439,17 @@ export const pmTicketApi = {
     const row = value as Record<string, unknown>;
     if (row.intakeId !== intakeId || row.operationId !== operationId || row.status !== 'declined') throw new Error('Inquiry decline response is invalid.');
     return { intakeId, operationId, status: 'declined' };
+  },
+  async correctCentralIntakeEmail(intakeId: string, email: string): Promise<PmCentralIntakeEmailCorrection> {
+    const value = await apiService.ticketRequest<unknown>(`/tickets/intakes/${encodeId(intakeId)}/email`, {
+      method: 'POST', body: JSON.stringify({ schemaVersion: 1, email }),
+    });
+    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Email change response is invalid.');
+    const row = value as Record<string, unknown>;
+    if (row.intakeId !== intakeId || typeof row.email !== 'string' || !row.email || typeof row.invitationCancelled !== 'boolean') {
+      throw new Error('Email change response is invalid.');
+    }
+    return { intakeId, email: row.email, invitationCancelled: row.invitationCancelled };
   },
   async clarifyCentralIntake(intakeId: string, operationId: string, body: string): Promise<PmCentralIntakeClarify> {
     const value = await apiService.ticketRequest<unknown>(`/tickets/intakes/${encodeId(intakeId)}/clarify`, {

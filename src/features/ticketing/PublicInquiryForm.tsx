@@ -5,6 +5,7 @@ import type { PublicTicketInquiryPayload, PublicTicketInquiryResponse } from './
 import { PublicTicketIntakeApiError } from './publicIntakeApi';
 import { composeInquiryDescription, INQUIRY_DETAILS_MAX_LENGTH, INQUIRY_LINKS_MAX_LENGTH } from './inquiryDetails';
 import { shortReference } from './inquiryPresentation';
+import { EMAIL_PATTERN } from './publicIntakeContract';
 import { useClientPageMotion } from './publicClient/useClientPageMotion';
 
 /** The backend stores one `fullName` (max 160), so the two parts plus a space must fit. */
@@ -69,7 +70,9 @@ export function PublicInquiryForm({ onSubmit, onCancel, submissionEnabled = fals
       <div className="public-inquiry-intro" data-public-arrival><h1>Tell us what you need<span>.</span></h1></div>
       {status}
     </div>
-    <form aria-label="Project inquiry" aria-busy={isSubmitting} className="ca-form iq-form" onInvalidCapture={() => setValidationError('Please complete the required fields and use a valid email address.')} onInput={() => { setValidationError(''); setError(''); }} onSubmit={event => {
+    <form aria-label="Project inquiry" aria-busy={isSubmitting} className="ca-form iq-form" onInvalidCapture={event => setValidationError((event.target as HTMLInputElement).type === 'email'
+      ? 'Check your email address. Use the full address, like name@example.com, so the project manager can reach you.'
+      : 'Please complete the required fields and use a valid email address.')} onInput={() => { setValidationError(''); setError(''); }} onSubmit={event => {
       event.preventDefault();
       if (!submissionEnabled || submissionInFlight.current || submitted) return;
       submissionInFlight.current = true;
@@ -109,7 +112,7 @@ export function PublicInquiryForm({ onSubmit, onCancel, submissionEnabled = fals
       <label className="ca-field"><span>Company <span>(optional)</span></span>
         <input maxLength={160} autoComplete="organization" disabled={fieldsDisabled} value={company} onChange={event => { setCompany(event.target.value); operationId.current = crypto.randomUUID(); }} /></label>
       <label className="ca-field"><span>Email</span>
-        <input type="email" required maxLength={254} autoComplete="email" disabled={fieldsDisabled} value={email} onChange={event => { setEmail(event.target.value); operationId.current = crypto.randomUUID(); }} /></label>
+        <input type="email" required maxLength={254} pattern={EMAIL_PATTERN} title="Use the full address, like name@example.com" autoComplete="email" disabled={fieldsDisabled} value={email} onChange={event => { setEmail(event.target.value); operationId.current = crypto.randomUUID(); }} /></label>
       <label className="ca-field iq-wide"><span>What do you need?</span>
         <input required maxLength={160} disabled={fieldsDisabled} value={title} onChange={event => { setTitle(event.target.value); operationId.current = crypto.randomUUID(); }} placeholder="A short summary" /></label>
       <label className="ca-field iq-wide iq-details"><span>Details</span>
@@ -120,7 +123,7 @@ export function PublicInquiryForm({ onSubmit, onCancel, submissionEnabled = fals
       {error && <p role="alert" className="ca-error iq-wide">{error}</p>}
       {validationError && <p role="alert" className="ca-error is-warning iq-wide">{validationError}</p>}
       {outcomeUnknown && <p role="status" className="ca-error is-warning iq-wide">We couldn’t confirm it was received. Use “Check inquiry status” before trying again.</p>}
-      {submitted && <p role="status" className="ca-error is-success iq-wide">Inquiry received{publicReference ? <> · reference <span className="font-mono" title={publicReference}>{shortReference(publicReference)}</span></> : ''}. The project manager will be in touch.</p>}
+      {submitted && <p role="status" className="ca-error is-success iq-wide">Inquiry received{publicReference ? <> · reference <span className="font-mono" title={publicReference}>{shortReference(publicReference)}</span></> : ''}. The project manager will reply to <strong className="break-all">{email.trim()}</strong>. If that address is wrong, send the inquiry again with the right one.</p>}
       <div className="iq-actions iq-wide">
         <p>{!submitted && !submissionEnabled && unavailableMessage ? unavailableMessage : null}</p>
         <div><button type="button" onClick={cancel} className="ca-link iq-cancel min-h-[44px]" disabled={locked}>Cancel</button><button className="ca-submit min-h-[44px]" type="submit" disabled={!submissionEnabled || isSubmitting || submitted}><span className="ca-submit-text">{isSubmitting ? 'Submitting…' : submitted ? 'Inquiry received' : outcomeUnknown ? 'Check inquiry status' : 'Submit inquiry'}</span><span className="ca-submit-icon"><Send size={15} /></span></button></div>
