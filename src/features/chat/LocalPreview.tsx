@@ -6,6 +6,26 @@ import type { LocalPreview } from '@/shared/types/localPreview';
 
 const surfaceValue = (record: LocalPreview) => ({ id: record.id, capability: record.capability });
 
+type Area = { left: number; top: number; right: number; bottom: number };
+
+/**
+ * Whether an open dialog, menu or expanded section covers the preview area. The preview is a native
+ * view drawn above the page, so anything over it must take it away; anything elsewhere must not.
+ * Asking only "is any menu open anywhere" kept the preview blank while another tab, hidden but
+ * still mounted, had a section open (a project's build history, for one), and while the chat's own
+ * preview card showed its menu in the other column.
+ */
+export function previewCovered(doc: Document, area: Area): boolean {
+  const candidates = doc.querySelectorAll<HTMLElement>('[role="dialog"], [role="menu"], [role="listbox"], details[open] > :not(summary)');
+  for (const element of candidates) {
+    if (element.closest('[hidden]') || !element.getClientRects().length) continue;
+    const box = element.getBoundingClientRect();
+    if (box.width <= 0 || box.height <= 0) continue;
+    if (box.left < area.right && box.right > area.left && box.top < area.bottom && box.bottom > area.top) return true;
+  }
+  return false;
+}
+
 /**
  * The message a preview card belongs under, so it stays in place in the conversation.
  * It was drawn after every message and so stayed at the bottom however long the chat
@@ -31,6 +51,8 @@ export function useLocalPreviews(threadId: string | undefined, scope: string, en
   const [data, setData] = useState<{ scope: string; records: LocalPreview[] }>({ scope, records: [] });
   const [error, setError] = useState('');
   const callback = useRef(onRequested); callback.current = onRequested;
+  // Which conversation and account the latest render is for; read when an effect is torn down.
+  const current = useRef({ threadId, scope }); current.current = { threadId, scope };
   const live = useRef<LocalPreview[]>([]);
   const generation = useRef(0);
   useEffect(() => {
@@ -55,8 +77,12 @@ export function useLocalPreviews(threadId: string | undefined, scope: string, en
     return () => {
       cancelled = true; clearInterval(timer);
       const records = live.current;
-      // Main owns these capabilities, so stopping still works after account/workspace switches.
-      for (const record of records) if (['starting', 'ready'].includes(record.state)) void desktop?.localPreview?.('stop', surfaceValue(record)).catch(() => {});
+      // Leaving the tab only hides the preview; its server keeps running so coming back shows the
+      // website again, and the engine stops a preview nobody checks on for two minutes. Another
+      // conversation, workspace or account stops it. Main owns these capabilities, so stopping
+      // still works after account/workspace switches.
+      const moved = current.current.threadId !== threadId || current.current.scope !== scope;
+      if (moved) for (const record of records) if (['starting', 'ready'].includes(record.state)) void desktop?.localPreview?.('stop', surfaceValue(record)).catch(() => {});
       if (generation.current === version) live.current = [];
     };
   }, [threadId, scope, enabled]);
@@ -79,6 +105,7 @@ export function WebPreviewCard({ record, onOpen }: { record: LocalPreview; onOpe
 function NativePreview({ record, blocked }: { record: LocalPreview; blocked: boolean }) {
   const container = useRef<HTMLDivElement>(null);
   const [error, setError] = useState('');
+  const [covered, setCovered] = useState(false);
   useEffect(() => {
     if (blocked || !desktop?.localPreview) return;
     let cancelled = false;
@@ -86,7 +113,9 @@ function NativePreview({ record, blocked }: { record: LocalPreview; blocked: boo
     const update = () => {
       const node = container.current; if (!node || cancelled || pending) return;
       const rect = node.getBoundingClientRect();
-      const obscured = Boolean(document.querySelector('[role="dialog"], [role="menu"], details[open]')) || document.hidden;
+      const overlap = previewCovered(document, rect);
+      setCovered(overlap);
+      const obscured = overlap || document.hidden;
       pending = true;
       const job = obscured ? desktop!.localPreview!('detach') : desktop!.localPreview!('attach', { ...surfaceValue(record), bounds: { x: rect.x, y: rect.y, width: rect.width, height: rect.height } });
       void job.then(() => { if (!cancelled) setError(''); }).catch(error => { if (!cancelled) setError(error.message); }).finally(() => { pending = false; });
@@ -97,7 +126,7 @@ function NativePreview({ record, blocked }: { record: LocalPreview; blocked: boo
     const timer = setInterval(update, 2000); update();
     return () => { cancelled = true; observer.disconnect(); mutations.disconnect(); window.removeEventListener('resize', update); document.removeEventListener('visibilitychange', update); clearInterval(timer); void desktop?.localPreview?.('detach').catch(() => {}); };
   }, [record.id, record.capability, blocked]);
-  return <div ref={container} aria-label="Local website preview" className="relative min-h-40 flex-1 bg-white">{error && <p role="alert" className="p-4 text-xs text-status-danger">{error}</p>}{blocked && <p className="p-4 text-xs text-content-muted">Preview hidden while a dialog is open.</p>}</div>;
+  return <div ref={container} aria-label="Local website preview" className="relative min-h-40 flex-1 bg-white">{error && <p role="alert" className="p-4 text-xs text-status-danger">{error}</p>}{(blocked || covered) && <p className="p-4 text-xs text-content-muted">Preview hidden while a menu or dialog is open over it.</p>}</div>;
 }
 
 /**
