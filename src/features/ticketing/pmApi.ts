@@ -291,6 +291,8 @@ export interface PmCentralIntakeItem {
   clarificationMessages?: PmCentralIntakeMessage[];
   handledAt?: string | null;
   outcomeEmailStatus?: 'pending' | 'retry' | 'leased' | 'delivered' | 'dead' | null;
+  /** When the sender confirmed this address with the emailed code; null for older inquiries or after a PM change. */
+  emailConfirmedAt?: string | null;
   id: string; publicReference?: string; fullName: string; email: string; company: string | null; title: string;
   description: string; requestedDeadline: string | null; submittedAt: string;
   /** Accepted into this workspace: the request it became, and that request's project once linked. */
@@ -402,6 +404,7 @@ export const pmTicketApi = {
         ...(row.status !== undefined ? { status: row.status as PmCentralIntakeItem['status'] } : {}),
         ...(row.handledAt !== undefined ? { handledAt: row.handledAt as string | null } : {}),
         ...(row.outcomeEmailStatus !== undefined ? { outcomeEmailStatus: row.outcomeEmailStatus as PmCentralIntakeItem['outcomeEmailStatus'] } : {}),
+        emailConfirmedAt: typeof row.emailConfirmedAt === 'string' && Number.isFinite(Date.parse(row.emailConfirmedAt)) ? row.emailConfirmedAt : null,
         ...acceptedOutcome(row) };
     });
     return { items, nextCursor: page.nextCursor as string | null };

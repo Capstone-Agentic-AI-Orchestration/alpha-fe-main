@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Send, ShieldCheck } from 'lucide-react';
 import { PUBLIC_TICKET_INQUIRY_SCHEMA_VERSION } from './publicIntakeContract';
-import type { PublicTicketInquiryPayload, PublicTicketInquiryResponse } from './publicIntakeContract';
+import type { PublicInquiryConfirmation, PublicTicketInquiryPayload, PublicTicketInquiryResponse } from './publicIntakeContract';
+import { InquiryEmailCodeStep } from './InquiryEmailCodeStep';
 import { PublicTicketIntakeApiError } from './publicIntakeApi';
 import { composeInquiryDescription, INQUIRY_DETAILS_MAX_LENGTH, INQUIRY_LINKS_MAX_LENGTH } from './inquiryDetails';
 import { shortReference } from './inquiryPresentation';
@@ -41,6 +42,8 @@ export function PublicInquiryForm({ onSubmit, onCancel, submissionEnabled = fals
   const [outcomeUnknown, setOutcomeUnknown] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [publicReference, setPublicReference] = useState<string | null>(null);
+  /** Set when the inquiry waits for the emailed code; the code step replaces the form. */
+  const [confirmation, setConfirmation] = useState<PublicInquiryConfirmation | null>(null);
   const motionRef = useClientPageMotion();
   const locked = isSubmitting || outcomeUnknown;
   const fieldsDisabled = locked || submitted;
@@ -70,7 +73,8 @@ export function PublicInquiryForm({ onSubmit, onCancel, submissionEnabled = fals
       <div className="public-inquiry-intro" data-public-arrival><h1>Tell us what you need<span>.</span></h1></div>
       {status}
     </div>
-    <form aria-label="Project inquiry" aria-busy={isSubmitting} className="ca-form iq-form" onInvalidCapture={event => setValidationError((event.target as HTMLInputElement).type === 'email'
+    {confirmation ? <InquiryEmailCodeStep confirmation={confirmation} publicReference={publicReference} onConfirmed={() => setSubmitted(true)} />
+    : <form aria-label="Project inquiry" aria-busy={isSubmitting} className="ca-form iq-form" onInvalidCapture={event => setValidationError((event.target as HTMLInputElement).type === 'email'
       ? 'Check your email address. Use the full address, like name@example.com, so the project manager can reach you.'
       : 'Please complete the required fields and use a valid email address.')} onInput={() => { setValidationError(''); setError(''); }} onSubmit={event => {
       event.preventDefault();
@@ -93,7 +97,9 @@ export function PublicInquiryForm({ onSubmit, onCancel, submissionEnabled = fals
           retryPayload.current = null;
           setOutcomeUnknown(false);
           setPublicReference(result && 'publicReference' in result ? result.publicReference ?? null : null);
-          setSubmitted(true);
+          // Leaving before the code is entered still asks first: until then nothing reaches the PM.
+          const pending = result && 'confirmation' in result ? result.confirmation ?? null : null;
+          if (pending) setConfirmation(pending); else setSubmitted(true);
         }).catch(err => {
           const uncertain = err instanceof PublicTicketIntakeApiError && err.retryWithSameOperationId;
           setOutcomeUnknown(uncertain);
@@ -123,12 +129,12 @@ export function PublicInquiryForm({ onSubmit, onCancel, submissionEnabled = fals
       {error && <p role="alert" className="ca-error iq-wide">{error}</p>}
       {validationError && <p role="alert" className="ca-error is-warning iq-wide">{validationError}</p>}
       {outcomeUnknown && <p role="status" className="ca-error is-warning iq-wide">We couldn’t confirm it was received. Use “Check inquiry status” before trying again.</p>}
-      {submitted && <p role="status" className="ca-error is-success iq-wide">Inquiry received{publicReference ? <> · reference <span className="font-mono" title={publicReference}>{shortReference(publicReference)}</span></> : ''}. The project manager will reply to <strong className="break-all">{email.trim()}</strong>. If that address is wrong, send the inquiry again with the right one.</p>}
+      {submitted && <p role="status" className="ca-error is-success iq-wide"><span>Inquiry received{publicReference ? <> · reference <span className="whitespace-nowrap font-mono" title={publicReference}>{shortReference(publicReference)}</span></> : ''}. The project manager will reply to <strong className="break-all">{email.trim()}</strong>. If that address is wrong, send the inquiry again with the right one.</span></p>}
       <div className="iq-actions iq-wide">
         <p>{!submitted && !submissionEnabled && unavailableMessage ? unavailableMessage : null}</p>
         <div><button type="button" onClick={cancel} className="ca-link iq-cancel min-h-[44px]" disabled={locked}>Cancel</button><button className="ca-submit min-h-[44px]" type="submit" disabled={!submissionEnabled || isSubmitting || submitted}><span className="ca-submit-text">{isSubmitting ? 'Submitting…' : submitted ? 'Inquiry received' : outcomeUnknown ? 'Check inquiry status' : 'Submit inquiry'}</span><span className="ca-submit-icon"><Send size={15} /></span></button></div>
       </div>
-    </form>
+    </form>}
   </div>;
 }
 

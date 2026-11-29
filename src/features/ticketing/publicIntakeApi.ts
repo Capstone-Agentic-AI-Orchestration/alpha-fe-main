@@ -1,5 +1,5 @@
 import type {
-  PublicTicketInquiryPayload, PublicTicketInquiryRequest, PublicTicketInquiryResponse,
+  PublicInquiryCodeReceipt, PublicInquiryConfirmation, PublicTicketInquiryPayload, PublicTicketInquiryRequest, PublicTicketInquiryResponse,
 } from './publicIntakeContract';
 
 const API_ROOT = '/api/public/ticket-intakes';
@@ -72,6 +72,12 @@ function safeFailure(code: unknown, status: number): { code: string | null; mess
       retrySame: true,
     },
     ticket_intake_unavailable: { message: 'Inquiry submission is temporarily unavailable.' },
+    ticket_intake_code_invalid: { message: 'That code is not right. Check the latest email we sent and try again.' },
+    ticket_intake_code_expired: { message: 'That code has expired. Send a new code and use the latest one.' },
+    ticket_intake_code_locked: { message: 'Too many wrong codes. Send a new code to try again.' },
+    ticket_intake_confirmation_unavailable: { message: 'This inquiry can no longer be confirmed. Please send your inquiry again.' },
+    ticket_intake_resend_wait: { message: 'A code was just sent. Wait a moment before asking for another.' },
+    ticket_intake_resend_limit: { message: 'Too many codes were sent for this inquiry. Please send your inquiry again.' },
   };
   const safe = messages[code];
   return safe
@@ -156,10 +162,13 @@ export const publicTicketIntakeApi = {
     if (payload !== null && typeof payload === 'object' && !Array.isArray(payload)) {
       const receipt = payload as Record<string, unknown>;
       const keys = Object.keys(receipt);
-      if (receipt.received === true && keys.every(key => key === 'received' || key === 'publicReference')
+      const confirmation = receipt.confirmation === undefined ? undefined : confirmationReceipt(receipt.confirmation);
+      if (receipt.received === true && keys.every(key => key === 'received' || key === 'publicReference' || key === 'confirmation')
+        && confirmation !== null
         && (receipt.publicReference === undefined
           || (typeof receipt.publicReference === 'string' && /^INQ-[A-F0-9]{32}$/.test(receipt.publicReference)))) {
-        return { received: true, ...(typeof receipt.publicReference === 'string' ? { publicReference: receipt.publicReference } : {}) };
+        return { received: true, ...(typeof receipt.publicReference === 'string' ? { publicReference: receipt.publicReference } : {}),
+          ...(confirmation ? { confirmation } : {}) };
       }
     }
     throw new PublicTicketIntakeApiError(
@@ -170,7 +179,65 @@ export const publicTicketIntakeApi = {
   async submitCentral(request: PublicTicketInquiryRequest): Promise<PublicTicketInquiryResponse> {
     return publicTicketIntakeApi.submit('', request);
   },
+  /** Check the emailed code, from the inquiry page (`token`) or the email's link (`inquiry`). */
+  async confirmCode(input: { code: string } & ({ token: string } | { inquiry: string })): Promise<{ publicReference: string }> {
+    const value = await codeRequest('code', input);
+    if (value.confirmed !== true || typeof value.publicReference !== 'string' || !/^INQ-[A-F0-9]{32}$/.test(value.publicReference)) {
+      throw new PublicTicketIntakeApiError(null, 'We could not confirm the code. Please try again.');
+    }
+    return { publicReference: value.publicReference };
+  },
+  async resendCode(token: string): Promise<PublicInquiryCodeReceipt> {
+    return codeReceipt(await codeRequest('resend', { token }));
+  },
+  /** Fix a mistyped address before confirming; the new code goes to the new address. */
+  async changeEmail(token: string, email: string): Promise<PublicInquiryCodeReceipt> {
+    return codeReceipt(await codeRequest('email', { token, email }));
+  },
 };
+
+function confirmationReceipt(value: unknown): PublicInquiryConfirmation | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const row = value as Record<string, unknown>;
+  return typeof row.token === 'string' && /^[A-Za-z0-9_-]{20,200}$/.test(row.token)
+    && typeof row.email === 'string' && row.email.length > 0 && row.email.length <= 254 && typeof row.emailSent === 'boolean'
+    ? { token: row.token, email: row.email, emailSent: row.emailSent } : null;
+}
+
+function codeReceipt(value: Record<string, unknown>): PublicInquiryCodeReceipt {
+  if (typeof value.email !== 'string' || !value.email || typeof value.emailSent !== 'boolean') {
+    throw new PublicTicketIntakeApiError(null, 'We could not send a new code. Please try again.');
+  }
+  return { email: value.email, emailSent: value.emailSent };
+}
+
+/** One of the three anonymous code calls. Errors carry the server's own, user-facing reason. */
+async function codeRequest(action: 'code' | 'resend' | 'email', body: Record<string, string>): Promise<Record<string, unknown>> {
+  if (!browserOriginAllowed()) throw new PublicTicketIntakeApiError(null, 'Open Alphaexplora in its secure website to confirm your inquiry.');
+  let response: Response;
+  try {
+    response = await fetch(`${API_ROOT}/confirmation/${action}`, {
+      method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ schemaVersion: 1, ...body }),
+      credentials: 'omit', mode: 'same-origin', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer',
+      signal: AbortSignal.timeout(PUBLIC_INTAKE_TIMEOUT_MS),
+    });
+  } catch {
+    throw new PublicTicketIntakeApiError(null, 'We could not reach Alphaexplora. Check your connection and try again.');
+  }
+  let payload: unknown;
+  try { payload = await response.json(); } catch { payload = null; }
+  const value = payload !== null && typeof payload === 'object' && !Array.isArray(payload) ? payload as Record<string, unknown> : {};
+  if (!response.ok) {
+    const failure = safeFailure(value.code, response.status);
+    const retryAfter = Number(response.headers.get('Retry-After'));
+    // Without a known reason, don't reuse the submission wording: nothing is being submitted here.
+    const message = failure.code ? failure.message : 'Alphaexplora could not check this right now. Please try again in a moment.';
+    throw new PublicTicketIntakeApiError(response.status, message, failure.code,
+      response.status === 429 && Number.isSafeInteger(retryAfter) && retryAfter > 0 && retryAfter <= 86400 ? retryAfter : null);
+  }
+  return value;
+}
 
 /** Bind the browser API to a server-owned public inquiry slug. */
 export function createPublicTicketInquirySubmitter(

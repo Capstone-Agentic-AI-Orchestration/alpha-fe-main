@@ -10,6 +10,7 @@ const InternalApp = lazy(() => import('./InternalApp'));
 const ClientPortal = lazy(() => import('@/features/ticketing/ClientPortal'));
 const ClientLandingPage = lazy(() => import('@/features/landing/ClientLandingPage'));
 const ClientPasswordRecovery = lazy(() => import('@/features/ticketing/ClientPasswordRecovery'));
+const InquiryConfirmPage = lazy(() => import('@/features/ticketing/InquiryConfirmPage'));
 const TicketingPreview = import.meta.env.DEV ? lazy(() => import('@/features/ticketing/TicketingPreview')) : null;
 
 /** Tells the index.html loading screen (public pages only) that the page is on screen. */
@@ -23,6 +24,7 @@ function LoaderDone() {
 export default function AppEntry({ entry }: { entry: Entry }) {
   if (entry === 'client-activation') return <><ClientActivationUnavailable /><LoaderDone /></>;
   if (entry === 'public-inquiry-unavailable') return <><PublicInquiryUnavailable /><LoaderDone /></>;
+  if (entry === 'inquiry-confirm') return <><Suspense fallback={<EntrySkeleton label="Loading page" />}><InquiryConfirmPage /></Suspense><LoaderDone /></>;
   if ((entry === 'preview-client' || entry === 'preview-pm') && !TicketingPreview) return (
     <main className="min-h-dvh flex items-center justify-center bg-canvas p-6">
       <section className="w-full max-w-md rounded-2xl border border-divider bg-surface p-7 space-y-4">
