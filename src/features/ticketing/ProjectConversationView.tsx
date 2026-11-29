@@ -147,7 +147,9 @@ export function ProjectConversationChat({ role, items, requests, error = '', act
     {(aboutLine || composerExtra) && <div className="ticket-chat__about">{aboutLine}{composerExtra}</div>}
     {compactComposer && <span className="ticket-chat__composer-audience"><Eye size={14} aria-hidden="true" />Visible to client</span>}
   </> : undefined;
-  const sendLabel = compactComposer?.requestingReply ? 'Send & request reply' : 'Send';
+  const requestingReply = compactComposer?.requestingReply;
+  const sendLabel = requestingReply ? 'Send & request reply' : 'Send';
+  const requestReplyClass = requestingReply ? ' is-requesting-reply' : '';
   const sendError = actionError && <span role="alert" className="text-status-danger">{actionError}</span>;
 
   return <div ref={container} className="flex min-h-0 flex-1 flex-col">
@@ -174,11 +176,11 @@ export function ProjectConversationChat({ role, items, requests, error = '', act
       inputId={inputId}
       placeholder={role === 'client' ? 'Message the project manager…' : 'Message the client…'}
       sendLabel={sendLabel}
-      sendAriaLabel={compactComposer?.requestingReply ? sendLabel : 'Send message'}
+      sendAriaLabel={requestingReply ? sendLabel : 'Send message'}
       sendVariant={compactComposer ? 'ghost' : undefined}
       sendOptions={compactComposer?.sendOptions}
       submitSuffix={compactComposer ? null : undefined}
-      composerClassName={compactComposer ? `ticket-chat__composer ticket-chat__composer--compact${compactComposer.requestingReply ? ' is-requesting-reply' : ''}` : undefined}
+      composerClassName={compactComposer ? `ticket-chat__composer ticket-chat__composer--compact${requestReplyClass}` : undefined}
       composerToolbar={toolbar}
       composerNote={role === 'client' || compactComposer ? sendError : <>{sendError && <span className="mr-2">{sendError}</span>}
         <LockKeyhole size={11} aria-hidden="true" className="mr-1 inline" />
