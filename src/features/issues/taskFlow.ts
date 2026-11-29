@@ -203,26 +203,25 @@ export interface NextStepInput {
  */
 export function nextStepFor(input: NextStepInput): NextStep {
   if (input.fresh === false) return { title: 'Build status unavailable', text: 'Reconnect or refresh before changing the build.' };
-  if (input.blocker && !input.buildActive) return { title: `Waiting for ${input.blocker.identifier ?? 'another build'}`, text: 'A selected repository is reserved. Open Build for details or explicitly queue planning.', primary: { label: 'Open task build', action: 'open_build' } };
-  if (['waiting', 'planning'].includes(input.requestStatus ?? '') && !input.buildActive) return { title: input.requestStatus === 'waiting' ? 'Plan queued' : 'Preparing plan', text: 'Code changes still require plan approval.', primary: { label: 'Open task build', action: 'open_build' } };
-  // Decisions happen on the task. The task's chat thread is a secondary way in while the Chat tab is on.
-  const chat = input.hasBuildChat ? { label: 'Open in chat', action: 'open_chat' as const } : undefined;
+  if (input.blocker && !input.buildActive) return { title: `Waiting for ${input.blocker.identifier ?? 'another build'}`, text: 'A selected repository is reserved. Queue the plan from the task chat when you are ready.', primary: input.hasBuildChat ? { label: 'Open task chat', action: 'open_chat' } : undefined };
+  if (['waiting', 'planning'].includes(input.requestStatus ?? '') && !input.buildActive) return { title: input.requestStatus === 'waiting' ? 'Plan queued' : 'Preparing plan', text: 'Follow the queued plan in its task chat.', primary: input.hasBuildChat ? { label: 'Open task chat', action: 'open_chat' } : undefined };
+  const buildChat = input.hasBuildChat ? { label: 'Open in chat', action: 'open_chat' as const } : { label: 'Open build status', action: 'open_build' as const };
   if (input.buildActive && input.buildLost) {
-    return { title: 'This build can no longer be approved', text: 'Its working copy was deleted with the project folder, so the reviewed changes cannot be published. Stop it in the Build tab, then plan a new build.', primary: { label: 'Open the build', action: 'open_build' }, secondary: chat };
+    return { title: 'This build can no longer be approved', text: 'Its working copy was deleted with the project folder, so the reviewed changes cannot be published. Review the saved result and stop the build from chat.', primary: buildChat };
   }
   if (input.buildActive) {
     switch (input.buildStatus) {
       case 'awaiting_plan_approval':
-        return { title: 'Plan ready to approve', text: 'The Orchestrator drafted a plan. Review it in the Build tab; nothing in the code changes until it is approved.', primary: { label: 'Review the plan', action: 'open_build' }, secondary: chat };
+        return { title: 'Plan ready to approve', text: 'Review the plan in chat. Nothing in the code changes until it is approved.', primary: { label: 'Review the plan in chat', action: buildChat.action }, };
       case 'awaiting_approval':
-        return { title: 'Ready for your review', text: 'The build finished. Review the changes in the Build tab, then approve them or send them back.', primary: { label: 'Review the changes', action: 'open_build' }, secondary: chat };
+        return { title: 'Ready for your review', text: 'Review the changes in chat, then approve them or send them back.', primary: { label: 'Review changes in chat', action: buildChat.action } };
       case 'blocked':
       case 'recovery_required':
-        return { title: 'Recovery needs review', text: 'Open Build to inspect the failed step, saved work and available recovery actions.', primary: { label: 'Review recovery', action: 'open_build' }, secondary: chat };
+        return { title: 'Recovery needs review', text: 'Inspect the failed step, saved work and recovery actions in chat.', primary: { label: 'Review recovery in chat', action: buildChat.action } };
       case 'paused':
-        return { title: 'Build paused', text: 'Resume it from the Build tab when you are ready.', primary: { label: 'Open the build', action: 'open_build' }, secondary: chat };
+        return { title: 'Build paused', text: 'Resume it from chat when you are ready.', primary: { label: 'Open build in chat', action: buildChat.action } };
       default:
-        return { title: 'Building now', text: 'The Orchestrator is working on this task. Follow its progress in the Build tab.', primary: { label: 'Follow the build', action: 'open_build' }, secondary: chat };
+        return { title: 'Building now', text: 'Follow the build and its next steps in chat.', primary: { label: 'Follow build in chat', action: buildChat.action } };
     }
   }
 

@@ -441,12 +441,14 @@ export interface IssueBuildStatus {
   issueId: string;
   projectId: string;
   runId: string;
+  /** Private project-chat conversation that owns this build's planning and recovery. */
+  threadId?: string;
   status: string;
   updatedAt: string;
   fresh?: boolean;
   observedAt?: string;
   blocker?: { projectId?: string; issueId?: string; runId?: string; identifier?: string; status: string; repository: string };
-  request?: { id: string; status: string; reason?: string };
+  request?: { id: string; status: string; reason?: string; threadId?: string };
   /** The build waits for approval, but its working copy and the reviewed commit are gone: it can only be stopped. */
   workspaceLost?: boolean;
 }

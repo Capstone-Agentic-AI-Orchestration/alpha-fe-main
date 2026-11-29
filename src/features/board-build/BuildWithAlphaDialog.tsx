@@ -13,9 +13,9 @@ export type BuildStart = 'plan' | 'spec';
 export function buildWithAlphaSteps(worker: BuildWorker, start: BuildStart): string[] {
   if (worker === 'agent') {
     return [
-      'You review the agent\'s checklist for this task.',
-      'The agent works in this project\'s copy of the code on this computer.',
-      'You approve its changes before they go any further.',
+      'A new chat opens with this task attached and the selected agent addressed.',
+      'Review the request and send it from chat to start the work.',
+      'Continue the conversation and review the agent\'s result there.',
     ];
   }
   if (start === 'spec') {
@@ -53,7 +53,7 @@ function specNoteFor(record: SpecRecord): { text: string; warn: boolean } | null
 }
 
 function primaryLabelFor(worker: BuildWorker, start: BuildStart, submitting: boolean): string {
-  if (worker === 'agent') return 'Set up the run';
+  if (worker === 'agent') return 'Open task chat';
   if (start === 'spec') return 'Write the spec';
   return submitting ? 'Requesting plan…' : 'Plan build';
 }
@@ -62,7 +62,7 @@ function primaryLabelFor(worker: BuildWorker, start: BuildStart, submitting: boo
  * The one way to start agent work on a task.
  *
  * Every choice hands off to what already existed: the Orchestrator build (startIssueBuild), the
- * feature spec draft (FeatureSpecPanel), and the single-agent run setup (AgentRunModal). Only
+ * feature spec draft (FeatureSpecPanel), and the selected-agent chat handoff. Only
  * the way in is new.
  */
 export const BuildWithAlphaDialog: React.FC<BuildWithAlphaDialogProps> = ({ issue, submitting, onPlan, onSpecFirst, onPickAgent, onClose }) => {
@@ -113,7 +113,7 @@ export const BuildWithAlphaDialog: React.FC<BuildWithAlphaDialogProps> = ({ issu
         <fieldset className="space-y-1.5">
           <legend className="mb-1 text-[12px] font-semibold text-content-secondary">Who does the work</legend>
           {option('worker', 'alpha', worker === 'alpha', () => setWorker('alpha'), 'Let Alpha choose (recommended)', 'Alpha plans the task and gives each part to the right agent.')}
-          {option('worker', 'agent', worker === 'agent', () => setWorker('agent'), 'One agent I pick', 'Quickest for a small task one specialist can do alone.', !canPickAgent)}
+          {option('worker', 'agent', worker === 'agent', () => setWorker('agent'), 'One agent I pick', 'Open a task chat with this agent ready to take the work.', !canPickAgent)}
           {worker === 'agent' && (
             <select aria-label="Agent" value={agentId} onChange={event => setAgentId(event.target.value)}
               className="mt-1 h-9 w-full rounded-md border border-control bg-well px-2.5 text-[13px] text-content focus:outline-none focus-visible:ring-2 focus-visible:ring-focus">

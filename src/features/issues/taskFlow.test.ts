@@ -67,19 +67,19 @@ describe('nextStepFor', () => {
     expect(step.primary).toBeUndefined();
   });
 
-  it('sends active build decisions to the task, with chat as a secondary way in', () => {
+  it('sends active build decisions to the build chat', () => {
     const step = nextStepFor({ ...base, buildActive: true, buildStatus: 'awaiting_plan_approval', hasBuildChat: true });
     expect(step.title).toBe('Plan ready to approve');
-    expect(step.primary?.action).toBe('open_build');
-    expect(step.secondary?.action).toBe('open_chat');
+    expect(step.primary).toEqual({ label: 'Review the plan in chat', action: 'open_chat' });
+    expect(step.secondary).toBeUndefined();
   });
 
-  it('needs no chat to act on a build', () => {
+  it('keeps the Kanban build status-only when its private chat is unavailable', () => {
     for (const buildStatus of ['awaiting_approval', 'blocked', 'recovery_required', 'paused', 'executing']) {
       const step = nextStepFor({ ...base, buildActive: true, buildStatus });
       expect(step.primary?.action).toBe('open_build');
       expect(step.secondary).toBeUndefined();
-      expect(step.text).not.toMatch(/project chat/);
+      expect(step.text).toMatch(/chat/);
     }
   });
 
@@ -94,9 +94,10 @@ describe('nextStepFor', () => {
     expect(step).toMatchObject({ title: 'Pull request open', primary: { action: 'open_pr' }, secondary: { action: 'mark_done' } });
   });
 
-  it('tells the reader a lost build cannot be approved, and where to stop it', () => {
+  it('tells the reader a lost build cannot be approved, and sends recovery to chat', () => {
     const step = nextStepFor({ ...base, buildActive: true, buildStatus: 'awaiting_approval', buildLost: true });
     expect(step).toMatchObject({ title: 'This build can no longer be approved', primary: { action: 'open_build' } });
+    expect(step.text).toContain('from chat');
   });
 
   it('finds the plain sentence in a lost-working-copy reason, even inside an API error', () => {
