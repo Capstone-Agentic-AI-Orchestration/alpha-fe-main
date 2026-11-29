@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { FolderKanban, Plus } from 'lucide-react';
+import { ChevronDown, CornerUpLeft, FolderKanban, Plus } from 'lucide-react';
 import { Button } from '@/shared/components/ui/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/shared/components/ui/dropdown-menu';
 import { ApiRequestError } from '@/shared/services/apiService';
-import { pmTicketApi, pmTicketDocumentsApi, type PmClientProjectConversation, type PmClientSummary, type PmTicketDetail } from './pmApi';
+import { pmTicketApi, pmTicketDocumentsApi, type PmClientProjectConversation, type PmClientSummary } from './pmApi';
 import { ProjectConversationChat, ProjectConversationView, useConversationJump, type ConversationAbout } from './ProjectConversationView';
 import { PmSelectedTicket, usePmRequestDetail } from './PmRequestContext';
 import { PmConversationRail } from './PmConversationRail';
@@ -16,6 +17,7 @@ import { ProjectDiscoverySummaries } from './ProjectDiscoverySummaries';
 import type { StageSummary } from './projectStages';
 
 const REFRESH_MS = 30_000;
+const REQUEST_REPLY_STATUSES = ['received', 'under_review', 'awaiting_client', 'in_progress', 'ready_for_review'];
 const newOperationId = () => crypto.randomUUID();
 const errorText = (error: unknown, fallback: string) => error instanceof Error && error.message ? error.message : fallback;
 
@@ -33,22 +35,6 @@ export interface ConversationTaskDraft {
 
 /** How a PM reply about a request is sent: an ordinary reply, or a question the client must answer. */
 export type PmReplyKind = 'reply' | 'request_details';
-
-function RequestQuestionButton({ detail, replyKind, onChange, inputId }: Readonly<{
-  detail: PmTicketDetail | null;
-  replyKind: PmReplyKind;
-  onChange: (kind: PmReplyKind) => void;
-  inputId: string;
-}>) {
-  if (replyKind === 'request_details') {
-    return <Button type="button" variant="ghost" size="sm" onClick={() => onChange('reply')}>Ask &amp; wait for reply · Cancel</Button>;
-  }
-  if (!detail?.writesAvailable || !['received', 'under_review', 'awaiting_client', 'in_progress', 'ready_for_review'].includes(detail.status)) return null;
-  return <Button type="button" variant="ghost" size="sm" onClick={() => {
-    onChange('request_details');
-    document.getElementById(inputId)?.focus();
-  }}>Ask &amp; wait for reply</Button>;
-}
 
 /**
  * Loads one client's conversation about one project, refreshes it every 30
@@ -169,7 +155,7 @@ export function PmClientConversationTab({ api = pmTicketApi, documentsApi = pmTi
   const [busy, setBusy] = useState(false);
   const [contextTicketId, setContextTicketId] = useState<string | null>(focus?.ticketId ?? null);
   const [contextVersion, setContextVersion] = useState(0);
-  const [replyKind, setReplyKind] = useState<PmReplyKind>('reply');
+  const [requestReplyFor, setRequestReplyFor] = useState<string | null>(null);
   const { items, discoverySummaries, requests, setRequests, error, load, send } = usePmProjectConversation(api, projectId, clientId, refreshToken);
   const loadStage = useCallback(() => api.getProjectStage(projectId!, clientId!), [api, projectId, clientId]);
   const afterStageWrite = useCallback(() => { void load(true); }, [load]);
@@ -206,7 +192,24 @@ export function PmClientConversationTab({ api = pmTicketApi, documentsApi = pmTi
     `${refreshToken ?? 0}:${contextVersion}`);
   const target = useAboutTarget(contextRequest ? { ticketId: contextRequest.ticketId, title: contextRequest.title } : null);
   const selectedTicketId = contextRequest?.ticketId ?? null;
-  useEffect(() => { setReplyKind('reply'); }, [selectedTicketId]);
+  const targetTicketId = target.about?.ticketId ?? null;
+  useEffect(() => { setRequestReplyFor(null); }, [clientId, projectId, targetTicketId]);
+  const canRequestReply = targetTicketId !== null && contextTicketDetail?.writesAvailable
+    && REQUEST_REPLY_STATUSES.includes(contextTicketDetail.status);
+  const requestingReply = Boolean(canRequestReply && requestReplyFor === targetTicketId);
+  const sendOptions = canRequestReply ? <DropdownMenu modal={false}>
+    <DropdownMenuTrigger asChild>
+      <Button type="button" variant="ghost" size="icon" className="h-9 w-7 shrink-0" aria-label="Send options" disabled={busy}>
+        <ChevronDown size={15} aria-hidden="true" />
+      </Button>
+    </DropdownMenuTrigger>
+    <DropdownMenuContent side="top" align="end" sideOffset={6}>
+      <DropdownMenuItem className="gap-2" onSelect={() => setRequestReplyFor(requestingReply ? null : targetTicketId)}>
+        <CornerUpLeft size={14} className="text-link" aria-hidden="true" />
+        {requestingReply ? 'Use regular send' : 'Request a reply'}
+      </DropdownMenuItem>
+    </DropdownMenuContent>
+  </DropdownMenu> : undefined;
 
   const run = async (work: () => Promise<unknown>, fallback: string) => {
     setBusy(true); setActionError('');
@@ -279,7 +282,12 @@ export function PmClientConversationTab({ api = pmTicketApi, documentsApi = pmTi
       items={items} requests={requests} error={error} actionError={actionError}
       clientName={client.displayName} clientInitial={client.displayName.trim()[0]?.toUpperCase() ?? 'C'}
       draft={draft} onDraftChange={setDraft} busy={busy}
-      onSend={body => void run(async () => { await send(body, target.about, replyKind); setDraft(''); setReplyKind('reply'); }, 'The message was not sent.')}
+      onSend={body => void run(async () => {
+        await send(body, target.about, requestingReply ? 'request_details' : 'reply');
+        setDraft('');
+        setRequestReplyFor(null);
+        if (target.about) setContextVersion(value => value + 1);
+      }, 'The message was not sent.')}
       about={target.about} onClearAbout={target.clear} restoreAbout={target.restoreAbout} onRestoreAbout={target.restore}
       onToggleDone={toggle}
       conversationHeader={conversationHeader}
@@ -299,8 +307,7 @@ export function PmClientConversationTab({ api = pmTicketApi, documentsApi = pmTi
             </Button>}
             {newTaskButton}
           </>} /> : newTaskButton} />}
-      composerExtra={target.about && <RequestQuestionButton detail={contextTicketDetail} replyKind={replyKind}
-        onChange={setReplyKind} inputId={inputId} />}
+      compactComposer={{ requestingReply, sendOptions }}
       focusTicketId={focus?.ticketId ?? null}
       selectedTicketId={selectedTicketId}
       onSelectRequest={request => setContextTicketId(request.ticketId)}

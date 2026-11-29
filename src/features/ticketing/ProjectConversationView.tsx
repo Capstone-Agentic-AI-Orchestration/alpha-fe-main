@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Check, CheckCircle2, ChevronDown, Circle, ListChecks, LockKeyhole, Plus, Search, X } from 'lucide-react';
+import { Check, CheckCircle2, ChevronDown, Circle, CornerUpLeft, Eye, ListChecks, LockKeyhole, Plus, Search, X } from 'lucide-react';
 import { Badge } from '@/shared/components/ui/badge';
 import { Button } from '@/shared/components/ui/button';
 import { Input } from '@/shared/components/ui/input';
@@ -82,8 +82,9 @@ export interface ProjectConversationChatProps {
   jump?: ConversationJump | null;
   /** Called with the request's ticket id when a reply's quoted request is opened. */
   onOpenQuotedRequest?: (ticketId: string) => void;
-  /** More composer controls, such as the PM's "Ask & wait for reply". */
+  /** Additional toolbar controls used in the request conversation. */
   composerExtra?: ReactNode;
+  compactComposer?: { requestingReply: boolean; sendOptions?: ReactNode };
   inputId: string;
 }
 
@@ -93,7 +94,7 @@ export interface ProjectConversationChatProps {
  */
 export function ProjectConversationChat({ role, items, requests, error = '', actionError = '', clientName = 'Client', clientInitial = 'C',
   draft, onDraftChange, onSend, busy = false, writesAvailable = true, messageActions, about = null, onClearAbout, restoreAbout = null,
-  onRestoreAbout, jump: jumpRequest = null, onOpenQuotedRequest, composerExtra, inputId }: Readonly<ProjectConversationChatProps>) {
+  onRestoreAbout, jump: jumpRequest = null, onOpenQuotedRequest, composerExtra, compactComposer, inputId }: Readonly<ProjectConversationChatProps>) {
   const container = useRef<HTMLDivElement>(null);
   const [highlightId, setHighlightId] = useState<string | null>(null);
   // A jump comes from the caller (a request picked in a list) or from opening a reply's quoted request.
@@ -128,12 +129,13 @@ export function ProjectConversationChat({ role, items, requests, error = '', act
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const body = draft.trim();
-    if (body && !busy) onSend(body);
+    if (body && writesAvailable && !busy) onSend(body);
   };
 
   let aboutLine: ReactNode = null;
   if (about) {
-    aboutLine = <><span>Replying to</span><span className="ticket-chat__about-chip"><span>{about.title}</span>
+    aboutLine = <>{compactComposer && <CornerUpLeft size={14} className="shrink-0 text-link" aria-hidden="true" />}
+      <span>Replying to</span><span className="ticket-chat__about-chip"><span>{about.title}</span>
       {onClearAbout && <Button type="button" variant="ghost" size="icon" className="h-[18px] w-[18px] rounded-full p-0"
         onClick={onClearAbout} aria-label={`Stop replying about ${about.title}`}><X size={12} aria-hidden="true" /></Button>}</span></>;
   } else if (restoreAbout && onRestoreAbout) {
@@ -141,7 +143,14 @@ export function ProjectConversationChat({ role, items, requests, error = '', act
       <Button type="button" variant="ghost" size="sm" className="h-auto px-0 py-0 text-[11.5px] font-semibold text-link hover:bg-transparent"
         onClick={onRestoreAbout}>Reply about “{restoreAbout.title}” instead</Button></>;
   }
-  const toolbar = aboutLine || composerExtra ? <div className="ticket-chat__about">{aboutLine}{composerExtra}</div> : undefined;
+  const toolbar = aboutLine || composerExtra || compactComposer ? <>
+    {(aboutLine || composerExtra) && <div className="ticket-chat__about">{aboutLine}{composerExtra}</div>}
+    {compactComposer && <span className="ticket-chat__composer-audience"><Eye size={14} aria-hidden="true" />Visible to client</span>}
+  </> : undefined;
+  const requestingReply = compactComposer?.requestingReply;
+  const sendLabel = requestingReply ? 'Send & request reply' : 'Send';
+  const requestReplyClass = requestingReply ? ' is-requesting-reply' : '';
+  const sendError = actionError && <span role="alert" className="text-status-danger">{actionError}</span>;
 
   return <div ref={container} className="flex min-h-0 flex-1 flex-col">
     {error && <p role="alert" className="mx-4 mt-3 text-[12.5px] text-status-danger">{error}</p>}
@@ -166,12 +175,16 @@ export function ProjectConversationChat({ role, items, requests, error = '', act
       writesAvailable={writesAvailable}
       inputId={inputId}
       placeholder={role === 'client' ? 'Message the project manager…' : 'Message the client…'}
-      sendAriaLabel="Send message"
-      submitSuffix={null}
+      sendLabel={sendLabel}
+      sendAriaLabel={requestingReply ? sendLabel : 'Send message'}
+      sendVariant={compactComposer ? 'ghost' : undefined}
+      sendOptions={compactComposer?.sendOptions}
+      submitSuffix={compactComposer ? null : undefined}
+      composerClassName={compactComposer ? `ticket-chat__composer ticket-chat__composer--compact${requestReplyClass}` : undefined}
       composerToolbar={toolbar}
-      composerNote={<>{actionError && <span role="alert" className="mr-2 text-status-danger">{actionError}</span>}
+      composerNote={role === 'client' || compactComposer ? sendError : <>{sendError && <span className="mr-2">{sendError}</span>}
         <LockKeyhole size={11} aria-hidden="true" className="mr-1 inline" />
-        {role === 'client' ? 'Only you and the project manager can see this.' : 'The client sees this conversation.'} Enter sends · Shift + Enter starts a new line.</>}
+        The client sees this conversation. Enter sends · Shift + Enter starts a new line.</>}
       submitOnEnter
     />
   </div>;

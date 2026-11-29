@@ -77,6 +77,7 @@ export interface TicketChatProps {
   sendIcon?: ReactNode;
   sendVariant?: ButtonVariant;
   submitSuffix?: ReactNode;
+  sendOptions?: ReactNode;
   composerNote?: ReactNode;
   composerVisibility?: ReactNode;
   composerClassName?: string;
@@ -224,7 +225,8 @@ export function TicketChat({
   sendAriaLabel,
   sendIcon = mode === 'notes' ? <LockKeyhole size={14} aria-hidden="true" /> : <Send size={14} aria-hidden="true" />,
   sendVariant = mode === 'notes' ? 'outline' : 'default',
-  submitSuffix,
+  submitSuffix = mode === 'conversation' && role === 'pm' ? <ChevronDown size={14} aria-hidden="true" /> : null,
+  sendOptions,
   composerNote,
   composerVisibility,
   composerClassName = 'ticket-chat__composer',
@@ -362,8 +364,9 @@ export function TicketChat({
         {showShortcut && <kbd className="ticket-chat__shortcut" aria-label="Command or control plus enter">⌘↵</kbd>}
       </div>
       <Button type="submit" aria-label={sendAriaLabel} variant={sendVariant} disabled={!writesAvailable || !draft.trim() || busy} className="ticket-chat__send">
-        {sendIcon}<span>{sendLabel}</span>{submitSuffix ?? (mode === 'conversation' && role === 'pm' ? <ChevronDown size={14} aria-hidden="true" /> : null)}
+        {sendIcon}<span>{sendLabel}</span>{submitSuffix}
       </Button>
+      {sendOptions}
     </div>
     {composerNote && <p className="ticket-chat__composer-note">{composerNote}</p>}
     {composerVisibility && <div className="ticket-chat__composer-footer">
