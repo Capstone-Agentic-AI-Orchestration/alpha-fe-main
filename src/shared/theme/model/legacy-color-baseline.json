@@ -92,6 +92,11 @@
     "rgba(127,29,29,.15)": 1,
     "#fecdd3": 1
   },
+  "src/features/ticketing/ClientPortalStars.tsx": {
+    "rgba(234,226,255,0.27)": 1,
+    "rgba(208,191,255,0)": 1,
+    "rgba(245,243,252,${math.sin(math.pi * progress)": 1
+  },
   "src/features/ticketing/publicClient/clientPublic.css": {
     "#0d0d14": 1,
     "#15151f": 1,
@@ -182,6 +187,15 @@
     "#947cae": 1
   },
   "src/index.css": {
-    "rgb(3 5 12 / 0.65)": 1
+    "rgb(3 5 12 / 0.65)": 1,
+    "rgb(139 92 246 / .24)": 1,
+    "rgb(139 92 246 / .18)": 1,
+    "#8b5cf6": 1,
+    "#e9d5ff": 1,
+    "rgb(255 255 255 / 0)": 2,
+    "rgb(255 255 255 / .08)": 1,
+    "rgb(255 255 255 / .36)": 1,
+    "rgb(255 255 255 / .82)": 1,
+    "#fff": 1
   }
 }
