@@ -350,6 +350,7 @@ const DEMO_INQUIRIES: PmCentralIntakeItem[] = [
     title: 'Request an inventory overview',
     description: 'We would like an overview of stock levels and recent inventory changes, with a clear way to compare the current month with the previous one.',
     requestedDeadline: '2026-11-15', submittedAt: '2026-10-08T09:10:00+08:00', status: 'pending',
+    emailConfirmedAt: '2026-10-08T09:12:00+08:00',
   },
   {
     kind: 'public_inquiry',
@@ -382,6 +383,7 @@ export const pmPreviewIntakeApi = {
     const item = DEMO_INQUIRIES.find(inquiry => inquiry.id === intakeId && inquiry.kind === 'public_inquiry');
     if (!item) throw new Error('This inquiry is not in the preview.');
     item.email = email;
+    item.emailConfirmedAt = null;
     return { intakeId, email, invitationCancelled: false };
   },
 };

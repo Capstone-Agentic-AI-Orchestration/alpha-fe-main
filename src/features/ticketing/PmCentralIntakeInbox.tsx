@@ -2,7 +2,7 @@ import './pmTickets.css';
 import { PmQueueSelect } from './PmQueueSelect';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { AlertCircle, ArrowLeft, CalendarDays, CheckCircle2, Copy, FolderPlus, Inbox, Rocket, Mail, MessageSquare, PanelLeftClose, PanelLeftOpen, Pencil, RefreshCw, Search, Send, UserRound, XCircle } from 'lucide-react';
-import { acceptOutcome, handledOutcome, inquiryContact, inquiryFor, inquiryKind, inquiryStatus, shortReference } from './inquiryPresentation';
+import { acceptOutcome, emailConfirmed, handledOutcome, inquiryContact, inquiryFor, inquiryKind, inquiryStatus, shortReference } from './inquiryPresentation';
 import { Button } from '@/shared/components/ui/button';
 import { Skeleton, SkeletonRegion } from '@/shared/components/ui/skeleton';
 import { ApiRequestError } from '@/shared/services/apiService';
@@ -293,7 +293,9 @@ export function PmCentralIntakeInbox({ workspaceName, workspaceId, workspaceCanR
     setSelectedId(id);
     setNavigationCollapsed(false);
     setNewIds(current => { const next = new Set(current); next.delete(id); return next; });
-    setDeclineReason(''); setConfirmingDecline(false); setChoosingExisting(false); setExistingChoice(''); setInviteClient(false);
+    // Ticked only for an address the sender confirmed with the emailed code.
+    setDeclineReason(''); setConfirmingDecline(false); setChoosingExisting(false); setExistingChoice('');
+    setInviteClient(Boolean(items.find(item => item.id === id)?.emailConfirmedAt));
     setClarifying(false); setClarificationDraft(''); setEditingEmail(false); setEmailNotice('');
   };
 
@@ -302,7 +304,8 @@ export function PmCentralIntakeInbox({ workspaceName, workspaceId, workspaceCanR
     if (!selected || !api.correctCentralIntakeEmail) return;
     const result = await api.correctCentralIntakeEmail(selected.id, email);
     setItems(current => {
-      const next = current.map(item => item.id === result.intakeId ? { ...item, email: result.email } : item);
+      // A PM-typed address has not been confirmed by the sender.
+      const next = current.map(item => item.id === result.intakeId ? { ...item, email: result.email, emailConfirmedAt: null } : item);
       itemsRef.current = next;
       return next;
     });
@@ -475,7 +478,9 @@ export function PmCentralIntakeInbox({ workspaceName, workspaceId, workspaceCanR
             <ul className="pm-inquiries__facts" aria-label="Inquiry details">
               <li title={selected.kind === 'project_proposal' ? 'Signed-in client account' : 'Sent from the public website form'}>
                 <Mail size={13} aria-hidden="true" />{selected.email}
-                <span className={selected.kind === 'project_proposal' ? 'is-verified' : 'is-unverified'}>{selected.kind === 'project_proposal' ? 'Verified' : 'Not verified'}</span>
+                <span className={emailConfirmed(selected) ? 'is-verified' : 'is-unverified'}
+                  title={selected.kind === 'public_inquiry' && selected.emailConfirmedAt ? 'The sender entered the code emailed to this address' : undefined}>
+                  {selected.kind === 'project_proposal' ? 'Verified' : selected.emailConfirmedAt ? 'Email confirmed' : 'Not verified'}</span>
                 {selected.kind === 'public_inquiry' && selected.status !== 'declined' && api.correctCentralIntakeEmail && !editingEmail
                   && <button type="button" onClick={() => { setEditingEmail(true); setEmailNotice(''); }} disabled={accepting || declining || inviting}
                     className="inline-flex items-center gap-1 rounded px-1 text-[11px] font-medium text-link hover:underline disabled:opacity-50">
@@ -555,7 +560,7 @@ export function PmCentralIntakeInbox({ workspaceName, workspaceId, workspaceCanR
                   <option value={REQUEST_ONLY}>No project yet: open the request only</option>
                 </select></label>
               {selected.kind !== 'project_proposal' && existingChoice && existingChoice !== REQUEST_ONLY
-                && <InviteClientOption email={selected.email} checked={inviteClient} onChange={setInviteClient} disabled={accepting} />}
+                && <InviteClientOption email={selected.email} confirmed={Boolean(selected.emailConfirmedAt)} checked={inviteClient} onChange={setInviteClient} disabled={accepting} />}
               <div className="pm-inquiries__decision-actions"><button type="button" onClick={() => { setChoosingExisting(false); setExistingChoice(''); }} disabled={accepting}
                 className="pm-inquiries__clarification-action">Cancel</button>
                 <button type="button" onClick={() => void addToExisting()} disabled={accepting || !existingChoice}

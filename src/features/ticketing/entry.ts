@@ -1,4 +1,5 @@
-export type AppEntry = 'internal' | 'landing' | 'client-recovery' | 'client-portal' | 'client-activation' | 'public-inquiry-unavailable' | 'preview-client' | 'preview-pm';
+export type AppEntry = 'internal' | 'landing' | 'client-recovery' | 'client-portal' | 'client-activation' | 'public-inquiry-unavailable'
+  | 'inquiry-confirm' | 'preview-client' | 'preview-pm';
 
 function isRoute(path: string, base: string): boolean {
   return path === base || path.startsWith(`${base}/`);
@@ -18,6 +19,8 @@ export function selectAppEntry(
   const browser = ['http:', 'https:'].includes(location.protocol);
   const hashPath = hashRoutePath(location.hash);
   if (browser && (isRoute(hashPath, '/client/forgot') || isRoute(location.pathname, '/client/forgot'))) return 'client-recovery';
+  // The link in an inquiry's code email.
+  if (browser && isRoute(hashPath, '/inquiry/confirm')) return 'inquiry-confirm';
   // Public inquiry URLs must never fall through to the internal workspace app,
   // even while the public intake endpoint is deliberately off.
   if (browser && (isRoute(location.pathname, '/request') || isRoute(hashPath, '/request'))) {

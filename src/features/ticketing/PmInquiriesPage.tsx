@@ -109,7 +109,7 @@ export function PmInquiriesPage() {
         onStartNewProject={item => {
           started.current = null;
           invited.current = null;
-          setInviteClient(false);
+          setInviteClient(Boolean(item.emailConfirmedAt));
           setDiscoverySummary(startOperations.current.get(item.id)?.summary ?? '');
           setStartFor(item);
         }}
@@ -139,7 +139,7 @@ export function PmInquiriesPage() {
         <span className="block text-xs text-content-muted">Visible to the client. Summarize the goal, who it serves, key constraints, and the next step.</span>
         <textarea required rows={4} maxLength={1500} value={discoverySummary} onChange={event => setDiscoverySummary(event.target.value)}
           className="w-full rounded-xl border border-divider bg-surface px-3.5 py-2.5 text-sm text-content outline-none focus-visible:ring-2 focus-visible:ring-link" />
-      </label> : startFor && <InviteClientOption email={startFor.email} checked={inviteClient} onChange={setInviteClient} />}
+      </label> : startFor && <InviteClientOption email={startFor.email} confirmed={Boolean(startFor.emailConfirmedAt)} checked={inviteClient} onChange={setInviteClient} />}
       create={createFromInquiry}
       onClose={() => {
         // Closing after the project was made still counts: say so, and show the inquiry as handled.

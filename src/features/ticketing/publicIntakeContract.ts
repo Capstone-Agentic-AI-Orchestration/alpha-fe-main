@@ -28,4 +28,19 @@ export interface PublicTicketInquiryRequest {
 export interface PublicTicketInquiryResponse {
   received: true;
   publicReference?: string;
+  /** Present when the inquiry waits for the 6-digit code emailed to its sender. */
+  confirmation?: PublicInquiryConfirmation;
 }
+
+/** What the submitting page needs to finish confirming the sender's email. Kept only in memory. */
+export interface PublicInquiryConfirmation {
+  /** Proves this browser sent the inquiry; never shown or stored. */
+  token: string;
+  /** Where the code was sent. */
+  email: string;
+  /** False when the email could not be sent; the page offers to send it again. */
+  emailSent: boolean;
+}
+
+/** A new code went out (or failed to), possibly to a corrected address. */
+export interface PublicInquiryCodeReceipt { email: string; emailSent: boolean }
