@@ -1793,7 +1793,8 @@ export type NotificationType =
   | 'agent_failed' 
   | 'mention' 
   | 'deployment_status'
-  | 'ops_incident';
+  | 'ops_incident'
+  | 'client_account_created';
 
 /** Who a notification is written for. Internal items never reach a client. */
 export type Audience = 'client' | 'internal';
@@ -1812,7 +1813,8 @@ export interface InboxNotification {
   forUserId?: string;
   /** Scopes a client item to the client who owns it. */
   clientId?: string;
-  entityType: 'issue' | 'agent' | 'squad' | 'deployment' | 'ops_incident';
+  /** For 'client', entityId is the Clients page key ("client:" + account ID). */
+  entityType: 'issue' | 'agent' | 'squad' | 'deployment' | 'ops_incident' | 'client';
   entityId: string;
   approvalStatus?: 'pending' | 'approved' | 'rejected';
   meta?: {
