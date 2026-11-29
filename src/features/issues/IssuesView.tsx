@@ -16,10 +16,10 @@ import { useBoardAgentChanges } from '@/features/board-agent/useBoardAgentChange
 import { cardMarks, ghostCards } from '@/features/board-agent/agentChanges';
 import { isEpic } from '@/features/board-build/epic';
 import { BoardAlphaPanel } from '@/features/board-build/BoardAlphaPanel';
-import { BuildWithAlphaDialog } from '@/features/board-build/BuildWithAlphaDialog';
 import { TaskDetailDrawer } from './TaskDetailDrawer';
 import { CalendarView } from './CalendarView';
 import { initialsOf, taskHandoffMessage, taskStage } from './taskFlow';
+import { isAssignedTo } from './assignment';
 import { ArchiveSelectedBar, SelectionCheckbox } from './ArchiveSelectedBar';
 import { selectionState, splitForArchive, withTasks } from './taskSelection';
 import {
@@ -38,11 +38,11 @@ import {
   BarChart2,
   Flame,
   RefreshCw,
-  Play,
   CalendarDays,
   GitBranch,
   Archive,
-  Bot
+  Bot,
+  MessageSquare
 } from 'lucide-react';
 import { GanttView } from './GanttView';
 
@@ -98,8 +98,6 @@ export const IssuesView: React.FC<IssuesViewProps> = ({
     archiveIssue,
     restoreIssue,
     projects,
-    agents,
-    startIssueBuild,
     identity,
     localMode,
     createIssue,
@@ -112,7 +110,6 @@ export const IssuesView: React.FC<IssuesViewProps> = ({
     visibleTabs,
     setActiveTab,
     openChatThreadWhenReady,
-    openNewTab,
     activeTabId,
     setTabSessionState,
     chatThreads,
@@ -173,10 +170,6 @@ export const IssuesView: React.FC<IssuesViewProps> = ({
   const [draggedIssueId, setDraggedIssueId] = useState<string | null>(null);
   const [dragOverColumn, setDragOverColumn] = useState<IssueStatus | null>(null);
   const [pendingDoneIssueId, setPendingDoneIssueId] = useState<string | null>(null);
-  const [pendingBuildIssueId, setPendingBuildIssueId] = useState<string | null>(null);
-  const [buildSubmitting, setBuildSubmitting] = useState(false);
-  /** The task whose spec Build with Alpha asked to draft; its drawer starts the draft once. */
-  const [specDraftIssueId, setSpecDraftIssueId] = useState<string | null>(null);
 
   /**
    * The latest Orchestrator build for each issue. Builds do not change an
@@ -185,13 +178,6 @@ export const IssuesView: React.FC<IssuesViewProps> = ({
    */
   const [issueBuilds, setIssueBuilds] = useState<Record<string, IssueBuildStatus>>({});
   const [buildStatusFresh, setBuildStatusFresh] = useState(false);
-  /** Re-read build statuses now, so a decision made on a card moves it without waiting for the poll. */
-  const refreshIssueBuilds = () => {
-    if (!isDesktop) return;
-    apiService.getIssueBuildStatuses()
-      .then(rows => { setIssueBuilds(Object.fromEntries(rows.map(row => [row.issueId, row]))); setBuildStatusFresh(true); })
-      .catch(() => setBuildStatusFresh(false));
-  };
   useEffect(() => {
     let cancelled = false;
     const load = () => {
@@ -208,18 +194,11 @@ export const IssuesView: React.FC<IssuesViewProps> = ({
     };
   }, []);
   const hasActiveBuild = (issue: Issue) => ACTIVE_BUILD_STATUSES.has(issueBuilds[issue.id]?.status ?? '');
-  const canStartBuild = (issue: Issue) =>
-    canRunBuilds && buildStatusFresh && issue.status !== 'done' && !hasActiveBuild(issue) &&
-    !issueBuilds[issue.id]?.blocker && !['waiting', 'planning'].includes(issueBuilds[issue.id]?.request?.status ?? '');
   const boardColumnFor = (issue: Issue): IssueStatus =>
     taskStage(issue, issueBuilds[issue.id]?.status, issueBuilds[issue.id]?.workspaceLost).column;
 
   /** Assigned to the person looking at the board. */
-  const isMine = (issue: Issue) => Boolean(identity && issue.assignedHuman && (
-    issue.assignedHuman === identity.login || issue.assignedHuman === identity.name
-  ));
-  /** A developer's own ready task gets a one-click build; the confirmation still applies. */
-  const canQuickBuild = (issue: Issue) => isDesktop && issue.status === 'todo' && isMine(issue) && canStartBuild(issue);
+  const isMine = (issue: Issue) => isAssignedTo(issue, identity);
 
   /** The Alpha panel, for anyone who runs agents in the desktop app. What agents changed shows on the cards, in each task and in this panel. */
   const canUseAlpha = isDesktop && canRunBuilds && can('manage_chat') && selectedProject !== 'all';
@@ -305,12 +284,8 @@ export const IssuesView: React.FC<IssuesViewProps> = ({
 
   const filteredIssues = useMemo(() => {
     return issues.filter(issue => {
-      // An issue created before Alpha recorded an author has no answer here,
-       // so it is not yours — guessing would put someone else's work in your list.
-      if (filterCategory === 'mine' && (!identity || (
-        issue.assignedHuman !== identity.login &&
-        issue.assignedHuman !== identity.name
-      ))) return false;
+      // Mine / Assigned to me: tasks assigned to you. An unassigned task is no one's.
+      if (filterCategory === 'mine' && !isAssignedTo(issue, identity)) return false;
       if (filterCategory === 'members' && !issue.assignedHuman) return false;
       if (selectedProject !== 'all' && issue.projectId !== selectedProject) return false;
       if (selectedPriority !== 'all' && issue.priority !== selectedPriority) return false;
@@ -387,19 +362,15 @@ export const IssuesView: React.FC<IssuesViewProps> = ({
 
   /**
    * Keep board movement aligned with the execution lifecycle. Building is a
-   * real Orchestrator build, not a label, so dropping a card there asks to
-   * start one. Done is a human checkpoint, so direct moves ask for
-   * confirmation instead of silently bypassing review.
+   * real Orchestrator build, not a label, and builds start in chat, so a card
+   * cannot be moved there by hand. Done is a human checkpoint, so direct moves
+   * ask for confirmation instead of silently bypassing review.
    */
   const requestIssueStatusChange = (issue: Issue, nextStatus: IssueStatus) => {
     if (issue.status === nextStatus) return;
     // A build holds this card: its column follows the build, so a hand move would not stick.
     if (hasActiveBuild(issue)) return;
-
-    if (nextStatus === 'agent_running') {
-      if (canRunBuilds && !hasActiveBuild(issue) && issue.status !== 'done') setPendingBuildIssueId(issue.id);
-      return;
-    }
+    if (nextStatus === 'agent_running') return;
 
     if (nextStatus === 'done') {
       setPendingDoneIssueId(issue.id);
@@ -477,23 +448,6 @@ export const IssuesView: React.FC<IssuesViewProps> = ({
     );
   };
 
-  const pendingBuildIssue = pendingBuildIssueId ? issues.find(issue => issue.id === pendingBuildIssueId) : undefined;
-  const confirmIssueBuild = async (instructions: string) => {
-    if (!pendingBuildIssue || buildSubmitting) return;
-    setBuildSubmitting(true);
-    try {
-      const issue = pendingBuildIssue;
-      const threadId = await startIssueBuild(issue.id, instructions);
-      if (threadId) {
-        const opened = await openChatThreadWhenReady(threadId, { title: `Build ${issue.identifier}`, projectId: issue.projectId });
-        if (opened) {
-          setPendingBuildIssueId(null);
-          setSelectedIssueId(null);
-        }
-      }
-      refreshIssueBuilds();
-    } finally { setBuildSubmitting(false); }
-  };
   const chatAvailable = visibleTabs.includes('chat');
 
   /** The project chat a task's build was started in, newest first. */
@@ -506,26 +460,17 @@ export const IssuesView: React.FC<IssuesViewProps> = ({
     void openChatThreadWhenReady(threadId, { title: `Build ${issue.identifier}`, projectId: issue.projectId });
   };
 
-  const handOffAgentBuildToChat = (issue: Issue, agentId: string) => {
-    const threadId = openNewTab('chat', {
-      'chat.session.draft.projectId': issue.projectId,
-      'chat.session.draft.approvalMode': 'ask',
-      'chat.session.draft.taskRef': issue.id,
-      'chat.session.draft.draft': `@${agentId} ${taskHandoffMessage(issue)}`
-    });
-    if (!threadId) return;
-    setPendingBuildIssueId(null);
-    setSelectedIssueId(null);
-  };
-
   /**
    * Hand a task to the developer's project chat.
    *
    * Opens a new conversation in the task's project with a short request already
    * typed and the task attached. Nothing is sent: the developer reads it, adds
-   * to it if they want, and presses Send.
+   * to it if they want, and presses Send. Planning and building the task happen
+   * there. Only the person the task is assigned to can hand it off; the server
+   * refuses a build on someone else's task as well.
    */
   const handOffToChat = (issue: Issue) => {
+    if (!canHandOff || !isMine(issue)) return;
     const threadId = createNewThread(`Work on ${issue.identifier}`, issue.projectId);
     if (!threadId) return;
     setTabSessionState(activeTabId, `chat.session.${threadId}.draft`, taskHandoffMessage(issue));
@@ -548,8 +493,10 @@ export const IssuesView: React.FC<IssuesViewProps> = ({
 
   /** Developers see their own two-tab scope; managers also filter by member. Layout only, not access. */
   const developerScope = role === 'dev';
-  // Whoever builds with agents can hand tasks off to them.
+  // Whoever builds with agents can hand their own tasks to chat.
   const canHandOff = chatAvailable && can('manage_chat');
+  /** Your own ready task offers a one-click hand-off to chat, where its build starts. */
+  const canWorkInChat = (issue: Issue) => canHandOff && issue.status === 'todo' && isMine(issue) && !hasActiveBuild(issue);
   const renderFilterToolbar = () => (
     <div className="flex flex-wrap items-center gap-3 pt-2 text-xs">
       <div className="relative min-w-[200px] flex-1">
@@ -845,7 +792,8 @@ export const IssuesView: React.FC<IssuesViewProps> = ({
           <div className="flex flex-1 overflow-x-auto">
             {columns.map(column => {
               const colIssues = filteredIssues.filter(i => boardColumnFor(i) === column.id);
-              const readOnlyBuildColumn = column.id === 'agent_running' && !canRunBuilds;
+              // Builds start in chat, so Building only shows them; nothing is dropped there.
+              const readOnlyBuildColumn = column.id === 'agent_running';
 
               return (
                 <div
@@ -870,7 +818,7 @@ export const IssuesView: React.FC<IssuesViewProps> = ({
                   aria-disabled={readOnlyBuildColumn || undefined}
                   aria-label={
                     column.id === 'agent_running'
-                      ? canRunBuilds ? 'Drop tasks here to start an Orchestrator build' : 'Tasks currently being built by developers'
+                      ? 'Tasks being built. Builds start in chat.'
                       : column.id === 'done'
                         ? 'Drop tasks here to request confirmation before marking done'
                         : `Drop tasks here to move them to ${column.title}`
@@ -939,7 +887,7 @@ export const IssuesView: React.FC<IssuesViewProps> = ({
                     )}
                     {colIssues.map(issue => {
                       const completedSubtasks = issue.subtasks.filter(s => s.completed).length;
-                      const quickBuild = canQuickBuild(issue);
+                      const quickChat = canWorkInChat(issue);
                       const parentIssue = issue.parentIssueId ? issueById.get(issue.parentIssueId) : undefined;
                       const agentMark = agentMarks.get(issue.id);
 
@@ -952,7 +900,7 @@ export const IssuesView: React.FC<IssuesViewProps> = ({
                           onDragStart={event => handleIssueDragStart(event, issue.id)}
                           onDragEnd={clearDragState}
                           aria-pressed={selectedIssueId === issue.id}
-                          className={`block w-full cursor-grab border bg-surface-raised px-3 pb-2.5 pt-3 text-left transition-colors active:cursor-grabbing ${quickBuild ? 'rounded-t-lg' : 'rounded-lg'} ${
+                          className={`block w-full cursor-grab border bg-surface-raised px-3 pb-2.5 pt-3 text-left transition-colors active:cursor-grabbing ${quickChat ? 'rounded-t-lg' : 'rounded-lg'} ${
                             draggedIssueId === issue.id ? 'opacity-50' : ''
                           } ${
                             selectedIssueId === issue.id
@@ -1002,13 +950,13 @@ export const IssuesView: React.FC<IssuesViewProps> = ({
                             <span className="ml-auto">{getAssigneeVisual(issue)}</span>
                           </span>
                         </button>
-                        {quickBuild && (
+                        {quickChat && (
                           <button
                             type="button"
-                            onClick={() => setPendingBuildIssueId(issue.id)}
+                            onClick={() => handOffToChat(issue)}
                             className="flex w-full items-center justify-center gap-1.5 rounded-b-lg border border-t-0 border-divider bg-surface-raised py-1.5 text-[11.5px] font-semibold text-link hover:bg-surface-high"
                           >
-                            <Play aria-hidden="true" className="h-3 w-3" /> Start build
+                            <MessageSquare aria-hidden="true" className="h-3 w-3" /> Work on this in chat
                           </button>
                         )}
                         </div>
@@ -1194,8 +1142,8 @@ export const IssuesView: React.FC<IssuesViewProps> = ({
             issues={issues.filter(issue => issue.projectId === selectedProject)}
             columns={columns}
             columnFor={boardColumnFor}
-            canStartBuild={canQuickBuild}
-            onStartBuild={issue => setPendingBuildIssueId(issue.id)}
+            canWorkInChat={canWorkInChat}
+            onWorkInChat={handOffToChat}
             onOpenIssue={setSelectedIssueId}
             onClose={() => setAlphaOpen(false)}
             onWorkingChange={working => {
@@ -1217,43 +1165,18 @@ export const IssuesView: React.FC<IssuesViewProps> = ({
             sessionPrefix={sessionPrefix}
             build={{ ...(issueBuilds[selectedIssue.id] ?? { issueId: selectedIssue.id, projectId: selectedIssue.projectId, runId: '', status: 'none', updatedAt: '' }), fresh: buildStatusFresh }}
             buildActive={hasActiveBuild(selectedIssue)}
-            canStartBuild={canStartBuild(selectedIssue)}
             onClose={() => setSelectedIssueId(null)}
             onRemove={removeTask}
             onRequestStatus={requestIssueStatusChange}
-            onPlanBuild={issue => setPendingBuildIssueId(issue.id)}
             onOpenBuildChat={chatAvailable && can('manage_chat') && (issueBuilds[selectedIssue.id]?.threadId || issueBuilds[selectedIssue.id]?.request?.threadId || buildChatFor(selectedIssue)) ? openBuildChat : undefined}
-            onOpenBuildThread={(threadId, issue) => openChatThreadWhenReady(threadId, { title: `Build ${issue.identifier}`, projectId: issue.projectId })}
             onHandOff={canHandOff ? handOffToChat : undefined}
-            onBuildChanged={refreshIssueBuilds}
             onOpenTask={(id, projectId) => { setSelectedProject(projectId); setSelectedIssueId(id); }}
-            draftSpec={specDraftIssueId === selectedIssue.id}
-            onSpecDraftStarted={() => setSpecDraftIssueId(null)}
             agentChanges={agentBoard.changes.filter(change => change.issueId === selectedIssue.id)}
             agentDecidingId={agentBoard.busyId}
             onAgentDecide={(id, action) => void agentBoard.decide(id, action)}
           />
         )}
       </div>
-
-      {pendingBuildIssue && (
-        <BuildWithAlphaDialog
-          key={pendingBuildIssue.id}
-          issue={pendingBuildIssue}
-          submitting={buildSubmitting}
-          onPlan={instructions => void confirmIssueBuild(instructions)}
-          onSpecFirst={() => {
-            setPendingBuildIssueId(null);
-            setSelectedIssueId(pendingBuildIssue.id);
-            setSpecDraftIssueId(pendingBuildIssue.id);
-          }}
-          onPickAgent={agentId => {
-            const issue = pendingBuildIssue;
-            if (issue && agents.some(agent => agent.id === agentId && !agent.isArchived)) handOffAgentBuildToChat(issue, agentId);
-          }}
-          onClose={() => setPendingBuildIssueId(null)}
-        />
-      )}
 
       {pendingDoneIssue && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center p-4">

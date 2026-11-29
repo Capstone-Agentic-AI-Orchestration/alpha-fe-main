@@ -1,5 +1,6 @@
 import type { Issue, IssuePriority, IssueStatus } from '@/shared/types';
 import { ACTIVE_BUILD_STATUSES } from './BuildChip';
+import type { Assignment } from './assignment';
 
 /**
  * The board's lifecycle, in the order a task moves through it.
@@ -156,10 +157,9 @@ export function taskHandoffContext(issue: Pick<Issue, 'identifier' | 'title' | '
 }
 
 export type NextStepAction =
-  | 'open_build'
   | 'open_chat'
   | 'handoff_chat'
-  | 'plan_build'
+  | 'assign_me'
   | 'move_todo'
   | 'move_review'
   | 'mark_done'
@@ -185,7 +185,12 @@ export interface NextStepInput {
   buildLost?: boolean;
   buildActive: boolean;
   canManageIssues: boolean;
-  canStartBuild: boolean;
+  /** Whose task this is for the reader. Only the assignee starts work on it, in chat. */
+  assignment: Assignment;
+  /** Who it is assigned to, when it is someone else. */
+  assigneeName?: string;
+  /** The reader may take this task while it is unassigned. */
+  canTakeTask: boolean;
   /** The task's pull request, once a build has opened one. */
   prUrl?: string;
   /** The role can use project chat, so a task can be handed to it. */
@@ -197,36 +202,38 @@ export interface NextStepInput {
 /**
  * The one thing to do next on a task, for this person.
  *
- * The drawer used to offer every control at once and leave the reader to work
- * out which mattered. This picks one primary action from the task's status, its
- * build, and the reader's role, and says why.
+ * Builds start and are decided in chat; the task panel only says where the
+ * work stands and opens that chat. Only the person a task is assigned to is
+ * offered to start work on it.
  */
 export function nextStepFor(input: NextStepInput): NextStep {
   if (input.fresh === false) return { title: 'Build status unavailable', text: 'Reconnect or refresh before changing the build.' };
-  if (input.blocker && !input.buildActive) return { title: `Waiting for ${input.blocker.identifier ?? 'another build'}`, text: 'A selected repository is reserved. Queue the plan from the task chat when you are ready.', primary: input.hasBuildChat ? { label: 'Open task chat', action: 'open_chat' } : undefined };
-  if (['waiting', 'planning'].includes(input.requestStatus ?? '') && !input.buildActive) return { title: input.requestStatus === 'waiting' ? 'Plan queued' : 'Preparing plan', text: 'Follow the queued plan in its task chat.', primary: input.hasBuildChat ? { label: 'Open task chat', action: 'open_chat' } : undefined };
-  const buildChat = input.hasBuildChat ? { label: 'Open in chat', action: 'open_chat' as const } : { label: 'Open build status', action: 'open_build' as const };
+  const openChat = (label: string) => input.hasBuildChat ? { label, action: 'open_chat' as const } : undefined;
+  if (input.blocker && !input.buildActive) return { title: `Waiting for ${input.blocker.identifier ?? 'another build'}`, text: 'A selected repository is reserved. Queue the plan from the task chat when you are ready.', primary: openChat('Open task chat') };
+  if (['waiting', 'planning'].includes(input.requestStatus ?? '') && !input.buildActive) return { title: input.requestStatus === 'waiting' ? 'Plan queued' : 'Preparing plan', text: 'Follow the queued plan in its task chat.', primary: openChat('Open task chat') };
   if (input.buildActive && input.buildLost) {
-    return { title: 'This build can no longer be approved', text: 'Its working copy was deleted with the project folder, so the reviewed changes cannot be published. Review the saved result and stop the build from chat.', primary: buildChat };
+    return { title: 'This build can no longer be approved', text: 'Its working copy was deleted with the project folder, so the reviewed changes cannot be published. Review the saved result and stop the build from chat.', primary: openChat('Open in chat') };
   }
   if (input.buildActive) {
     switch (input.buildStatus) {
       case 'awaiting_plan_approval':
-        return { title: 'Plan ready to approve', text: 'Review the plan in chat. Nothing in the code changes until it is approved.', primary: { label: 'Review the plan in chat', action: buildChat.action }, };
+        return { title: 'Plan ready to approve', text: 'Review the plan in chat. Nothing in the code changes until it is approved.', primary: openChat('Review the plan in chat') };
       case 'awaiting_approval':
-        return { title: 'Ready for your review', text: 'Review the changes in chat, then approve them or send them back.', primary: { label: 'Review changes in chat', action: buildChat.action } };
+        return { title: 'Ready for review', text: 'Review the changes in chat, then approve them or send them back.', primary: openChat('Review changes in chat') };
       case 'blocked':
       case 'recovery_required':
-        return { title: 'Recovery needs review', text: 'Inspect the failed step, saved work and recovery actions in chat.', primary: { label: 'Review recovery in chat', action: buildChat.action } };
+        return { title: 'Recovery needs review', text: 'Inspect the failed step, saved work and recovery actions in chat.', primary: openChat('Review recovery in chat') };
       case 'paused':
-        return { title: 'Build paused', text: 'Resume it from chat when you are ready.', primary: { label: 'Open build in chat', action: buildChat.action } };
+        return { title: 'Build paused', text: 'Resume it from chat when you are ready.', primary: openChat('Open build in chat') };
       default:
-        return { title: 'Building now', text: 'Follow the build and its next steps in chat.', primary: { label: 'Follow build in chat', action: buildChat.action } };
+        return { title: 'Building now', text: 'Follow the build and its next steps in chat.', primary: openChat('Follow build in chat') };
     }
   }
 
-  const handoff = input.canHandOffToChat ? { label: 'Work on this in chat', action: 'handoff_chat' as const } : undefined;
-  const plan = input.canStartBuild ? { label: 'Build with Alpha', action: 'plan_build' as const } : undefined;
+  const mine = input.assignment === 'mine';
+  const handoff = mine && input.canHandOffToChat ? { label: 'Work on this in chat', action: 'handoff_chat' as const } : undefined;
+  const take = input.assignment === 'unassigned' && input.canTakeTask ? { label: 'Assign to me', action: 'assign_me' as const } : undefined;
+  const toReview = input.status === 'in_progress' && input.canManageIssues ? { label: 'Move to review', action: 'move_review' as const } : undefined;
 
   switch (input.status) {
     case 'done':
@@ -259,36 +266,33 @@ export function nextStepFor(input: NextStepInput): NextStep {
         title: 'Not planned yet',
         text: 'Move it to Todo when it is ready to be picked up.',
         primary: input.canManageIssues ? { label: 'Move to Todo', action: 'move_todo' } : undefined,
-        secondary: handoff
+        secondary: handoff ?? take
       };
-    case 'in_progress':
-      return handoff
-        ? {
-            title: 'Pick this up in chat',
-            text: 'Opens the project chat with a message ready to send and this task attached. Nothing is sent until you press Send.',
-            primary: handoff,
-            secondary: input.canManageIssues ? { label: 'Move to review', action: 'move_review' } : undefined
-          }
-        : {
-            title: 'In progress',
-            text: 'Move it to review when the work is ready to check.',
-            primary: input.canManageIssues ? { label: 'Move to review', action: 'move_review' } : undefined
-          };
     default:
-      return handoff
-        ? {
-            title: 'Pick this up in chat',
-            text: 'Opens the project chat with a message ready to send and this task attached. Nothing is sent until you press Send.',
-            primary: handoff,
-            secondary: plan
-          }
-        : {
-            title: plan ? 'No build planned' : 'Ready for a developer',
-            text: plan
-              ? 'The Orchestrator drafts a plan and picks an agent for each step. Nothing in the code changes until the plan is approved.'
-              : 'A developer will plan and run this task. You can review the resulting work here.',
-            primary: plan
-          };
+      if (handoff) {
+        return {
+          title: 'Pick this up in chat',
+          text: 'Opens the project chat with a message ready to send and this task attached. Plan and build it there. Nothing is sent until you press Send.',
+          primary: handoff,
+          secondary: toReview
+        };
+      }
+      if (mine) {
+        return { title: 'Assigned to you', text: 'Open it in Alpha desktop to work on it in chat.', primary: toReview };
+      }
+      if (input.assignment === 'unassigned') {
+        return {
+          title: 'Not assigned yet',
+          text: 'Assign it to someone to start work. Whoever is assigned plans and builds it in chat.',
+          primary: take,
+          secondary: toReview
+        };
+      }
+      return {
+        title: `Assigned to ${input.assigneeName ?? 'someone else'}`,
+        text: 'They plan and build it in chat. You can follow its progress here.',
+        primary: toReview
+      };
   }
 }
 

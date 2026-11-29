@@ -5,7 +5,8 @@ const base: NextStepInput = {
   status: 'todo',
   buildActive: false,
   canManageIssues: true,
-  canStartBuild: true,
+  assignment: 'mine',
+  canTakeTask: true,
   canHandOffToChat: false,
   hasBuildChat: false
 };
@@ -50,21 +51,30 @@ describe('task hand-off', () => {
 });
 
 describe('nextStepFor', () => {
-  it('offers a build plan to a role without chat', () => {
-    expect(nextStepFor(base).primary).toEqual({ label: 'Build with Alpha', action: 'plan_build' });
-  });
-
-  it('offers the chat hand-off first to a role with chat', () => {
+  it('starts the assignee in chat and never offers a build from the panel', () => {
     const step = nextStepFor({ ...base, canHandOffToChat: true });
-    expect(step.primary?.action).toBe('handoff_chat');
-    expect(step.secondary?.action).toBe('plan_build');
+    expect(step.primary).toEqual({ label: 'Work on this in chat', action: 'handoff_chat' });
+    expect(step.secondary).toBeUndefined();
+    for (const status of ['backlog', 'todo', 'in_progress', 'review'] as const) {
+      const actions = [nextStepFor({ ...base, status, canHandOffToChat: true })].flatMap(item => [item.primary?.action, item.secondary?.action]);
+      expect(actions).not.toContain('plan_build');
+      expect(actions).not.toContain('open_build');
+    }
   });
 
-  it('explains that review-only roles wait for a developer', () => {
-    const step = nextStepFor({ ...base, canStartBuild: false });
-    expect(step.title).toBe('Ready for a developer');
-    expect(step.text).toContain('review the resulting work');
+  it('asks for an assignee before anyone works on an unassigned task', () => {
+    const step = nextStepFor({ ...base, assignment: 'unassigned', canHandOffToChat: true });
+    expect(step.title).toBe('Not assigned yet');
+    expect(step.primary).toEqual({ label: 'Assign to me', action: 'assign_me' });
+    expect(nextStepFor({ ...base, assignment: 'unassigned', canTakeTask: false }).primary).toBeUndefined();
+    expect(nextStepFor({ ...base, status: 'backlog', assignment: 'unassigned', canHandOffToChat: true }).secondary?.action).toBe('assign_me');
+  });
+
+  it("names who has someone else's task and offers no chat hand-off", () => {
+    const step = nextStepFor({ ...base, assignment: 'other', assigneeName: 'ana', canHandOffToChat: true });
+    expect(step.title).toBe('Assigned to ana');
     expect(step.primary).toBeUndefined();
+    expect(nextStepFor({ ...base, status: 'backlog', assignment: 'other', canHandOffToChat: true }).secondary).toBeUndefined();
   });
 
   it('sends active build decisions to the build chat', () => {
@@ -74,10 +84,10 @@ describe('nextStepFor', () => {
     expect(step.secondary).toBeUndefined();
   });
 
-  it('keeps the Kanban build status-only when its private chat is unavailable', () => {
+  it('shows build status without a button when its chat is not known', () => {
     for (const buildStatus of ['awaiting_approval', 'blocked', 'recovery_required', 'paused', 'executing']) {
       const step = nextStepFor({ ...base, buildActive: true, buildStatus });
-      expect(step.primary?.action).toBe('open_build');
+      expect(step.primary).toBeUndefined();
       expect(step.secondary).toBeUndefined();
       expect(step.text).toMatch(/chat/);
     }
@@ -95,8 +105,8 @@ describe('nextStepFor', () => {
   });
 
   it('tells the reader a lost build cannot be approved, and sends recovery to chat', () => {
-    const step = nextStepFor({ ...base, buildActive: true, buildStatus: 'awaiting_approval', buildLost: true });
-    expect(step).toMatchObject({ title: 'This build can no longer be approved', primary: { action: 'open_build' } });
+    const step = nextStepFor({ ...base, buildActive: true, buildStatus: 'awaiting_approval', buildLost: true, hasBuildChat: true });
+    expect(step).toMatchObject({ title: 'This build can no longer be approved', primary: { action: 'open_chat' } });
     expect(step.text).toContain('from chat');
   });
 

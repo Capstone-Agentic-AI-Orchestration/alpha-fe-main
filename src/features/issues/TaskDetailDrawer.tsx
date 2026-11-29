@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import React, { useId, useLayoutEffect, useRef, useState } from 'react';
 import { Archive, ChevronDown, ExternalLink, GitBranch, GitPullRequest, MessageSquare, Plus, Send, Sparkles, X } from 'lucide-react';
 import { useApp, useTabSessionState } from '@/app/AppContext';
 import type { BoardAgentChange, Issue, IssuePriority, IssueStatus } from '@/shared/types';
@@ -8,10 +8,10 @@ import { CopyButton } from '@/shared/components/CopyButton';
 import { Modal } from '@/shared/components/Modal';
 import { isEpic } from '@/features/board-build/epic';
 import { FeatureSpecPanel } from '@/features/board-build/FeatureSpecPanel';
-import { TaskBuildPanel, type SpecState } from '@/features/board-build/TaskBuildPanel';
 import { useFeatureSpec } from '@/features/board-build/useTaskBuild';
 import { isDesktop } from '@/shared/desktop';
 import { TASK_PRIORITIES, TASK_STATUSES, nextStepFor, peopleComments, statusLabel, taskStage, visibleLabels, type NextStepAction } from './taskFlow';
+import { assigneeOptions, assignmentOf, assignsOthers, canSetAssignee } from './assignment';
 import { DatePicker } from '@/shared/components/ui/date-picker';
 import { githubLink } from '@/shared/lib/githubLink';
 import { TaskClientRequest } from '@/features/ticketing/TaskClientRequest';
@@ -23,30 +23,20 @@ interface TaskDetailDrawerProps {
   sessionPrefix: string;
   build?: IssueBuildStatus;
   buildActive: boolean;
-  canStartBuild: boolean;
   onClose: () => void;
   /** Remove the task after the user confirms the destructive action. */
   onRemove: (issue: Issue) => void;
   /** Status changes go through the board so Building and Done keep their confirmations. */
   onRequestStatus: (issue: Issue, status: IssueStatus) => void;
-  onPlanBuild: (issue: Issue) => void;
   /** Open the chat this task's build runs in; absent when no such chat is known. */
   onOpenBuildChat?: (issue: Issue) => void;
-  onOpenBuildThread?: (threadId: string, issue: Issue) => Promise<boolean> | boolean;
-  /** Open project chat with a hand-off message; absent for roles without chat. */
+  /** Open project chat with a hand-off message; absent for roles without chat. Offered to the assignee only. */
   onHandOff?: (issue: Issue) => void;
-  /** A build decision was made on this task; the board re-reads build statuses. */
-  onBuildChanged?: () => void;
-  /** Build with Alpha chose "a written spec first": open the overview and draft the spec once. */
-  draftSpec?: boolean;
-  onSpecDraftStarted?: () => void;
   /** Changes agents made or proposed on this card, with before and after values. */
   agentChanges?: BoardAgentChange[];
   agentDecidingId?: string | null;
   onAgentDecide?: (id: string, action: 'approve' | 'reject' | 'undo') => void;
 }
-
-type DrawerTab = 'overview' | 'build';
 
 const formatDate = (iso: string) => {
   const date = new Date(iso);
@@ -91,55 +81,46 @@ export function useAutoHeight(ref: React.RefObject<HTMLTextAreaElement | null>, 
  * role and shows only when there is something to do. Comments sit at the end of
  * the overview, above the comment box.
  *
- * Builds run in the desktop app only: the hosted site has no live build data
- * (run activity is off the cloud channel), so there it shows no Build tab and
- * no build-driven next step rather than "Build status unavailable".
+ * Builds start and are decided in chat, never here: the panel says where a
+ * build stands and opens its chat. Build data exists in the desktop app only
+ * (run activity is off the cloud channel), so the hosted site shows no
+ * build-driven next step rather than "Build status unavailable".
  */
 export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
   issue,
   sessionPrefix,
   build,
   buildActive,
-  canStartBuild,
   onClose,
   onRemove,
   onRequestStatus,
-  onPlanBuild,
   onOpenBuildChat,
-  onOpenBuildThread,
   onHandOff,
-  onBuildChanged,
   onOpenTask,
-  draftSpec = false,
-  onSpecDraftStarted,
   agentChanges = [],
   agentDecidingId,
   onAgentDecide,
 }) => {
-  const { updateIssue, addIssueComment, can, identity, currentUser, projects, issues } = useApp();
+  const { updateIssue, addIssueComment, can, identity, currentUser, projects, issues, role, users } = useApp();
   const ids = useId();
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const descriptionRef = useRef<HTMLTextAreaElement>(null);
   const canManageIssues = can('manage_issues');
   /** People's comments only: older notes from agents or Alpha stay hidden. */
   const comments = peopleComments(issue.comments);
-  const [savedTab, setTab] = useTabSessionState<DrawerTab>(`${sessionPrefix}.drawerTab`, 'overview');
   const buildsHere = isDesktop;
-  // A tab saved before Activity was removed, or Build on the web, opens the overview.
-  const tab: DrawerTab = buildsHere && savedTab === 'build' ? 'build' : 'overview';
   useAutoHeight(titleRef, issue.title);
-  useAutoHeight(descriptionRef, issue.description, tab);
-  const buildTabRef = useRef<HTMLButtonElement>(null);
-  const [buildOpenCount, setBuildOpenCount] = useState(0);
+  useAutoHeight(descriptionRef, issue.description);
   const [newSubtask, setNewSubtask] = useTabSessionState<string>(`${sessionPrefix}.newSubtaskTitle`, '');
   const [comment, setComment] = useTabSessionState<string>(`${sessionPrefix}.newComment`, '');
   const [removeDialogOpen, setRemoveDialogOpen] = useState(false);
-
-  useEffect(() => {
-    if (!buildOpenCount) return;
-    buildTabRef.current?.focus({ preventScroll: true });
-    buildTabRef.current?.scrollIntoView({ block: 'start', inline: 'nearest' });
-  }, [buildOpenCount]);
+  const assignment = assignmentOf(issue, identity);
+  const assignAnyone = canManageIssues && assignsOthers(role);
+  const mayTake = canManageIssues && Boolean(identity) && canSetAssignee(role, issue, identity, identity?.login ?? '');
+  const setAssignee = (login: string) => {
+    if (!canManageIssues || !canSetAssignee(role, issue, identity, login)) return;
+    updateIssue(issue.id, { assignedHuman: login });
+  };
 
   const project = projects.find(item => item.id === issue.projectId);
   const projectTasks = issues
@@ -151,7 +132,6 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
     .sort((left, right) => left.identifier.localeCompare(right.identifier));
   const dependencies = issue.dependsOnIssueIds ?? [];
   const spec = useFeatureSpec(issue, isDesktop);
-  const specState: SpecState = !spec.record ? 'none' : spec.record.status === 'approved' ? (spec.record.stale ? 'stale' : 'approved') : 'draft';
   // The same stage the list and the board use, so all three say one thing.
   const stage = taskStage(issue, buildsHere ? build?.status : undefined, buildsHere && build?.workspaceLost);
   const shownStatus = stage.column;
@@ -169,15 +149,6 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
     patch[field] = value;
     updateIssue(issue.id, patch);
   };
-  const autoOpenedFor = useRef<string | null>(null);
-  // The spec panel lives on the overview, so a requested draft opens it there.
-  useEffect(() => { if (draftSpec) setTab('overview'); }, [draftSpec, setTab]);
-  // A build waiting on a person opens on the Build tab, where the decision is, once per task.
-  useEffect(() => {
-    if (!buildsHere || !stage.needsYou || autoOpenedFor.current === issue.id) return;
-    autoOpenedFor.current = issue.id;
-    setTab('build');
-  }, [buildsHere, stage.needsYou, issue.id, setTab]);
   const shownBranch = buildActive ? build?.branchName : issue.branchName;
   const done = issue.subtasks.filter(subtask => subtask.completed).length;
   // Off the desktop the step comes from the task's status alone: there is no build data to act on.
@@ -190,9 +161,11 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
     requestStatus: buildsHere ? build?.request?.status : undefined,
     buildActive: buildsHere && buildActive,
     canManageIssues,
-    canStartBuild: buildsHere && canStartBuild,
+    assignment,
+    assigneeName: issue.assignedHuman?.trim() || undefined,
+    canTakeTask: mayTake,
     prUrl: prLink,
-    canHandOffToChat: Boolean(onHandOff),
+    canHandOffToChat: Boolean(onHandOff) && assignment === 'mine',
     hasBuildChat: Boolean(onOpenBuildChat)
   });
 
@@ -211,13 +184,9 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
 
   const run = (action: NextStepAction) => {
     switch (action) {
-      case 'open_build':
-        setTab('build');
-        setBuildOpenCount(count => count + 1);
-        break;
       case 'open_chat': onOpenBuildChat?.(issue); break;
       case 'handoff_chat': onHandOff?.(issue); break;
-      case 'plan_build': onPlanBuild(issue); break;
+      case 'assign_me': if (identity) setAssignee(identity.login); break;
       case 'move_todo': onRequestStatus(issue, 'todo'); break;
       case 'move_review': onRequestStatus(issue, 'review'); break;
       case 'mark_done': onRequestStatus(issue, 'done'); break;
@@ -240,22 +209,6 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
     updateIssue(issue.id, { subtasks: [...issue.subtasks, { id: `sub-${Date.now()}`, title, completed: false }] });
     setNewSubtask('');
   };
-
-  const tabButton = (id: DrawerTab, label: string, count?: number) => (
-    <button
-      type="button"
-      role="tab"
-      ref={id === 'build' ? buildTabRef : undefined}
-      id={`${ids}-tab-${id}`}
-      aria-selected={tab === id}
-      aria-controls={`${ids}-panel`}
-      onClick={() => setTab(id)}
-      className={`relative inline-flex h-9 scroll-mt-3 items-center gap-1.5 text-[13px] font-medium transition-colors ${tab === id ? 'text-content after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:rounded-full after:bg-link' : 'text-content-muted hover:text-content-secondary'}`}
-    >
-      {label}
-      {count !== undefined && <span className="text-[11.25px] tabular-nums text-content-muted">{count}</span>}
-    </button>
-  );
 
   return (
     <aside
@@ -302,20 +255,8 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
         />
 
 
-        {/* On the Build tab the panel below is the step, so the card shrinks to one line and keeps only what Build lacks. */}
-        {tab === 'build' && (
-          <div role="status" className="mb-5 flex min-h-9 items-center gap-2.5 rounded-lg border border-divider bg-surface px-3 py-2">
-            <Sparkles aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-link" />
-            <p className="min-w-0 flex-1 truncate text-[13px] font-semibold text-content">{step.title}</p>
-            {[step.primary, step.secondary].filter(action => action && action.action !== 'open_build' && action.action !== 'plan_build').map(action => (
-              <button key={action!.action} type="button" onClick={() => run(action!.action)} className="shrink-0 text-[12.5px] font-medium text-link hover:text-link-hover">
-                {action!.label}
-              </button>
-            ))}
-          </div>
-        )}
-        {/* On the web an advice-only step would point at a Build tab that is not there. */}
-        {tab === 'overview' && (buildsHere || step.primary || step.secondary) && <div role="status" className="mb-5 flex gap-3 rounded-lg border border-divider bg-surface p-3.5">
+        {/* Where the task stands, and the one thing to do; build work itself happens in chat. */}
+        {(buildsHere || step.primary || step.secondary) && <div role="status" className="mb-5 flex gap-3 rounded-lg border border-divider bg-surface p-3.5">
           <span aria-hidden="true" className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-selected text-link">
             <Sparkles className="h-4 w-4" />
           </span>
@@ -373,14 +314,31 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
             </select>
           </dd>
           <dt className="border-b border-divider py-2 text-content-muted">Assignee</dt>
-          <dd className="flex items-center gap-3 border-b border-divider py-2 text-content-secondary">
-            <span className="truncate">{issue.assignedHuman || 'Unassigned'}</span>
-            {canManageIssues && identity && (
-              issue.assignedHuman === identity.login
-                ? <button type="button" onClick={() => updateIssue(issue.id, { assignedHuman: '' })} className="text-[11.25px] font-medium text-content-muted hover:text-content">Unassign</button>
-                : <button type="button" onClick={() => updateIssue(issue.id, { assignedHuman: identity.login })} className="text-[11.25px] font-medium text-link hover:text-link-hover">Assign to me</button>
-            )}
-          </dd>
+          {assignAnyone ? (
+            // Project managers and admins hand out work to anyone in the workspace.
+            <dd className="border-b border-divider py-1.5">
+              <label htmlFor={`${ids}-assignee`} className="sr-only">Assignee</label>
+              <select
+                id={`${ids}-assignee`}
+                value={issue.assignedHuman?.trim() ?? ''}
+                onChange={event => setAssignee(event.target.value)}
+                className="h-7 max-w-full rounded-md bg-transparent pr-6 text-content-secondary hover:bg-surface-high focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+              >
+                <option value="">Unassigned</option>
+                {assigneeOptions(users, issue.assignedHuman).map(option => <option key={option.login} value={option.login}>{option.label}</option>)}
+              </select>
+            </dd>
+          ) : (
+            // Developers take an unassigned task or release their own.
+            <dd className="flex items-center gap-3 border-b border-divider py-2 text-content-secondary">
+              <span className="truncate">{issue.assignedHuman?.trim() || 'Unassigned'}</span>
+              {canManageIssues && identity && (
+                assignment === 'mine'
+                  ? <button type="button" onClick={() => setAssignee('')} className="text-[11.25px] font-medium text-content-muted hover:text-content">Unassign</button>
+                  : mayTake && <button type="button" onClick={() => setAssignee(identity.login)} className="text-[11.25px] font-medium text-link hover:text-link-hover">Assign to me</button>
+              )}
+            </dd>
+          )}
           <dt className="border-b border-divider py-2 text-content-muted">Schedule</dt>
           <dd className="border-b border-divider py-1.5">
             <button
@@ -469,14 +427,8 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
           </dd>
         </dl>
 
-        {buildsHere && <div role="tablist" aria-label="Task sections" className="mb-4 flex gap-5 border-b border-divider">
-          {tabButton('overview', 'Overview')}
-          {tabButton('build', 'Build')}
-        </div>}
-
-        <div id={`${ids}-panel`} role={buildsHere ? 'tabpanel' : undefined} aria-labelledby={buildsHere ? `${ids}-tab-${tab}` : undefined}>
-          {tab === 'overview' && (
-            <div className="space-y-5">
+        <div id={`${ids}-panel`}>
+          <div className="space-y-5">
               <TaskClientRequest issueId={issue.id} projectId={issue.projectId} />
               {(parentTask || childTasks.length > 0) && (
                 <section aria-label="Related tasks" className="space-y-2 border-b border-divider pb-4">
@@ -531,7 +483,7 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
               </div>
 
               {/* Writing a spec is an agent step, so only developers start one; anyone sees a spec that exists. */}
-              {isDesktop && (spec.record || (can('run_builds') && can('manage_chat'))) && <FeatureSpecPanel issue={issue} spec={spec} autoDraft={draftSpec} onAutoDrafted={onSpecDraftStarted} />}
+              {isDesktop && (spec.record || (can('run_builds') && can('manage_chat'))) && <FeatureSpecPanel issue={issue} spec={spec} />}
 
               <section aria-labelledby={`${ids}-subtasks`}>
                 <div className="mb-2 flex items-center gap-2.5">
@@ -591,18 +543,11 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
                     </ol>
                   )}
               </section>
-            </div>
-          )}
-
-          {tab === 'build' && (
-            <div className="space-y-4">
-              <TaskBuildPanel issue={issue} build={build} canStartBuild={canStartBuild} specState={specState} onPlanBuild={onPlanBuild} onBuildChanged={onBuildChanged} onOpenTask={onOpenTask} onOpenBuildChat={onOpenBuildChat} onOpenThread={onOpenBuildThread ? threadId => onOpenBuildThread(threadId, issue) : undefined} />
-            </div>
-          )}
+          </div>
         </div>
       </div>
 
-      {tab === 'overview' && <form
+      <form
         onSubmit={event => { event.preventDefault(); postComment(); }}
         className="shrink-0 border-t border-divider p-3"
       >
@@ -629,7 +574,7 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
             </button>
           </div>
         </div>
-      </form>}
+      </form>
 
       <Modal
         isOpen={removeDialogOpen}

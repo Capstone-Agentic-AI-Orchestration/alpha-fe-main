@@ -10,6 +10,7 @@ import { ChatConversationLayout } from './ChatConversationLayout';
 import { LocalPreviewTab, WebPreviewCard, previewAnchorId, useLocalPreviews } from './LocalPreview';
 import { BoardRunCard } from '@/features/board-run/BoardRunCard';
 import { StartBoardRunDialog } from '@/features/board-run/StartBoardRunDialog';
+import { isAssignedTo } from '@/features/issues/assignment';
 import { asksForBoardRun, runAnchorId } from '@/features/board-run/boardRunPresentation';
 import { useBoardRuns } from '@/features/board-run/useBoardRuns';
 import type { BoardRun } from '@/shared/types/boardRun';
@@ -505,7 +506,8 @@ export const ChatView: React.FC<{ unifiedNavigation?: boolean }> = ({ unifiedNav
     updateAgent,
     currentUser,
     issues,
-    renameThread
+    renameThread,
+    identity
   } = useApp();
 
   const sessionStateKey = (key: string, threadId = activeThreadId) => `chat.session.${threadId ?? 'draft'}.${key}`;
@@ -738,7 +740,7 @@ export const ChatView: React.FC<{ unifiedNavigation?: boolean }> = ({ unifiedNav
           showToast('No task for this build', 'This build is not linked to a task on the board.', 'info');
           return;
         }
-        openNewTab('issues', { 'issues.project': projectId, 'issues.selectedIssue': issueId, 'issues.drawerTab': 'build' });
+        openNewTab('issues', { 'issues.project': projectId, 'issues.selectedIssue': issueId });
       })
       .catch(error => showToast('Build report not opened', userMessage(error, 'The build could not be loaded.'), 'error'));
   };
@@ -2022,7 +2024,7 @@ export const ChatView: React.FC<{ unifiedNavigation?: boolean }> = ({ unifiedNav
       </aside>}
       </div>
       {canBoardRun && project && activeThread && boardRunDialogOpen && <StartBoardRunDialog open onClose={() => setBoardRunDialogOpen(false)}
-        projectId={project.id} threadId={activeThread.id} issues={issues} onStarted={updateBoardRun} />}
+        projectId={project.id} threadId={activeThread.id} issues={issues.filter(issue => isAssignedTo(issue, identity))} onStarted={updateBoardRun} />}
       <CreateProjectModal isOpen={showCreateProject} onClose={() => setShowCreateProject(false)} onCreated={created => { setExpandedProjectIds(current => current.includes(created.id) ? current : [...current, created.id]); startDraft(created.id); }} />
       </>}
       <ChatThreadDialogs threadPendingDelete={threadPendingDelete} setThreadPendingDelete={setThreadPendingDelete}

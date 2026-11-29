@@ -19,7 +19,8 @@ vi.mock('@/app/AppContext', () => ({
     identity: { login: 'maya-reyes', name: 'Maya Reyes' },
     currentUser: { name: 'Maya Reyes' },
     projects: [{ id: 'p1', name: 'Website refresh', key: 'WEB' }],
-    issues: []
+    issues: [],
+    users: [{ id: 'maya-reyes', name: 'maya-reyes', role: 'dev' }, { id: 'ana', name: 'ana', role: 'dev' }, { id: 'lloyd', name: 'lloyd', role: 'pm' }]
   }),
   useTabSessionState: <T,>(_key: string, initial: T) => [initial, () => undefined]
 }));
@@ -27,23 +28,21 @@ vi.mock('@/features/runs/AgentRunProgress', () => ({ AgentRunProgress: () => nul
 
 import { TaskDetailDrawer } from './TaskDetailDrawer';
 
-const issue = (status: Issue['status'], comments: Issue['comments'] = []): Issue => ({
+const issue = (status: Issue['status'], comments: Issue['comments'] = [], assignedHuman: string | undefined = 'maya-reyes'): Issue => ({
   id: 'i1', identifier: 'WEB-19', title: 'Homepage hero redesign', description: 'Use the darker photo.', status,
-  priority: 'medium', projectId: 'p1', labels: ['frontend'], comments, createdAt: '2026-10-21T10:00:00Z', updatedAt: '2026-10-21T10:00:00Z',
+  priority: 'medium', projectId: 'p1', labels: ['frontend'], comments, assignedHuman, createdAt: '2026-10-21T10:00:00Z', updatedAt: '2026-10-21T10:00:00Z',
   subtasks: [{ id: 's1', title: 'Shorten the headline', completed: true }, { id: 's2', title: 'Swap the photo', completed: false }]
 });
 
-const render = (status: Issue['status'], handOff: boolean, canStartBuild = true, { web = false, comments = [] as Issue['comments'] } = {}) => {
+const render = (status: Issue['status'], handOff: boolean, { web = false, comments = [] as Issue['comments'], assignee = 'maya-reyes' as string | undefined } = {}) => {
   desktopApp = !web;
   return renderToStaticMarkup(<TaskDetailDrawer
-    issue={issue(status, comments)}
+    issue={issue(status, comments, assignee)}
     sessionPrefix="issues"
     buildActive={false}
-    canStartBuild={canStartBuild}
     onClose={() => undefined}
     onRemove={() => undefined}
     onRequestStatus={() => undefined}
-    onPlanBuild={() => undefined}
     onHandOff={handOff ? () => undefined : undefined}
   />);
 };
@@ -67,19 +66,21 @@ describe('Task details', () => {
     expect(description).not.toContain('resize-y');
   });
 
-  it('shows status as a details row, with Overview and Build tabs in the desktop app', () => {
+  it('shows status as a details row, and no Build tab or build button in the desktop app', () => {
     const html = render('todo', false);
-    for (const shown of ['WEB-19', 'Status', 'Backlog', 'In review', 'Priority', 'Assignee', 'Overview', 'Build', 'Comments', 'No comments yet.', 'Archive task WEB-19', '1 of 2', 'Leave a comment']) {
+    for (const shown of ['WEB-19', 'Status', 'Backlog', 'In review', 'Priority', 'Assignee', 'Comments', 'No comments yet.', 'Archive task WEB-19', '1 of 2', 'Leave a comment']) {
       expect(html).toContain(shown);
     }
     // The board shows where the task is; the drawer has no status track and no Activity tab.
     expect(html).not.toContain('aria-label="Status"');
     expect(html).not.toContain('Activity');
     expect(html).not.toContain('Live Build Room');
+    // Builds start in chat, never from this panel.
+    for (const hidden of ['role="tablist"', '>Build<', 'Build with Alpha', 'Start build']) expect(html).not.toContain(hidden);
   });
 
   it('shows no build surfaces on the hosted web app, only the task and its comments', () => {
-    const html = render('todo', false, true, {
+    const html = render('todo', false, {
       web: true,
       comments: [{ id: 'c1', authorType: 'user', authorName: 'Ana Cruz', content: 'Client approved the copy.', createdAt: '2026-10-22T09:00:00Z' }],
     });
@@ -88,7 +89,7 @@ describe('Task details', () => {
   });
 
   it('shows only people\'s comments, and counts only those', () => {
-    const html = render('review', false, true, {
+    const html = render('review', false, {
       comments: [
         { id: 'c-agent', authorType: 'agent', authorName: 'Frontend Agent', content: 'Started autonomous execution for PRO-107.', createdAt: '2026-11-20T11:17:00Z' },
         { id: 'c-system', authorType: 'system', authorName: 'Alpha Orchestrator', content: 'Task workflow planned by Orchestrator Agent.', createdAt: '2026-11-20T11:16:00Z' },
@@ -101,28 +102,46 @@ describe('Task details', () => {
   });
 
   it('says there are no comments when agents and Alpha wrote all of them', () => {
-    const html = render('review', false, true, {
+    const html = render('review', false, {
       comments: [{ id: 'c-agent', authorType: 'agent', authorName: 'Frontend Agent', content: 'Run finished.', createdAt: '2026-11-20T11:17:00Z' }],
     });
     expect(html).toContain('No comments yet.');
     expect(html).not.toContain('Run finished.');
   });
 
-  it('hands a task to chat for developers', () => {
+  it('hands your own task to chat', () => {
     const html = render('todo', true);
     expect(html).toContain('Pick this up in chat');
     expect(html).toContain('Work on this in chat');
   });
 
-  it('keeps PMs in review mode while developers own build planning', () => {
+  it('asks for an assignee before an unassigned task can go to chat', () => {
+    const html = render('todo', true, { assignee: '' });
+    expect(html).toContain('Not assigned yet');
+    expect(html).toContain('Assign to me');
+    expect(html).not.toContain('Work on this in chat');
+  });
+
+  it("names who has someone else's task and does not offer it to you", () => {
+    const html = render('todo', true, { assignee: 'ana' });
+    expect(html).toContain('Assigned to ana');
+    expect(html).not.toContain('Work on this in chat');
+    // A developer cannot take a task from someone else.
+    expect(html).not.toContain('Assign to me');
+  });
+
+  it('gives project managers a picker of workspace members, and developers only take or release', () => {
     currentRole = 'pm';
     try {
-      const html = render('todo', false, false);
-      expect(html).toContain('A developer will plan and run this task. You can review the resulting work here.');
-      expect(html).not.toContain('Plan a build');
+      const html = render('todo', false, { assignee: 'ana' });
+      expect(html).toMatch(/<select[^>]*id="[^"]*-assignee"/);
+      for (const shown of ['Unassigned', 'ana · Developer', 'lloyd · Project manager']) expect(html).toContain(shown);
     } finally {
       currentRole = 'dev';
     }
+    const developer = render('todo', false);
+    expect(developer).not.toMatch(/<select[^>]*id="[^"]*-assignee"/);
+    expect(developer).toContain('Unassign');
   });
 
   it('lets a manager finish or return reviewed work', () => {
@@ -138,13 +157,11 @@ describe('Task details', () => {
       sessionPrefix="issues"
       build={{ issueId: 'i1', projectId: 'p1', runId: 'run-1', status: 'awaiting_approval', updatedAt: '' }}
       buildActive
-      canStartBuild={false}
       onClose={() => undefined}
       onRemove={() => undefined}
       onRequestStatus={() => undefined}
-      onPlanBuild={() => undefined}
     />);
-    expect(html).toContain('Ready for your review');
+    expect(html).toContain('Ready for review');
     expect(html).toContain('Follows the build');
     expect(html).toMatch(/In review<span[^>]*>Follows the build/);
     expect(html).not.toMatch(/<select[^>]*id="[^"]*-status"/);
@@ -161,7 +178,7 @@ describe('Task details', () => {
   });
 
   it('keeps status-driven next steps on the hosted web app', () => {
-    const html = render('review', false, true, { web: true });
+    const html = render('review', false, { web: true });
     expect(html).toContain('Mark done');
     expect(html).toContain('Request revisions');
   });
