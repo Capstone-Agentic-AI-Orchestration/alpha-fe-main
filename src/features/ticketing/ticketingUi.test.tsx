@@ -195,7 +195,7 @@ describe('real ticketing interfaces in the Alpha app', () => {
 
     expect(html).toContain('aria-label="Open project: Shop"');
     expect(html).toContain('aria-label="Open project: Blog"');
-    expect(html).toContain('There is still no preview.');
+    expect(html).toContain('Preview not shared yet');
     expect(html).toContain('class="cx-thumb"');
     expect(html).not.toContain('Open preview');
   });

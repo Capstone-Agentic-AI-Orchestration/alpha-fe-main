@@ -21,7 +21,7 @@ const ALLOWED: Array<[string, string]> = [
   // On the web a developer is sent to the desktop download: their tools need a checkout.
   ['src/app/App.tsx', "role === 'dev' && !isDesktop"],
   // Architecture diagrams are a developer view; the server answers 403 to anyone else.
-  ['src/features/projects/ProjectResourcesPanel.tsx', "variant === 'inline' && role === 'dev'"],
+  ['src/features/projects/ProjectResourcesPanel.tsx', "repo && !isFull && role === 'dev'"],
   // Layout and wording only.
   ['src/features/issues/IssuesView.tsx', "const developerScope = role === 'dev'"],
   ['src/features/delivery/WorkspaceOverview.tsx', "role === 'dev' ? 'Open assigned work'"],

@@ -9,7 +9,7 @@ export function ClientPortalStars({ showAlphaMark = false }: { showAlphaMark?: b
     const ctx = canvas?.getContext('2d');
     if (!canvas || !ctx) return;
 
-    // Match the archived Cosmo backdrop's density, palette and twinkle.
+    // Match the archived starfield backdrop's density, palette and twinkle.
     const random = seeded(91);
     const stars = Array.from({ length: 240 }, () => ({
       x: random(), y: random(), size: random(), phase: random() * Math.PI * 2,
