@@ -85,7 +85,7 @@ describe('client overview loading', () => {
       requestsLoading={false} requestsError="" projects={[{ ...shop, preview }]} projectsLoading={false} projectsError=""
       onOpenPreview={() => {}} {...callbacks} />);
     const waiting = render(null);
-    expect(waiting).toContain('There is still no preview.');
+    expect(waiting).toContain('Preview not shared yet');
     expect(waiting).toContain('class="cx-showcase-overlay"');
     expect(waiting).not.toContain('Open preview');
     expect(waiting).not.toContain('cx-thumb');
