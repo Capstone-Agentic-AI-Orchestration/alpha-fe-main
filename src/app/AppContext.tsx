@@ -58,6 +58,7 @@ import { catchUpBoard, loadCachedBoard } from '@/shared/services/boardSync';
 import { supabase } from '@/shared/lib/supabase';
 import { isDesktop } from '@/shared/desktop';
 import type { OperationsNotification } from '@/shared/types/operations';
+import { PM_NOTICE_PREFIX, pmNoticeToInbox, pmNotificationsApi } from '@/features/inbox/pmNotificationsApi';
 
 function normalizeAnalytics(value: unknown, fallback: AnalyticsData = emptyAnalytics): AnalyticsData {
   if (isLegacyDemoAnalytics(value)) return fallback;
@@ -998,6 +999,44 @@ ${e.detail}`;
       if (document.visibilityState === 'visible') void refreshOperationsNotifications();
     };
     void refreshOperationsNotifications();
+    const timer = window.setInterval(tick, 60_000);
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', tick);
+    };
+  }, [activeWorkspaceId, role]);
+  // Project managers: "<client> created their client account", from the cloud, every minute while visible.
+  useEffect(() => {
+    const withoutNotices = (current: InboxNotification[]) => current.filter(notification => !notification.id.startsWith(PM_NOTICE_PREFIX));
+    if (role !== 'pm' || !activeWorkspaceId) {
+      setInbox(withoutNotices);
+      return;
+    }
+
+    let cancelled = false;
+    const refreshPmNotices = async () => {
+      try {
+        const notices = (await pmNotificationsApi.list()).map(pmNoticeToInbox);
+        if (cancelled) return;
+        setInbox(current => [
+          // Keep a read or archive made here while this request was in flight; the server never undoes one.
+          ...notices.map(notice => {
+            const local = current.find(item => item.id === notice.id);
+            return { ...notice, read: notice.read || Boolean(local?.read), archived: notice.archived || Boolean(local?.archived) };
+          }),
+          ...withoutNotices(current),
+        ]);
+      } catch {
+        // Additive like the operations alerts: an outage or a server without client tickets leaves the rest of the bell alone.
+      }
+    };
+
+    const tick = () => {
+      if (document.visibilityState === 'visible') void refreshPmNotices();
+    };
+    void refreshPmNotices();
     const timer = window.setInterval(tick, 60_000);
     document.addEventListener('visibilitychange', tick);
     return () => {
@@ -3076,16 +3115,19 @@ ${e.detail}`;
   const markNotificationRead = (id: string) => {
     setInbox(prev => prev.map(n => n.id === id ? { ...n, read: true } : n));
     if (id.startsWith('ops-notice-')) void apiService.markOperationsNotificationRead(id).catch(() => undefined);
+    if (id.startsWith(PM_NOTICE_PREFIX)) void pmNotificationsApi.markRead(id).catch(() => undefined);
   };
 
   const markAllNotificationsRead = () => {
     setInbox(prev => prev.map(n => ({ ...n, read: true })));
     if (role === 'admin') void apiService.markAllOperationsNotificationsRead().catch(() => undefined);
+    if (role === 'pm') void pmNotificationsApi.markAllRead().catch(() => undefined);
   };
 
   const archiveNotification = (id: string) => {
     setInbox(prev => prev.map(n => n.id === id ? { ...n, archived: true } : n));
     if (id.startsWith('ops-notice-')) void apiService.archiveOperationsNotification(id).catch(() => undefined);
+    if (id.startsWith(PM_NOTICE_PREFIX)) void pmNotificationsApi.archive(id).catch(() => undefined);
   };
 
   const handleApproval = async (notificationId: string, action: 'approved' | 'rejected'): Promise<void> => {

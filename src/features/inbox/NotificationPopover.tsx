@@ -14,6 +14,7 @@ import {
   MessageCircle,
   Rocket,
   RotateCcw,
+  UserCheck,
   X,
   XCircle,
 } from 'lucide-react';
@@ -46,6 +47,7 @@ function notificationLabel(type: InboxNotification['type']): string {
     case 'mention': return 'Mention';
     case 'deployment_status': return 'Deployment update';
     case 'ops_incident': return 'Operations alert';
+    case 'client_account_created': return 'Client account';
     default: return 'Notification';
   }
 }
@@ -60,6 +62,7 @@ function NotificationTypeIcon({ type }: { type: InboxNotification['type'] }) {
     case 'mention': return <MessageCircle className={`${className} text-status-info`} />;
     case 'deployment_status': return <Rocket className={`${className} text-content-muted`} />;
     case 'ops_incident': return <AlertTriangle className={`${className} text-status-danger`} />;
+    case 'client_account_created': return <UserCheck className={`${className} text-status-success`} />;
     default: return <Bell className={`${className} text-content-muted`} />;
   }
 }
@@ -84,6 +87,8 @@ export const NotificationPopover: React.FC = () => {
     prototypeRuns,
     retryPrototypeRun,
     can,
+    activeTabId,
+    setTabSessionState,
   } = useApp();
 
   const [showArchived, setShowArchived] = useState(false);
@@ -207,6 +212,14 @@ export const NotificationPopover: React.FC = () => {
   const openRelatedTask = () => {
     setNotificationPanelOpen(false);
     setActiveTab('issues');
+  };
+
+  /** Clients, with this client selected on their overview. */
+  const openClient = (clientKey: string) => {
+    setTabSessionState(activeTabId, 'clients.selected', clientKey);
+    setTabSessionState(activeTabId, 'clients.section', 'overview');
+    setNotificationPanelOpen(false);
+    setActiveTab('clients');
   };
 
   const selectedPullRequestUrl = selectedNotification ? pullRequestUrl(selectedNotification) : null;
@@ -502,6 +515,16 @@ export const NotificationPopover: React.FC = () => {
                         className="mt-4 inline-flex w-fit items-center gap-2 text-xs font-semibold text-link transition hover:text-link-hover focus:outline-none focus:ring-2 focus:ring-focus"
                       >
                         Open Operations Center <ExternalLink className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+
+                    {selectedNotification.entityType === 'client' && (
+                      <button
+                        type="button"
+                        onClick={() => openClient(selectedNotification.entityId)}
+                        className="mt-4 inline-flex w-fit items-center gap-2 text-xs font-semibold text-link transition hover:text-link-hover focus:outline-none focus:ring-2 focus:ring-focus"
+                      >
+                        Open client <ExternalLink className="h-3.5 w-3.5" />
                       </button>
                     )}
 
