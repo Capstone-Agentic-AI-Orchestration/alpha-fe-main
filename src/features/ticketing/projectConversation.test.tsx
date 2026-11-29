@@ -182,6 +182,21 @@ describe('ProjectConversationChat', () => {
     expect(chat({ about, onClearAbout: () => undefined })).toContain('Replying to');
     expect(chat({ restoreAbout: about, onRestoreAbout: () => undefined })).toContain('Reply about “Add a contact form” instead');
   });
+
+  it('renders compact send options separately from the submit action and labels the selected mode', () => {
+    const sendOptions = <button type="button" aria-label="Send options" />;
+    const html = chat({ draft: 'Which pages?', compactComposer: { requestingReply: true, sendOptions } });
+    expect(html).toContain('ticket-chat__composer--compact is-requesting-reply');
+    expect(html).toContain('Visible to client');
+    expect(html).toMatch(/<button type="submit"[^>]*aria-label="Send &amp; request reply"[^>]*>[\s\S]*?<\/button><button type="button" aria-label="Send options"/);
+    expect(chat({ compactComposer: { requestingReply: false, sendOptions } })).toContain('aria-label="Send message"');
+    expect(chat({ role: 'client' })).not.toContain('ticket-chat__composer--compact');
+  });
+
+  it('shows a composer note to clients only when there is a send error', () => {
+    expect(chat({ role: 'client' })).not.toContain('ticket-chat__composer-note');
+    expect(chat({ role: 'client', actionError: 'Could not send.' })).toContain('role="alert" class="text-status-danger">Could not send.');
+  });
 });
 
 describe('client page with one conversation per project', () => {
