@@ -219,9 +219,6 @@ interface AppContextType {
    * Start an Orchestrator build for a board issue. Opens a project chat thread
    * for it and returns that thread's id, or null when the build cannot start.
    */
-  /** Plan a board task's build in the task's private thread; planChanges asks for a different plan. */
-  startIssueBuild: (issueId: string, planChanges?: string) => Promise<string | null>;
-  
   // Runtimes
   runtimes: RuntimeEngine[];
   isScanningRuntimes: boolean;
@@ -2933,51 +2930,6 @@ ${e.detail}`;
     for (const id of ids) setAgentArchived(id, true);
   };
 
-  /**
-   * Build a board issue with the Orchestrator.
-   *
-   * The build runs through project chat so its plan approval, recovery panel,
-   * and build review link work exactly as they do for a chat request. The
-   * issue id goes with the message, so the Orchestrator builds this issue
-   * instead of filing a second one.
-   */
-  const pendingIssueBuilds = useRef(new Map<string, Promise<string | null>>());
-  const issueBuildRequestKeys = useRef(new Map<string, string>());
-  const startIssueBuild = (issueId: string, planChanges?: string): Promise<string | null> => {
-    const pending = pendingIssueBuilds.current.get(issueId);
-    if (pending) return pending;
-    const work = submitIssueBuild(issueId, planChanges);
-    pendingIssueBuilds.current.set(issueId, work);
-    void work.finally(() => pendingIssueBuilds.current.delete(issueId));
-    return work;
-  };
-  const submitIssueBuild = async (issueId: string, planChanges?: string): Promise<string | null> => {
-    if (!requireCapability('run_builds')) return null;
-    // Board builds run in the person's private task thread, so they need chat access, as before.
-    if (!requireCapability('manage_chat')) return null;
-    const issue = issues.find(item => item.id === issueId);
-    if (!issue?.projectId) {
-      showToast('Build not started', 'Choose a project for this task before building it.', 'error');
-      return null;
-    }
-    try {
-      const key = JSON.stringify([issueId, planChanges ?? '']);
-      const requestId = issueBuildRequestKeys.current.get(key) ?? crypto.randomUUID();
-      issueBuildRequestKeys.current.set(key, requestId);
-      const result = await apiService.requestIssueBuild(issue.projectId, issue.id, { requestId, instructions: planChanges });
-      issueBuildRequestKeys.current.delete(key);
-      if (['failed', 'needs_review', 'cancelled'].includes(result.status)) {
-        issueBuildRequestKeys.current.delete(key);
-        throw new Error(result.reason ?? 'Review the task before submitting another request.');
-      }
-      showToast('Plan request accepted', 'Follow planning and review the plan on this task. Code changes require your approval.', 'info');
-      return result.threadId;
-    } catch (error) {
-      showToast('Plan request not accepted', error instanceof Error ? error.message : 'The planning request could not be accepted.', 'error');
-      return null;
-    }
-  };
-
   // Runtimes
   const scanLocalRuntimes = async () => {
     if (!requireCapability('manage_runtimes')) return;
@@ -4209,7 +4161,6 @@ ${e.detail}`;
       bulkUpdateAgents,
       bulkArchiveAgents,
       squadRuns,
-      startIssueBuild,
       identity,
       identityStatus,
       localMode,
@@ -4376,8 +4327,6 @@ export const useApp = () => {
       if (!threadId) threadId = createScopedThread(content.slice(0, 32) + (content.length > 32 ? '...' : ''));
       if (threadId) await context.sendChatMessage(content, threadId, repositories, intent, attachments, options);
     },
-    // Board builds are followed on the task card, so starting one no longer switches tabs.
-    startIssueBuild: (issueId: string, planChanges?: string) => context.startIssueBuild(issueId, planChanges),
     clearChat: () => context.clearChat(activeThreadId),
     chatMessages: activeThreadId
       ? context.chatThreads.find(thread => thread.id === activeThreadId)?.messages ?? []

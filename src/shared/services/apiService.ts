@@ -480,10 +480,6 @@ export const apiService = {
     fetchJson(`/projects/${projectId}/orchestrations/${runId}/restore-archive`, { method: 'POST', body: JSON.stringify(body) }),
   restartReviewedRecovery: (projectId: string, runId: string, body: { expectedRevision: number; taskId: string; taskRevision: number; candidateHash: string; guidance: string }) =>
     fetchJson(`/projects/${projectId}/orchestrations/${runId}/restart-recovery`, { method: 'POST', body: JSON.stringify(body) }),
-  requestIssueBuild: (projectId: string, issueId: string, body: { requestId: string; instructions?: string; queue?: boolean }) =>
-    fetchJson<{ id: string; threadId: string; status: string; reason?: string }>(`/projects/${projectId}/issues/${issueId}/build-request`, { method: 'POST', body: JSON.stringify(body) }),
-  cancelBuildRequest: (projectId: string, requestId: string) =>
-    fetchJson(`/projects/${projectId}/build-requests/${requestId}/cancel`, { method: 'POST' }),
   /** This developer's board runs in a project, newest first. */
   listBoardRuns: (projectId: string) => fetchJson<BoardRun[]>(`/projects/${encodeURIComponent(projectId)}/board-runs`),
   startBoardRun: (projectId: string, body: StartBoardRunBody) =>

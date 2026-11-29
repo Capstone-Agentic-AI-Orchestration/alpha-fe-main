@@ -6,6 +6,7 @@ import { apiService } from '@/shared/services/apiService';
 import { isDesktop } from '@/shared/desktop';
 import { Modal } from '@/shared/components/Modal';
 import { TASK_PRIORITIES, TASK_STATUSES } from './taskFlow';
+import { assigneeOptions, assignsOthers } from './assignment';
 import { DatePicker } from '@/shared/components/ui/date-picker';
 import { pmTicketApi, type PmOpenRequest } from '@/features/ticketing/pmApi';
 import { LINKED_REQUEST_KEY, PROJECT_LOCKED_KEY, linkSavedTaskToRequest, type LinkedRequestDraft } from '@/features/ticketing/requestTaskLink';
@@ -40,7 +41,7 @@ export const CreateIssueModal: React.FC<CreateIssueModalProps> = ({
   initialTitle,
   initialDescription
 }) => {
-  const { createIssue, projects, identity, can, visibleTabs, showToast } = useApp();
+  const { createIssue, projects, identity, can, visibleTabs, showToast, role, users } = useApp();
   const ids = useId();
   const canRunBuilds = can('run_builds');
   const canSuggestSteps = isDesktop && canRunBuilds && can('manage_chat');
@@ -396,7 +397,10 @@ export const CreateIssueModal: React.FC<CreateIssueModalProps> = ({
                 <span className="block text-[11.5px] text-content-muted">Assignee</span>
                 <select value={assignee} onChange={event => setAssignee(event.target.value)} className={fieldClass}>
                   <option value="">Unassigned</option>
-                  {identity && <option value={identity.login}>Me ({identity.login})</option>}
+                  {assignsOthers(role)
+                    // Project managers and admins hand out work to anyone in the workspace.
+                    ? assigneeOptions(users, assignee).map(option => <option key={option.login} value={option.login}>{option.label}</option>)
+                    : identity && <option value={identity.login}>Me ({identity.login})</option>}
                 </select>
               </label>
             </div>

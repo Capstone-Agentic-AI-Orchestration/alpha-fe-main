@@ -87,7 +87,7 @@ export function RunningButtonLabel({ state }: { state: RunningWorkState }) {
  * tab (or the chat being answered), where it can be stopped.
  */
 export const RunningIndicator: React.FC = () => {
-  const { setActiveTab, setTabSessionState, activeTabId, openChatThread } = useApp();
+  const { setActiveTab, setTabSessionState, activeTabId, openChatThread, chatThreads } = useApp();
   const state = useRunningWork();
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState<{ top: number; right: number } | null>(null);
@@ -118,14 +118,13 @@ export const RunningIndicator: React.FC = () => {
 
   const openItem = (item: RunningItem) => {
     setOpen(false);
-    if (item.issueId) {
-      // The board reads these from the tab's saved state: show the task's project, the task, and its Build tab.
+    // A build is followed and decided in its chat; a task whose chat is not listed opens on the board.
+    if (item.threadId && (!item.issueId || chatThreads.some(thread => thread.id === item.threadId))) {
+      openChatThread(item.threadId);
+    } else if (item.issueId) {
       setActiveTab('issues');
       if (item.projectId) setTabSessionState(activeTabId, 'issues.project', item.projectId);
       setTabSessionState(activeTabId, 'issues.selectedIssue', item.issueId);
-      setTabSessionState(activeTabId, 'issues.drawerTab', 'build');
-    } else if (item.threadId) {
-      openChatThread(item.threadId);
     }
   };
 

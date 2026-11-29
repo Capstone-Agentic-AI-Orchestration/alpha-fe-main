@@ -25,7 +25,7 @@ describe('board prompting scope', () => {
 
   it('shows exactly the tasks actually included and keeps ask separate from builds', () => {
     const html = renderToStaticMarkup(<BoardAlphaPanel projectId="project" issues={issues} columns={[{ id: 'todo', title: 'Todo' }]}
-      columnFor={() => 'todo'} canStartBuild={() => false} onStartBuild={vi.fn()} onOpenIssue={vi.fn()} onClose={vi.fn()} />);
+      columnFor={() => 'todo'} canWorkInChat={() => false} onWorkInChat={vi.fn()} onOpenIssue={vi.fn()} onClose={vi.fn()} />);
     expect(html.match(/checked=""/g)).toHaveLength(20);
     expect(html).toMatch(/aria-label="Include CAP-20"[^>]*disabled=""/);
     expect(html).toContain('Suggest tasks');
@@ -59,7 +59,7 @@ describe('agent changes in the Alpha panel', () => {
   });
   const render = (changes: BoardAgentChange[], changesError?: string) => renderToStaticMarkup(
     <BoardAlphaPanel projectId="project" issues={[]} columns={[{ id: 'todo', title: 'Todo' }]} columnFor={() => 'todo'}
-      canStartBuild={() => false} onStartBuild={vi.fn()} onOpenIssue={vi.fn()} onClose={vi.fn()}
+      canWorkInChat={() => false} onWorkInChat={vi.fn()} onOpenIssue={vi.fn()} onClose={vi.fn()}
       changes={changes} changesError={changesError} login="dev1" onDecide={vi.fn()} />);
 
   it('keeps held changes in the conversation and the rest, with Undo, under Recent board changes', () => {

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Bot, ChevronRight, ListPlus, Play, Send, Sparkles } from 'lucide-react';
+import { Bot, ChevronRight, ListPlus, MessageSquare, Send, Sparkles } from 'lucide-react';
 import { useApp } from '@/app/AppContext';
 import { ChatSidePanel } from '@/features/chat/ChatSidePanel';
 import { MessageMarkdown } from '@/features/chat/MessageMarkdown';
@@ -51,9 +51,10 @@ interface BoardAlphaPanelProps {
   issues: Issue[];
   columns: { id: IssueStatus; title: string }[];
   columnFor: (issue: Issue) => IssueStatus;
-  /** Whether this person can start a build on the task from here. */
-  canStartBuild: (issue: Issue) => boolean;
-  onStartBuild: (issue: Issue) => void;
+  /** Whether this person can take the task to chat from here: their own ready task. */
+  canWorkInChat: (issue: Issue) => boolean;
+  /** Open a chat with the task attached, where its build is planned and started. */
+  onWorkInChat: (issue: Issue) => void;
   onOpenIssue: (issueId: string) => void;
   onClose: () => void;
   /** Told when the Manager Agent starts and stops working, so the board reads its changes sooner. */
@@ -74,11 +75,11 @@ interface BoardAlphaPanelProps {
  * at. The Manager Agent answers about them and changes cards when asked, as
  * this developer; archiving and large changes wait here for confirmation. It
  * never starts a build. Suggest tasks drafts new tasks; nothing is added until
- * the person keeps them. Builds start one task at a time through the board's
- * own confirmation, so the orchestration is unchanged.
+ * the person keeps them. A task's build starts in its own chat: the panel only
+ * opens that chat for the person the task is assigned to.
  */
 export const BoardAlphaPanel: React.FC<BoardAlphaPanelProps> = ({
-  projectId, projectKey, issues, columns, columnFor, canStartBuild, onStartBuild, onOpenIssue, onClose,
+  projectId, projectKey, issues, columns, columnFor, canWorkInChat, onWorkInChat, onOpenIssue, onClose,
   onWorkingChange, changes = [], changesError, login, decidingId, onDecide
 }) => {
   const waiting = changes.filter(change => change.status === 'held');
@@ -226,10 +227,10 @@ export const BoardAlphaPanel: React.FC<BoardAlphaPanelProps> = ({
                   <Badge variant="outline" className="shrink-0 border-brand-400/25 bg-brand-400/10 px-1.5 py-0 font-mono text-[10px] leading-5 text-brand-200">{issue.identifier}</Badge>
                   <span className="truncate">{issue.title}</span>
                 </Button>
-                {canStartBuild(issue) && (
-                  <Button type="button" size="sm" onClick={() => onStartBuild(issue)} title={'Start a build for ' + issue.identifier}
+                {canWorkInChat(issue) && (
+                  <Button type="button" size="sm" onClick={() => onWorkInChat(issue)} title={'Work on ' + issue.identifier + ' in chat'}
                     className="h-6 shrink-0 gap-1 px-2 text-[11px]">
-                    <Play aria-hidden="true" className="h-3 w-3" /> Build
+                    <MessageSquare aria-hidden="true" className="h-3 w-3" /> Chat
                   </Button>
                 )}
               </li>

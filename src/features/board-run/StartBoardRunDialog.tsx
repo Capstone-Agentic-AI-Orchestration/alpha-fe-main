@@ -74,7 +74,7 @@ export const StartBoardRunDialog: React.FC<{
     <div className="space-y-4 text-xs">
       <fieldset className="space-y-1.5">
         <legend className="mb-1 text-[11px] font-semibold text-content">Tasks, highest priority first</legend>
-        {candidates.length === 0 && <p className="text-content-muted">There are no open tasks to work on.</p>}
+        {candidates.length === 0 && <p className="text-content-muted">None of your tasks are open. A run takes tasks assigned to you.</p>}
         <ul className="max-h-60 divide-y divide-divider overflow-y-auto rounded-lg border border-divider">
           {candidates.map(({ issue }) => {
             const after = dependencyNote(issue, issues);
