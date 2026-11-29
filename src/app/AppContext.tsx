@@ -4059,44 +4059,48 @@ ${e.detail}`;
     navigateToChatThread(id);
   };
   /** Refreshes the private build conversation list before navigating to a just-created thread. */
+  const ensureBuildChatThreads = async (id: string, fallback: Pick<ChatThread, 'title' | 'projectId'> | undefined, workspaceId: string): Promise<ChatThread[] | undefined> => {
+    if (chatThreadsRef.current.some(thread => thread.id === id)) return chatThreadsRef.current;
+    let threads: ChatThread[];
+    try {
+      threads = await apiService.getChatThreads();
+    } catch (error) {
+      if (activeWorkspaceRef.current === workspaceId) {
+        setChatThreadsError(describeChatLoadError(error));
+        setChatThreadsLoadState(chatThreadsRef.current.length ? 'stale' : 'error');
+      }
+      if (!fallback) return undefined;
+      threads = chatThreadsRef.current;
+    }
+    if (activeWorkspaceRef.current !== workspaceId || !canOpenProjectChat) return undefined;
+    if (!threads.some(thread => thread.id === id) && fallback) {
+      threads = [{
+        id,
+        title: fallback.title,
+        projectId: fallback.projectId,
+        agentIds: [],
+        audience: 'internal',
+        lastMessageAt: new Date().toISOString(),
+        lastMessageSnippet: 'Build conversation',
+        pinned: false,
+        iconType: 'asterisk',
+        messages: []
+      }, ...threads];
+    }
+    applyChatThreadsSnapshot(threads);
+    return threads;
+  };
+  const canViewChatThread = (thread: ChatThread | undefined): boolean => {
+    if (!thread) return false;
+    if (role === 'client') return thread.audience === 'client' && (!thread.clientId || thread.clientId === currentUser.id);
+    return thread.audience !== 'client';
+  };
   const openChatThreadWhenReady = async (id: string, fallback?: Pick<ChatThread, 'title' | 'projectId'>): Promise<boolean> => {
     if (!canOpenProjectChat || !id) return false;
     const workspaceId = activeWorkspaceRef.current;
-    let threads = chatThreadsRef.current;
-    if (!threads.some(thread => thread.id === id)) {
-      try {
-        threads = await apiService.getChatThreads();
-      } catch (error) {
-        if (activeWorkspaceRef.current === workspaceId) {
-          setChatThreadsError(describeChatLoadError(error));
-          setChatThreadsLoadState(chatThreadsRef.current.length ? 'stale' : 'error');
-        }
-        if (!fallback) return false;
-        threads = chatThreadsRef.current;
-      }
-      if (activeWorkspaceRef.current !== workspaceId || !canOpenProjectChat) return false;
-      if (!threads.some(thread => thread.id === id) && fallback) {
-        const knownThread: ChatThread = {
-          id,
-          title: fallback.title,
-          projectId: fallback.projectId,
-          agentIds: [],
-          audience: 'internal',
-          lastMessageAt: new Date().toISOString(),
-          lastMessageSnippet: 'Build conversation',
-          pinned: false,
-          iconType: 'asterisk',
-          messages: []
-        };
-        threads = [knownThread, ...threads];
-      }
-      applyChatThreadsSnapshot(threads);
-    }
-    const thread = threads.find(item => item.id === id);
-    const visibleToCaller = thread && (role === 'client'
-      ? thread.audience === 'client' && (!thread.clientId || thread.clientId === currentUser.id)
-      : thread.audience !== 'client');
-    if (!visibleToCaller || !canOpenProjectChat) return false;
+    if (!workspaceId) return false;
+    const threads = await ensureBuildChatThreads(id, fallback, workspaceId);
+    if (!threads || !canOpenProjectChat || !canViewChatThread(threads.find(thread => thread.id === id))) return false;
     navigateToChatThread(id);
     return true;
   };
