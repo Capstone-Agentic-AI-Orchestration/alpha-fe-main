@@ -133,6 +133,7 @@ interface AppContextType {
   setActiveTabId: (id: string) => void;
   openNewTab: (view?: NavigationTab, sessionState?: Record<string, unknown>) => string;
   openChatThread: (id: string) => void;
+  openChatThreadWhenReady: (id: string, fallback?: Pick<ChatThread, 'title' | 'projectId'>) => Promise<boolean>;
   openChatDraft: (projectId?: string) => void;
   openChatHistory: (projectId?: string) => void;
   closeTab: (tabId: string) => void;
@@ -4044,8 +4045,7 @@ ${e.detail}`;
   }, [chatThreads, role, currentUser]);
 
   const canOpenProjectChat = can('manage_chat') && visibleTabs.includes('chat') && !workspaceLoading && !workspaceSwitching;
-  const openChatThread = (id: string) => {
-    if (!canOpenProjectChat || !scopedChatThreads.some(thread => thread.id === id)) return;
+  const navigateToChatThread = (id: string) => {
     const target = chatTabForThread(tabs, currentTab, id);
     if (target.view !== 'chat' || target.sessionState?.['chat.history'] || target.sessionState?.activeThreadId !== id) {
       setTabs(previous => previous.map(tab => tab.id === target.id
@@ -4053,6 +4053,52 @@ ${e.detail}`;
         : tab));
     }
     setActiveTabId(target.id);
+  };
+  const openChatThread = (id: string) => {
+    if (!canOpenProjectChat || !scopedChatThreads.some(thread => thread.id === id)) return;
+    navigateToChatThread(id);
+  };
+  /** Refreshes the private build conversation list before navigating to a just-created thread. */
+  const openChatThreadWhenReady = async (id: string, fallback?: Pick<ChatThread, 'title' | 'projectId'>): Promise<boolean> => {
+    if (!canOpenProjectChat || !id) return false;
+    const workspaceId = activeWorkspaceRef.current;
+    let threads = chatThreadsRef.current;
+    if (!threads.some(thread => thread.id === id)) {
+      try {
+        threads = await apiService.getChatThreads();
+      } catch (error) {
+        if (activeWorkspaceRef.current === workspaceId) {
+          setChatThreadsError(describeChatLoadError(error));
+          setChatThreadsLoadState(chatThreadsRef.current.length ? 'stale' : 'error');
+        }
+        if (!fallback) return false;
+        threads = chatThreadsRef.current;
+      }
+      if (activeWorkspaceRef.current !== workspaceId || !canOpenProjectChat) return false;
+      if (!threads.some(thread => thread.id === id) && fallback) {
+        const knownThread: ChatThread = {
+          id,
+          title: fallback.title,
+          projectId: fallback.projectId,
+          agentIds: [],
+          audience: 'internal',
+          lastMessageAt: new Date().toISOString(),
+          lastMessageSnippet: 'Build conversation',
+          pinned: false,
+          iconType: 'asterisk',
+          messages: []
+        };
+        threads = [knownThread, ...threads];
+      }
+      applyChatThreadsSnapshot(threads);
+    }
+    const thread = threads.find(item => item.id === id);
+    const visibleToCaller = thread && (role === 'client'
+      ? thread.audience === 'client' && (!thread.clientId || thread.clientId === currentUser.id)
+      : thread.audience !== 'client');
+    if (!visibleToCaller || !canOpenProjectChat) return false;
+    navigateToChatThread(id);
+    return true;
   };
   const openChatDraft = (projectId?: string) => {
     if (!canOpenProjectChat) return;
@@ -4108,6 +4154,7 @@ ${e.detail}`;
       setActiveTabId,
       openNewTab,
       openChatThread,
+      openChatThreadWhenReady,
       openChatDraft,
       openChatHistory,
       closeTab,

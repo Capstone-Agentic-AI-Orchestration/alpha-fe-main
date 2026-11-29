@@ -9,6 +9,7 @@ let orchestration: ProjectBuildOrchestration | null = null;
 vi.mock('@/app/AppContext', () => ({
   useApp: () => ({
     role,
+    visibleTabs: ['chat'],
     can: (capability: string) => role === 'dev' || !['run_builds', 'manage_chat'].includes(capability),
     startIssueBuild: vi.fn(),
     applySavedIssue: vi.fn()
@@ -54,91 +55,69 @@ function build(status: ProjectBuildOrchestration['run']['status']): ProjectBuild
 }
 
 const render = () => renderToStaticMarkup(
-  <TaskBuildPanel issue={issue} build={{ issueId: 'i1', projectId: 'p1', runId: 'run-1', status: orchestration!.run.status, updatedAt: '' }}
-    canStartBuild specState="approved" onPlanBuild={() => undefined} />
+  <TaskBuildPanel issue={issue} build={{ issueId: 'i1', projectId: 'p1', runId: 'run-1', threadId: 'task-thread', status: orchestration!.run.status, updatedAt: '', workspaceLost: Boolean(orchestration?.run.workspaceLostReason) }}
+    canStartBuild specState="approved" onPlanBuild={() => undefined} onOpenBuildChat={() => undefined} />
 );
 
-describe('task build panel', () => {
-  it('shows the plan in plain steps with approve and change, without agent names', () => {
+describe('Kanban build status panel', () => {
+  it('shows the plan status and sends approval to the build chat', () => {
     orchestration = build('awaiting_plan_approval');
     const html = render();
-    for (const shown of ['The plan is ready', 'Add the empty state component', 'Out of scope: No tour.', 'Approve plan and build', 'Revise plan', 'Plan', 'Approve', 'Pull request']) {
-      expect(html).toContain(shown);
-    }
-    expect(html.replace(/Build details content/, '')).not.toContain('Frontend Agent Fixture');
+    expect(html).toContain('Plan ready to review');
+    expect(html).toContain('Review the plan and approve or revise it in chat.');
+    expect(html).toContain('Open build in chat');
+    expect(html).not.toContain('Approve plan and build');
+    expect(html).not.toContain('Revise plan');
   });
 
-  it('offers review decisions with changed files and checklist evidence', () => {
-    orchestration = build('awaiting_approval');
-    orchestration.tasks.push({ ...orchestration.tasks[0], id: 'validation', kind: 'validation', title: 'Check current work' });
-    orchestration.attempts.push({ ...orchestration.attempts[0], id: 'validation-result', taskId: 'validation' });
-    const html = render();
-    for (const shown of ['ready for your review', 'src/EmptyState.tsx', 'Approve and open pull request', 'Send back', '1 of 2 with evidence', 'EmptyState renders the heading.', 'An empty board explains tasks.']) {
-      expect(html).toContain(shown);
-    }
-    expect(html).not.toContain('Acceptance: (1)');
-  });
-
-  it('puts the review decision first and folds the files and details under it', () => {
+  it('shows final review status without exposing review controls in Kanban', () => {
     orchestration = build('awaiting_approval');
     const html = render();
-    expect(html.indexOf('Approve and open pull request')).toBeLessThan(html.indexOf('Changed files (1)'));
-    expect(html.indexOf('Changed files (1)')).toBeLessThan(html.indexOf('Build details'));
-    expect(html).not.toMatch(/<details open=""/);
+    expect(html).toContain('Ready for your review');
+    expect(html).toContain('Open build in chat');
+    expect(html).not.toContain('Approve and open pull request');
+    expect(html).not.toContain('Send back');
   });
 
-  it('offers only a stop once the working copy holding the reviewed work is gone', () => {
+  it('routes a blocked task to recovery in chat without rendering recovery controls', () => {
+    orchestration = build('blocked');
+    const html = render();
+    expect(html).toContain('Recovery needs review');
+    expect(html).toContain('Review recovery in chat');
+    expect(html).not.toContain('Recovery choices');
+    expect(html).not.toContain('Retry run');
+  });
+
+  it('shows when the working copy is gone and keeps decisions in chat', () => {
     orchestration = build('awaiting_approval');
     orchestration.run.workspaceLostReason = 'Build working copy lost: The acme/web working copy is no longer connected to its project checkout. Stop it and plan a new build.';
     const html = render();
-    expect(html).toContain('This build can no longer be approved.');
-    expect(html).toContain('The acme/web working copy is no longer connected');
-    expect(html).not.toContain('Build working copy lost:');
-    expect(html).toContain('Stop this build');
-    for (const hidden of ['Approve and open pull request', 'Send back', 'Changed files']) expect(html).not.toContain(hidden);
+    expect(html).toContain('The saved working copy is unavailable');
+    expect(html).toContain('Open build in chat');
+    expect(html).not.toContain('Stop this build');
   });
 
-  it('opens the build details by itself only while agents are working', () => {
+  it('shows live progress as status and keeps build detail controls out of Kanban', () => {
     orchestration = build('executing');
-    expect(render()).toMatch(/<details open=""[^>]*>s*<summary[^>]*>.*?Build details/s);
-  });
-  it('does not count historical accepted attempts as current validation evidence', () => {
-    orchestration = build('blocked');
-    orchestration.attempts.push({ ...orchestration.attempts[0], id: 'new-failed-attempt', attemptNumber: 2, status: 'failed' });
-    expect(render()).toContain('0 of 2 with evidence');
-    expect(render()).not.toContain('Retry run');
-  });
-  it('does not present a stopped build’s accepted work as current validation', () => {
-    orchestration = build('cancelled');
-    orchestration.tasks.push({ ...orchestration.tasks[0], id: 'validation', kind: 'validation', title: 'Check current work' });
-    orchestration.attempts.push({ ...orchestration.attempts[0], id: 'validation-result', taskId: 'validation' });
-    expect(render()).toContain('0 of 2 with evidence');
-    expect(render()).toContain('Previous build stopped');
+    const html = render();
+    expect(html).toContain('Building now');
+    expect(html).toContain('Follow progress and continue the build in chat.');
+    expect(html).not.toContain('Build details');
+    expect(html).not.toContain('Pause after this step');
   });
 
-  it('hands a stopped build to the recovery choices', () => {
-    orchestration = build('recovery_required');
-    orchestration.recovery = { id: 'r1' } as ProjectBuildOrchestration['recovery'];
-    expect(render()).toContain('Recovery choices');
-  });
-
-  it('keeps build details and build decisions away from roles that cannot run builds', () => {
+  it('hides chat navigation for roles that cannot access the private build conversation', () => {
     role = 'pm';
     try {
       orchestration = build('awaiting_plan_approval');
       const html = render();
-      expect(html).not.toContain('Approve plan');
-      // The agent view stays with developers; the folded progress and checklist are for everyone.
-      expect(html).not.toContain('Build details content');
-      orchestration = build('awaiting_approval');
-      expect(render()).not.toContain('Approve and open pull request');
-      expect(render()).not.toContain('Send back');
+      expect(html).not.toContain('Open build in chat');
+      expect(html).not.toContain('Approve plan and build');
     } finally {
       role = 'dev';
     }
   });
 });
-
 describe('feature spec panel', () => {
   const record = (over: Partial<FeatureSpecRecord> = {}): FeatureSpecRecord => ({
     issueId: 'i1', version: 1, status: 'draft', stale: false, updatedBy: 'maya', updatedAt: '',
@@ -167,18 +146,5 @@ describe('feature spec panel', () => {
     const html = renderToStaticMarkup(<FeatureSpecPanel issue={issue} spec={spec(record({ status: 'approved', stale: true, spec: { ...record().spec, openQuestions: [] } }))} />);
     expect(html).toContain('Out of date');
     expect(html).toContain('approve it again before the next build');
-  });
-});
-
-describe('repository memory in the build details', () => {
-  it('names the memory file and commit the latest attempt read first', async () => {
-    const { MemoryUsed } = await import('./TaskBuildPanel');
-    const withMemory = build('executing');
-    (withMemory.attempts[0] as { repositoryMemory?: unknown }).repositoryMemory = [{ repository: 'acme/web', file: 'AGENTS.md', version: 'abcdef1234567' }];
-    const html = renderToStaticMarkup(<MemoryUsed orchestration={withMemory} />);
-    expect(html).toContain('Project memory read first');
-    expect(html).toContain('acme/web');
-    expect(html).toContain('abcdef1');
-    expect(renderToStaticMarkup(<MemoryUsed orchestration={build('executing')} />)).toBe('');
   });
 });

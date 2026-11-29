@@ -15,6 +15,7 @@ vi.mock('@/app/AppContext', () => ({
     addIssueComment: vi.fn(),
     can: (capability: string) => capability !== 'run_builds' || currentRole !== 'pm',
     role: currentRole,
+    visibleTabs: ['chat'],
     identity: { login: 'maya-reyes', name: 'Maya Reyes' },
     currentUser: { name: 'Maya Reyes' },
     projects: [{ id: 'p1', name: 'Website refresh', key: 'WEB' }],

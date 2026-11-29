@@ -32,6 +32,7 @@ interface TaskDetailDrawerProps {
   onPlanBuild: (issue: Issue) => void;
   /** Open the chat this task's build runs in; absent when no such chat is known. */
   onOpenBuildChat?: (issue: Issue) => void;
+  onOpenBuildThread?: (threadId: string, issue: Issue) => Promise<boolean> | boolean;
   /** Open project chat with a hand-off message; absent for roles without chat. */
   onHandOff?: (issue: Issue) => void;
   /** A build decision was made on this task; the board re-reads build statuses. */
@@ -105,6 +106,7 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
   onRequestStatus,
   onPlanBuild,
   onOpenBuildChat,
+  onOpenBuildThread,
   onHandOff,
   onBuildChanged,
   onOpenTask,
@@ -594,7 +596,7 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
 
           {tab === 'build' && (
             <div className="space-y-4">
-              <TaskBuildPanel issue={issue} build={build} canStartBuild={canStartBuild} specState={specState} onPlanBuild={onPlanBuild} onBuildChanged={onBuildChanged} onOpenTask={onOpenTask} />
+              <TaskBuildPanel issue={issue} build={build} canStartBuild={canStartBuild} specState={specState} onPlanBuild={onPlanBuild} onBuildChanged={onBuildChanged} onOpenTask={onOpenTask} onOpenBuildChat={onOpenBuildChat} onOpenThread={onOpenBuildThread ? threadId => onOpenBuildThread(threadId, issue) : undefined} />
             </div>
           )}
         </div>

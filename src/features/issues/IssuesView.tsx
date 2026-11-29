@@ -98,8 +98,8 @@ export const IssuesView: React.FC<IssuesViewProps> = ({
     archiveIssue,
     restoreIssue,
     projects,
+    agents,
     startIssueBuild,
-    runAgentOnIssue,
     identity,
     localMode,
     createIssue,
@@ -111,7 +111,8 @@ export const IssuesView: React.FC<IssuesViewProps> = ({
     role,
     visibleTabs,
     setActiveTab,
-    openChatThread,
+    openChatThreadWhenReady,
+    openNewTab,
     activeTabId,
     setTabSessionState,
     chatThreads,
@@ -481,7 +482,15 @@ export const IssuesView: React.FC<IssuesViewProps> = ({
     if (!pendingBuildIssue || buildSubmitting) return;
     setBuildSubmitting(true);
     try {
-      if (await startIssueBuild(pendingBuildIssue.id, instructions)) setPendingBuildIssueId(null);
+      const issue = pendingBuildIssue;
+      const threadId = await startIssueBuild(issue.id, instructions);
+      if (threadId) {
+        const opened = await openChatThreadWhenReady(threadId, { title: `Build ${issue.identifier}`, projectId: issue.projectId });
+        if (opened) {
+          setPendingBuildIssueId(null);
+          setSelectedIssueId(null);
+        }
+      }
       refreshIssueBuilds();
     } finally { setBuildSubmitting(false); }
   };
@@ -492,10 +501,21 @@ export const IssuesView: React.FC<IssuesViewProps> = ({
     [...chatThreads].reverse().find(thread => thread.title === `Build ${issue.identifier}` && thread.projectId === issue.projectId);
 
   const openBuildChat = (issue: Issue) => {
-    const thread = buildChatFor(issue);
-    if (!thread) return;
-    if (can('manage_chat')) openChatThread(thread.id);
-    else { setActiveThreadId(thread.id); setActiveTab('chat'); }
+    const threadId = issueBuilds[issue.id]?.threadId ?? issueBuilds[issue.id]?.request?.threadId ?? buildChatFor(issue)?.id;
+    if (!threadId) return;
+    void openChatThreadWhenReady(threadId, { title: `Build ${issue.identifier}`, projectId: issue.projectId });
+  };
+
+  const handOffAgentBuildToChat = (issue: Issue, agentId: string) => {
+    const threadId = openNewTab('chat', {
+      'chat.session.draft.projectId': issue.projectId,
+      'chat.session.draft.approvalMode': 'ask',
+      'chat.session.draft.taskRef': issue.id,
+      'chat.session.draft.draft': `@${agentId} ${taskHandoffMessage(issue)}`
+    });
+    if (!threadId) return;
+    setPendingBuildIssueId(null);
+    setSelectedIssueId(null);
   };
 
   /**
@@ -1202,7 +1222,8 @@ export const IssuesView: React.FC<IssuesViewProps> = ({
             onRemove={removeTask}
             onRequestStatus={requestIssueStatusChange}
             onPlanBuild={issue => setPendingBuildIssueId(issue.id)}
-            onOpenBuildChat={chatAvailable && buildChatFor(selectedIssue) ? openBuildChat : undefined}
+            onOpenBuildChat={chatAvailable && can('manage_chat') && (issueBuilds[selectedIssue.id]?.threadId || issueBuilds[selectedIssue.id]?.request?.threadId || buildChatFor(selectedIssue)) ? openBuildChat : undefined}
+            onOpenBuildThread={(threadId, issue) => openChatThreadWhenReady(threadId, { title: `Build ${issue.identifier}`, projectId: issue.projectId })}
             onHandOff={canHandOff ? handOffToChat : undefined}
             onBuildChanged={refreshIssueBuilds}
             onOpenTask={(id, projectId) => { setSelectedProject(projectId); setSelectedIssueId(id); }}
@@ -1227,8 +1248,8 @@ export const IssuesView: React.FC<IssuesViewProps> = ({
             setSpecDraftIssueId(pendingBuildIssue.id);
           }}
           onPickAgent={agentId => {
-            setPendingBuildIssueId(null);
-            runAgentOnIssue(pendingBuildIssue.id, agentId);
+            const issue = pendingBuildIssue;
+            if (issue && agents.some(agent => agent.id === agentId && !agent.isArchived)) handOffAgentBuildToChat(issue, agentId);
           }}
           onClose={() => setPendingBuildIssueId(null)}
         />

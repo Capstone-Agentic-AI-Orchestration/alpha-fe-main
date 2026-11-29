@@ -21,7 +21,7 @@ describe('Build with Alpha', () => {
   it('explains what follows each choice', () => {
     expect(buildWithAlphaSteps('alpha', 'plan')[0]).toContain('proposes a plan');
     expect(buildWithAlphaSteps('alpha', 'spec')[0]).toContain('drafts a spec');
-    expect(buildWithAlphaSteps('agent', 'plan')[0]).toContain('checklist');
+    expect(buildWithAlphaSteps('agent', 'plan')[0]).toContain('new chat opens');
   });
 
   it('starts on Let Alpha choose and a plan, with a spec offered for a task without one', () => {
