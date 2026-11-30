@@ -353,7 +353,9 @@ function OrchestratorBuildActivityRow({
     .slice(0, 8);
   const stopReason = failedAttempt?.failureReason || orchestration?.run.stoppedReason;
   const settledRecovery = !recovery || ['resolved', 'cancelled'].includes(recovery.phase);
-  const showStopReason = Boolean(activeRecovery || (settledRecovery && ['blocked', 'failed', 'recovery_required'].includes(status ?? '') && stopReason));
+  // Only when there is a reason (or a retry) to show: an empty "Why the build stopped" says nothing.
+  const showStopReason = Boolean(activeRecovery || (settledRecovery && ['blocked', 'failed', 'recovery_required'].includes(status ?? ''))) &&
+    Boolean(stopReason?.trim() || (retryAvailable && failedTask));
   const planStage = status === 'planning' || status === 'awaiting_plan_approval';
   // The plan file and the latest raw log lines, one click away behind "Technical details".
   const technicalDetails = orchestration && <>
@@ -389,7 +391,7 @@ function OrchestratorBuildActivityRow({
       />}
       {showStopReason && <section role="alert" className="rounded-lg border border-status-warning-border bg-status-warning-subtle px-3 py-2.5">
         <div className="text-xs font-medium text-status-warning">Why the build stopped</div>
-        <p className="mt-1 whitespace-pre-wrap break-words text-xs leading-5 text-content-secondary">{stopReason}</p>
+        {stopReason?.trim() ? <p className="mt-1 whitespace-pre-wrap break-words text-xs leading-5 text-content-secondary">{stopReason}</p> : null}
         {failedAttempt?.verification?.commands?.length ? <ul className="mt-2 space-y-1 border-t border-status-warning-border pt-2">{failedAttempt.verification.commands.map((command, index) => <li key={`${command.script ?? command.display ?? 'check'}-${index}`} className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-content-secondary"><code>{command.display ?? command.script ?? 'Verification check'}</code><span>·</span><VerificationResult exitCode={command.exitCode} signal={command.signal} /></li>)}</ul> : null}
         {retryAvailable && failedTask && <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-status-warning-border pt-2">
           <span className="text-[11px] leading-4 text-content-secondary">Retry {failedTask.title} with {failedTask.ownerName}; Alpha checks the result before continuing.</span>
