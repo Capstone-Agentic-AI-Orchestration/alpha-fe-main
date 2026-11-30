@@ -1150,8 +1150,13 @@ export const ChatView: React.FC<{ unifiedNavigation?: boolean }> = ({ unifiedNav
         return { runId, state: undefined };
       }
     }));
-    const selected = selectRecovery({ runIds, states, requestedAction, explicitBuildRetry: isExplicitBuildRetry(message), optional });
+    const selected = selectRecovery({ runIds, states, requestedAction, explicitBuildRetry: isExplicitBuildRetry(message), optional, message });
     if (selected.kind === 'chat') return selected.reason ?? false;
+    if (selected.kind === 'direction') {
+      // Keep the draft so the person can add the detail the agent asked for.
+      showToast('Tell the agent what to do', selected.reason, 'info');
+      return true;
+    }
     const { runId, recovery, action } = selected;
     try {
       const result = await apiService.performOrchestrationRecoveryAction(projectId, runId, {

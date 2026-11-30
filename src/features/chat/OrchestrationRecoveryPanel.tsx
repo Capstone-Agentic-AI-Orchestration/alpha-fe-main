@@ -145,7 +145,9 @@ export const OrchestrationRecoveryPanel: React.FC<OrchestrationRecoveryPanelProp
     ?? recovery.actionReasons.recheck_prerequisite
     ?? recovery.actionReasons.retry_report_format
     ?? recovery.actionReasons.repair_and_continue
-    ?? recovery.actionReasons.resume_checkpoint;
+    ?? recovery.actionReasons.resume_checkpoint
+    ?? recovery.actionReasons.apply_proposed_fix
+    ?? recovery.actionReasons.retire_tests;
   const resolving = recovery.resolving === true;
   const retirable = recovery.retirableTests ?? [];
   const retireCount = retirable.reduce((total, item) => total + item.titles.length, 0);

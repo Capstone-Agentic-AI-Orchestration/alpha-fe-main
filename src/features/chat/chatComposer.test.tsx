@@ -90,4 +90,13 @@ describe('choosing the recovery a message acts on', () => {
     // A message that only might be a recovery answer goes to the chat without a reason.
     expect(select({ states: [{ runId: 'r1', state: state('r1', blocked) }], optional: true })).toEqual({ kind: 'chat', reason: undefined });
   });
+
+  it('asks for real direction instead of sending "try again" as the direction a build waits for', () => {
+    const waiting = recovery({ availableActions: ['explain_failure', 'provide_guidance'], actionReasons: { provide_guidance: 'Say which room status values to use.' } } as Partial<LiveBuildRecoveryProjection>);
+    const states = [{ runId: 'r1', state: state('r1', waiting) }];
+    expect(select({ states, message: 'try again' })).toEqual({ kind: 'direction', reason: 'Say which room status values to use.' });
+    expect(select({ states, message: 'can you retry' })).toMatchObject({ kind: 'direction' });
+    // Real detail is the direction and goes through.
+    expect(select({ states, message: 'Use available, occupied and cleaning as the room statuses' })).toMatchObject({ kind: 'act', action: 'provide_guidance' });
+  });
 });
