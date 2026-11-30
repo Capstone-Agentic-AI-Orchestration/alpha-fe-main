@@ -52,6 +52,11 @@ describe('the send button', () => {
     expect(state({ hasText: false, hasFiles: true, forcedBuild: true }).disabled).toBe(true);
     expect(state({ steering: true })).toMatchObject({ disabled: false, label: 'Queue direction for current agent' });
   });
+
+  it('holds a message with files until the reply ends, since steering carries words only', () => {
+    expect(composerSendMode({ isAgentTyping: true, activeTurnMessageId: 'turn-1' })).toBe('steer');
+    expect(composerSendMode({ isAgentTyping: true, activeTurnMessageId: 'turn-1', hasFiles: true })).toBe('queue');
+  });
 });
 
 /** A recovery the message box cannot take safely goes to the chat for the Orchestrator to answer. */

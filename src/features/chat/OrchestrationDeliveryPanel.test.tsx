@@ -13,6 +13,10 @@ describe('delivery approval controls', () => {
     expect(deliveryActionFor(delivery('dev_approval'), true, false)).toBeNull();
     expect(deliveryActionFor(delivery('dev_approval'), true, true)?.action).toBe('enable_uat');
     expect(deliveryActionFor(delivery('uat_prepare'), true, true)?.action).toBe('enable_uat');
+    // Approving the build grants delivery into dev only: UAT stays on offer, and a paused grant resumes as dev.
+    const devGrant = { ...delivery('dev_sync'), authorization: { actorId: 'p', grantedAt: '', paused: false, scope: 'dev' as const } };
+    expect(deliveryActionFor(devGrant, true, true)?.action).toBe('enable_uat');
+    expect(deliveryActionFor({ ...devGrant, authorization: { ...devGrant.authorization, paused: true } }, true, true)?.label).toBe('Resume delivery to dev');
     expect(deliveryActionFor(delivery('uat_approval'), true, true)?.action).toBe('enable_uat');
   });
   it('offers no action when blocked, superseded or already ready', () => {

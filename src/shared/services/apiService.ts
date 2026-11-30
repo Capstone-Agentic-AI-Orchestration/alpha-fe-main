@@ -1161,10 +1161,10 @@ export const apiService = {
     fetchJson<{ status: 'queued'; position: number }>(`/chat/threads/${encodeURIComponent(threadId)}/messages/${encodeURIComponent(messageId)}/steer`, { method: 'POST', body: JSON.stringify({ instruction }) }),
   /** Plan a user message as a build, or have Alpha answer it instead. */
   /** Answer a question the Orchestrator asked before planning; Alpha then plans the request with it. */
-  answerChatDecision: (threadId: string, messageId: string, answer: string, senderName?: string) =>
+  answerChatDecision: (threadId: string, messageId: string, answer: string, senderName?: string, attachmentIds: string[] = []) =>
     fetchJson<{ userMessage: ChatMessage; agentMessage: ChatMessage; agentMessages: ChatMessage[] }>(
       `/chat/threads/${encodeURIComponent(threadId)}/decisions/${encodeURIComponent(messageId)}/answer`,
-      { method: 'POST', body: JSON.stringify({ answer, senderName }) }
+      { method: 'POST', body: JSON.stringify({ answer, senderName, ...(attachmentIds.length ? { attachmentIds } : {}) }) }
     ),
   routeChatMessage: (threadId: string, messageId: string, payload: { action: 'build' | 'answer'; repositories?: string[]; projectId?: string }) =>
     fetchJson<{ userMessage: ChatMessage; agentMessage: ChatMessage; agentMessages: ChatMessage[] }>(

@@ -1191,7 +1191,7 @@ export const ChatView: React.FC<{ unifiedNavigation?: boolean }> = ({ unifiedNav
   const handleSend = async (event: React.FormEvent) => {
     event.preventDefault();
     const typedMessage = input.trim();
-    if (composerSendMode({ isAgentTyping, activeTurnMessageId }) === 'queue') {
+    if (composerSendMode({ isAgentTyping, activeTurnMessageId, hasFiles: pendingFiles.length > 0 }) === 'queue') {
       // A reply with no live turn to steer (a /build turn, say) is still running: keep the
       // message and send it as soon as that reply ends, instead of dropping it.
       const threadId = activeThread?.id;
@@ -1258,21 +1258,34 @@ export const ChatView: React.FC<{ unifiedNavigation?: boolean }> = ({ unifiedNav
    * Answer the message here when it is a typed build action this screen can take safely:
    * resuming a paused build or a recovery step. Returns false to send it to the chat.
    */
-  const takeBuildActionHere = async (message: string, sendsBuild: boolean, fromQueue: boolean): Promise<boolean> => {
+  const takeBuildActionHere = async (message: string, sendsBuild: boolean, fromQueue: boolean, files: File[] = []): Promise<boolean> => {
+    /**
+     * A build's controls take words only. Sending the words and quietly leaving the files behind
+     * made people think the agents had them: say so and keep both in the message box instead.
+     */
+    const takeWithoutFiles = async (take: () => Promise<boolean>): Promise<boolean> => {
+      if (!files.length) return take();
+      if (fromQueue) restoreToComposer(message, files, true);
+      showToast('Files not sent', 'A build that is waiting takes direction as text only, so nothing was sent. Remove the files to send the direction, or send the files as their own request.', 'info');
+      return true;
+    };
     // "Continue", "go ahead", "keep going": carry the open build to its next step.
     const continueRequest = !sendsBuild && Boolean(liveBuild) && isContinueRequest(message);
     if (continueRequest && liveBuild?.status === 'paused') {
-      if (!fromQueue) setInput('');
-      await resumePausedBuild();
-      return true;
+      return takeWithoutFiles(async () => {
+        if (!fromQueue) setInput('');
+        await resumePausedBuild();
+        return true;
+      });
     }
     if (messageBuildDecision(sendsBuild)) return false;
     const waitingForDirection = !sendsBuild && ['blocked', 'recovery_required'].includes(liveBuild?.status ?? '');
     const requested = inferRecoveryAction(message) ?? ((continueRequest || isRetryRequest(message)) && waitingForDirection ? 'repair_and_continue' : undefined);
     // A recovery the message asks for is taken here; anything it cannot take goes to the chat.
-    if (requested) return await dispatchRecoveryFollowUp(message, requested) === true;
+    if (requested) return takeWithoutFiles(async () => await dispatchRecoveryFollowUp(message, requested) === true);
     // A build waiting for direction takes an instruction typed here as its answer.
-    return waitingForDirection && isBuildDirection(message) && await dispatchRecoveryFollowUp(message, 'repair_and_continue', true) === true;
+    if (!waitingForDirection || !isBuildDirection(message)) return false;
+    return takeWithoutFiles(async () => await dispatchRecoveryFollowUp(message, 'repair_and_continue', true) === true);
   };
 
   /** Upload the message's files; on failure nothing stays uploaded and the reason is shown. */
@@ -1306,9 +1319,13 @@ export const ChatView: React.FC<{ unifiedNavigation?: boolean }> = ({ unifiedNav
 
   /** While the Orchestrator waits on a question, a typed message is the answer ("Something else"). */
   const answerOpenDecision = async (typedMessage: string, files: File[], sendsBuild: boolean, fromQueue: boolean): Promise<boolean> => {
-    if (!openDecision || !typedMessage || sendsBuild || files.length) return false;
+    if (!openDecision || !typedMessage || sendsBuild) return false;
     if (!fromQueue) setInput('');
-    try { await answerDecision(typedMessage); } catch { restoreToComposer(typedMessage, files, fromQueue); }
+    // Files sent with the answer go with it into the build it starts.
+    const uploaded = files.length ? await uploadMessageFiles(files) : [];
+    if (!uploaded) { restoreToComposer(typedMessage, files, fromQueue); return true; }
+    if (files.length && !fromQueue) setPendingFiles([]);
+    try { await answerDecision(typedMessage, uploaded.map(item => item.id)); } catch { restoreToComposer(typedMessage, files, fromQueue); }
     return true;
   };
 
@@ -1323,7 +1340,7 @@ export const ChatView: React.FC<{ unifiedNavigation?: boolean }> = ({ unifiedNav
     const sendsBuild = /^\/build(?:\s|$)/i.test(typedMessage);
     if (await answerOpenDecision(typedMessage, files, sendsBuild, fromQueue)) return;
     const message = typedMessage || (files.length && !sendsBuild ? 'Please inspect the attached files and summarize the relevant information.' : '');
-    if (!message || await takeBuildActionHere(message, sendsBuild, fromQueue)) return;
+    if (!message || await takeBuildActionHere(message, sendsBuild, fromQueue, files)) return;
     followNextMessage();
     if (!fromQueue) setInput('');
     setMentionQuery(null);
@@ -1423,12 +1440,12 @@ export const ChatView: React.FC<{ unifiedNavigation?: boolean }> = ({ unifiedNav
     return null;
   }, [currentMessages, isClient]);
 
-  const answerDecision = async (answer: string) => {
+  const answerDecision = async (answer: string, attachmentIds: string[] = []) => {
     if (!activeThread || !openDecision || answeringDecisionId) return;
     setAnsweringDecisionId(openDecision.id);
     followNextMessage();
     try {
-      await apiService.answerChatDecision(activeThread.id, openDecision.id, answer, currentUser?.name);
+      await apiService.answerChatDecision(activeThread.id, openDecision.id, answer, currentUser?.name, attachmentIds);
       await refreshChatThread(activeThread.id);
     } catch (error: any) {
       showToast('Answer not sent', userMessage(error, 'Alpha could not record that answer. Try again.'), 'error');
@@ -1812,10 +1829,10 @@ export const ChatView: React.FC<{ unifiedNavigation?: boolean }> = ({ unifiedNav
   const submitState = composerSubmitState({
     hasText: Boolean(input.trim()),
     hasFiles: pendingFiles.length > 0,
-    steering: Boolean(activeTurnMessageId),
+    steering: Boolean(activeTurnMessageId) && pendingFiles.length === 0,
     forcedBuild,
     busy: Boolean(chatTurnActionBusy),
-    queues: composerSendMode({ isAgentTyping, activeTurnMessageId }) === 'queue'
+    queues: composerSendMode({ isAgentTyping, activeTurnMessageId, hasFiles: pendingFiles.length > 0 }) === 'queue'
   });
   const composerStop: 'turn' | 'build' | null = composerHasContent ? null : activeTurnMessageId ? 'turn' : canStopBuild ? 'build' : null;
   let stopButton = { label: stopBuildLabel, title: stopBuildLabel + ' · work already on the build branch stays available. Type to send a message instead.' };

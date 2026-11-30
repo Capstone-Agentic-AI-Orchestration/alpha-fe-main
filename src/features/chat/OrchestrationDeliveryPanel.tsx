@@ -6,17 +6,18 @@ import { githubLink } from '@/shared/lib/githubLink';
 
 export function deliveryActionFor(delivery: OrchestrationDelivery, canControl: boolean, canPromote: boolean): { action: DeliveryAction; label: string } | null {
   if (!canControl || !canPromote) return null;
-  if (delivery.authorization?.paused) return { action: 'resume_delivery', label: 'Resume delivery to UAT' };
+  if (delivery.authorization?.paused) return { action: 'resume_delivery', label: delivery.authorization.scope === 'dev' ? 'Resume delivery to dev' : 'Resume delivery to UAT' };
   if (delivery.stage === 'repair_required') return delivery.repairAttempts < 2 && !delivery.repairRunId ? { action: 'prepare_repair', label: 'Prepare CI repair plan' } : null;
-  if (delivery.authorization) return null;
+  // Approving the build granted delivery into dev only; promotion to UAT is still offered.
+  if (delivery.authorization && delivery.authorization.scope !== 'dev') return null;
   switch (delivery.stage) {
-    case 'pr_checks': case 'dev_approval': case 'dev_checks': case 'uat_prepare': case 'uat_checks': case 'uat_approval': case 'uat_deploying':
+    case 'pr_checks': case 'dev_sync': case 'dev_approval': case 'dev_checks': case 'uat_prepare': case 'uat_checks': case 'uat_approval': case 'uat_deploying':
       return { action: 'enable_uat', label: 'Deliver to UAT automatically' };
     default: return null;
   }
 }
 const labels: Record<string, string> = {
-  pr_checks: 'PR checks', dev_approval: 'Ready for dev', dev_checks: 'Dev checks', uat_prepare: 'Preparing UAT',
+  pr_checks: 'PR checks', dev_sync: 'Bringing dev in', dev_approval: 'Ready for dev', dev_checks: 'Dev checks', uat_prepare: 'Preparing UAT',
   uat_checks: 'UAT promotion checks', uat_approval: 'Ready to promote to UAT', uat_deploying: 'Verifying UAT',
   uat_ready: 'UAT ready for PM review', repair_required: 'CI needs repair', blocked: 'Delivery needs attention', superseded: 'Replaced by repair build'
 };

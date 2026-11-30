@@ -9,8 +9,9 @@ import { isContinueRequest, isRetryRequest, resolveRecoveryAction } from './chat
  *   message waits and is sent as soon as that reply ends;
  * - `send`: it goes to the chat, where the Orchestrator answers it.
  */
-export function composerSendMode(state: { isAgentTyping: boolean; activeTurnMessageId?: string }): 'steer' | 'queue' | 'send' {
-  if (state.activeTurnMessageId) return 'steer';
+export function composerSendMode(state: { isAgentTyping: boolean; activeTurnMessageId?: string; hasFiles?: boolean }): 'steer' | 'queue' | 'send' {
+  // Steering carries words only, so a message with files waits for the reply to end and goes with them.
+  if (state.activeTurnMessageId) return state.hasFiles ? 'queue' : 'steer';
   return state.isAgentTyping ? 'queue' : 'send';
 }
 
