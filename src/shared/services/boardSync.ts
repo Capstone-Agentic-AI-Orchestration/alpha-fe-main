@@ -29,10 +29,10 @@ function compareCursor(left: string, right: string): number {
  * also saved the arrays whenever the selected workspace changed. When those
  * disagreed -- another workspace's arrays under this workspace's key, with a
  * current cursor -- delta sync had nothing to replay and the wrong list stayed
- * forever. Version 4 starts every device with one authoritative snapshot.
+ * forever. Version 5 reloads boards that may have cached stale archive fields.
  */
 export function cursorStorageKey(workspaceId: string): string {
-  return `board_v4:${workspaceId}`;
+  return `board_v5:${workspaceId}`;
 }
 
 /** One workspace's cached board, as one unit. */
@@ -55,7 +55,7 @@ function readRecord(workspaceId: string): BoardCacheRecord | null {
 
 /** Older per-array keys; removed so nothing can read a stale copy of them. */
 function removeLegacyKeys(workspaceId: string): void {
-  for (const key of [`projects:${workspaceId}`, `agents:${workspaceId}`, `issues:${workspaceId}`, `board_cursor_v3:${workspaceId}`]) {
+  for (const key of [`projects:${workspaceId}`, `agents:${workspaceId}`, `issues:${workspaceId}`, `board_cursor_v3:${workspaceId}`, `board_v4:${workspaceId}`]) {
     removeFromStorage(key);
   }
 }
@@ -188,13 +188,16 @@ export function applyBoardChangePage(state: BoardState, page: BoardChangePage): 
       case 'projects': {
         const id = getRowId(change);
         if (!id) break;
+        if (change.operation === 'delete') {
+          next = { ...next, projects: next.projects.filter(project => project.id !== id) };
+          break;
+        }
+        if (!change.row) break;
+        const row = change.row as unknown as Project;
         next = {
           ...next,
-          projects: change.operation === 'delete'
-            ? next.projects.filter(project => project.id !== id)
-            : change.row
-              ? upsert(next.projects, { ...(change.row as unknown as Project), id })
-              : next.projects
+          // Restored rows omit the archive fields in the JSON response.
+          projects: upsert(next.projects, { ...row, id, archivedAt: row.archivedAt, archivedBy: row.archivedBy })
         };
         break;
       }

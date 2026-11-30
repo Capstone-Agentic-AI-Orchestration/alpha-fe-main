@@ -191,6 +191,17 @@ describe('browser board cursor sync', () => {
     expect(result.state.issues.map(row => row.id)).toEqual(['issue-new', 'issue-old']);
   });
 
+  it('clears a restored project’s archive fields from the board and its cache', () => {
+    const row = project('project-1');
+    const original = { ...state, projects: [{ ...row, archivedAt: '2026-11-29T00:00:00Z', archivedBy: 'pm' }] };
+    const restored = applyBoardChangePage(original, {
+      workspaceId, nextCursor: cursor('6'), hasMore: false, resetRequired: false,
+      changes: [{ cursor: '6', table: 'projects', rowKey: { id: row.id }, operation: 'update', row: row as unknown as Record<string, unknown> }]
+    });
+    expect(restored.projects[0]).toMatchObject({ archivedAt: undefined, archivedBy: undefined });
+    expect(loadCachedBoard(workspaceId).state.projects).toEqual([row]);
+  });
+
   it('applies repeated rows idempotently and removes issue and comment delete markers', () => {
     const original = {
       ...state,

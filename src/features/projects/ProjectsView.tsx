@@ -235,11 +235,13 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({ onOpenNewIssue }) =>
         showToast('Project archived', `${removal.project.name} is under Archived on the Projects page.`, 'success');
         return true;
       }}
-      onDelete={async repositoriesConfirm => {
-        const deleted = await deleteProject(removal.project.id, { repositoriesConfirm });
+      onDelete={async options => {
+        const deleted = await deleteProject(removal.project.id, options);
         if (!deleted) return false;
         if (selectedProjectId === removal.project.id) setSelectedProjectId(null);
-        showToast('Project deleted', repositoriesConfirm ? `${removal.project.name} and its repositories were deleted.` : `${removal.project.name} was deleted.`, 'success');
+        showToast('Project deleted', options.deleteRepositories
+          ? `${removal.project.name}, its linked requests and its repositories were deleted.`
+          : `${removal.project.name} and its linked requests were deleted.`, 'success');
         return true;
       }}
     />
@@ -913,7 +915,10 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({ onOpenNewIssue }) =>
         canManage={canManageProjects}
         onRestore={async project => {
           const result = await restoreProject(project.id);
-          if (result) showToast('Project restored', `${project.name} is back on the project list.`, 'success');
+          if (result) {
+            setSelectedProjectId(project.id);
+            showToast('Project restored', `${project.name} is back on the project list.`, 'success');
+          }
         }}
         onDelete={project => setRemoval({ project, choice: 'delete' })}
       />
