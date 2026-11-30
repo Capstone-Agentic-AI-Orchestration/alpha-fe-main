@@ -187,7 +187,7 @@ interface AppContextType {
    * deletes its repositories and their hosting first. Resolves false on failure,
    * after a toast saying why.
    */
-  deleteProject: (id: string, options?: { repositoriesConfirm?: string }) => Promise<boolean>;
+  deleteProject: (id: string, options: { confirm: string; deleteRepositories: boolean }) => Promise<boolean>;
   /** Archive a project and its repositories; null on failure, after a toast. */
   archiveProject: (id: string) => Promise<ProjectArchiveResult | null>;
   restoreProject: (id: string) => Promise<ProjectArchiveResult | null>;
@@ -2671,13 +2671,17 @@ ${e.detail}`;
 
   // Not optimistic: deleting repositories takes a while and can stop part-way,
   // and the dialog shows progress until the server has answered.
-  const deleteProject = async (id: string, options: { repositoriesConfirm?: string } = {}): Promise<boolean> => {
+  const deleteProject = async (id: string, options: { confirm: string; deleteRepositories: boolean }): Promise<boolean> => {
     if (!requireCapability('manage_projects')) return false;
     try {
-      await apiService.deleteProject(id, options.repositoriesConfirm ? { repositoriesConfirm: options.repositoriesConfirm } : undefined);
+      const result = await apiService.deleteProject(id, options);
+      if (!result.success) throw new Error('The server could not confirm the deletion. Refresh the project list.');
       setProjects(prev => prev.filter(p => p.id !== id));
       // The server deleted its tasks with it.
       setIssues(prev => prev.filter(issue => issue.projectId !== id));
+      const failedCopies = result.repositories?.flatMap(repo => repo.localCopies?.failed ?? []) ?? [];
+      if (failedCopies.length) showToast('Some working copies could not be removed', failedCopies.join(' · '), 'error');
+      void refreshBoardState();
       return true;
     } catch (err) {
       showToast('Project not deleted', describeWriteError(err), 'error');
@@ -2689,9 +2693,9 @@ ${e.detail}`;
     setProjects(prev => prev.map(project => project.id === id
       ? { ...project, archivedAt: result.project.archivedAt, archivedBy: result.project.archivedBy }
       : project));
-    const failed = result.repositories.filter(outcome => outcome.state === 'failed');
+    const failed = result.repositories.filter(outcome => outcome.state === 'failed' || outcome.state === 'not_found');
     if (failed.length) {
-      showToast('Some repositories were not changed', failed.map(outcome => outcome.error ?? outcome.repo).join(' '), 'error');
+      showToast('Some repositories could not be updated', failed.map(outcome => outcome.error ?? `${outcome.repo} could not be found on GitHub.`).join(' '), 'error');
     }
   };
 
@@ -2700,6 +2704,7 @@ ${e.detail}`;
     try {
       const result = await apiService.archiveProject(id);
       applyArchiveResult(id, result);
+      void refreshBoardState();
       return result;
     } catch (err) {
       showToast('Project not archived', describeWriteError(err), 'error');
@@ -2712,6 +2717,7 @@ ${e.detail}`;
     try {
       const result = await apiService.restoreProject(id);
       applyArchiveResult(id, result);
+      void refreshBoardState();
       return result;
     } catch (err) {
       showToast('Project not restored', describeWriteError(err), 'error');

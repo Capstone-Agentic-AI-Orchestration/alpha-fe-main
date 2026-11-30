@@ -29,8 +29,7 @@ interface ProjectRemovalDialogProps {
   /** Whether this person may delete repositories (and so their hosting). */
   canDeleteRepositories: boolean;
   onArchive: () => Promise<boolean>;
-  /** `repositoriesConfirm` is the typed key when the repositories go too. */
-  onDelete: (repositoriesConfirm?: string) => Promise<boolean>;
+  onDelete: (options: { confirm: string; deleteRepositories: boolean }) => Promise<boolean>;
   onClose: () => void;
 }
 
@@ -55,8 +54,9 @@ export const ProjectRemovalDialog: React.FC<ProjectRemovalDialogProps> = ({
   const submit = async () => {
     if (blocked) return;
     setBusy(true);
-    const repositoriesConfirm = withRepositories ? project.key : undefined;
-    const done = choice === 'archive' ? await onArchive() : await onDelete(repositoriesConfirm);
+    const done = choice === 'archive' ? await onArchive() : await onDelete({
+      confirm: typed.trim(), deleteRepositories: withRepositories,
+    });
     if (done) onClose();
     else setBusy(false);
   };
@@ -94,7 +94,8 @@ export const ProjectRemovalDialog: React.FC<ProjectRemovalDialogProps> = ({
           Tasks, history and client requests stay, and hosting keeps running. You can restore it any time.
         </>, Archive)}
         {option('delete', 'Delete permanently', <>
-          Deletes the project with its tasks and history{withRepositories && <>, and deletes its {repoCount} on GitHub with their hosting</>}.
+          Deletes the project, its tasks and history, and all linked client requests, including messages and attachments
+          {withRepositories && <>, plus its {repoCount} on GitHub and their hosting</>}.
           This can’t be undone.
         </>, Trash2)}
 

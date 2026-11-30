@@ -718,15 +718,10 @@ export const apiService = {
     }),
   updateProject: (id: string, updates: Partial<Project>) =>
     fetchJson<Project>(`/projects/${id}`, { method: 'PUT', body: JSON.stringify(updates) }),
-  /**
-   * Delete a project. With `repositoriesConfirm` (the project key, typed by the
-   * PM) its repositories go too, each with its hosting, before the project.
-   */
-  deleteProject: (id: string, options?: { repositoriesConfirm?: string }) => {
-    const withRepositories = options?.repositoriesConfirm
-      ? '?repositories=delete&confirm=' + encodeURIComponent(options.repositoriesConfirm)
-      : '';
-    return fetchJson<{ success: boolean; repositories?: RepoDeletionResult[] }>(`/projects/${id}${withRepositories}`, { method: 'DELETE' });
+  deleteProject: (id: string, options: { confirm: string; deleteRepositories: boolean }) => {
+    const query = new URLSearchParams({ requests: 'delete', confirm: options.confirm });
+    if (options.deleteRepositories) query.set('repositories', 'delete');
+    return fetchJson<{ success: boolean; repositories?: RepoDeletionResult[] }>(`/projects/${encodeURIComponent(id)}?${query}`, { method: 'DELETE' });
   },
   /** Archive a project and its repositories on GitHub; Restore undoes both. */
   archiveProject: (id: string) =>
