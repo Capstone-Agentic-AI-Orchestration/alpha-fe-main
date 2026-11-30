@@ -8,12 +8,13 @@ const project = {
   description: 'Use the shared design system.', resources: []
 };
 let storedSection: string;
+let projects = [project];
 let canEdit: boolean;
 let canManage = false;
 
 vi.mock('@/app/AppContext', () => ({
   useApp: () => ({
-    projects: [project], issues: [], role: 'pm', activeWorkspaceId: 'workspace-1',
+    projects, archivedProjects: [], issues: [], role: 'pm', activeWorkspaceId: 'workspace-1',
     can: (permission: string) => (permission === 'edit_projects' && canEdit) || (permission === 'manage_projects' && canManage),
   }),
   useTabSessionState: (key: string, initialValue: unknown) => {
@@ -36,6 +37,20 @@ function render(section: string, editable: boolean) {
 }
 
 describe('project workspace navigation', () => {
+  it('shows only the project list after a board update removes the selected project', () => {
+    expect(render('settings', true)).toContain('About this project');
+    projects = [{ ...project, id: 'project-2', key: 'NEXT', name: 'Another project' }];
+    try {
+      const html = render('settings', true);
+      expect(html).toContain('Another project');
+      expect(html).toContain('Search projects');
+      expect(html).not.toContain('About this project');
+      expect(html).not.toContain('Sample website');
+    } finally {
+      projects = [project];
+    }
+  });
+
   it('restores old Details sessions as Settings, with one edit action inside the panel', () => {
     const html = render('details', true);
     const settings = html.indexOf('-panel-settings" role="tabpanel"');
