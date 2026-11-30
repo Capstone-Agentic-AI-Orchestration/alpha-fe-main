@@ -9,11 +9,12 @@ const project = {
 };
 let storedSection: string;
 let canEdit: boolean;
+let canManage = false;
 
 vi.mock('@/app/AppContext', () => ({
   useApp: () => ({
     projects: [project], issues: [], role: 'pm', activeWorkspaceId: 'workspace-1',
-    can: (permission: string) => permission === 'edit_projects' && canEdit,
+    can: (permission: string) => (permission === 'edit_projects' && canEdit) || (permission === 'manage_projects' && canManage),
   }),
   useTabSessionState: (key: string, initialValue: unknown) => {
     if (key === 'projects.selectedProject') return [project.id];
@@ -47,6 +48,18 @@ describe('project workspace navigation', () => {
     expect(html).toContain('Use the shared design system.');
     expect(html).toContain('Repositories');
     expect(render('settings', false)).not.toContain('Edit project');
+  });
+
+  it('ends Settings with a Danger zone to archive or delete, only for people who manage projects', () => {
+    canManage = true;
+    const html = render('settings', true);
+    const zone = html.indexOf('Danger zone');
+    expect(zone).toBeGreaterThan(html.indexOf('Ground rules and context'));
+    expect(html.slice(zone)).toContain('Archive project');
+    expect(html.slice(zone)).toContain('Delete project');
+    expect(html.slice(zone)).toContain('This can’t be undone.');
+    canManage = false;
+    expect(render('settings', true)).not.toContain('Danger zone');
   });
 
   it('opens Hosting and Variables under Environment for old Previews sessions', () => {
