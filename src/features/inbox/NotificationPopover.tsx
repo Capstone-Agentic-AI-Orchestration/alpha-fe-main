@@ -10,6 +10,7 @@ import {
   CheckSquare,
   Clock,
   ExternalLink,
+  FolderKanban,
   Inbox,
   MessageCircle,
   Rocket,
@@ -19,6 +20,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useApp } from '@/app/AppContext';
+import { CLIENTS_CONVERSATION_FOCUS_KEY } from '@/features/ticketing/TaskClientRequest';
 import type { InboxNotification } from '@/shared/types';
 
 interface PopoverPosition {
@@ -48,6 +50,7 @@ function notificationLabel(type: InboxNotification['type']): string {
     case 'deployment_status': return 'Deployment update';
     case 'ops_incident': return 'Operations alert';
     case 'client_account_created': return 'Client account';
+    case 'client_stage_action': return 'Client project';
     default: return 'Notification';
   }
 }
@@ -63,6 +66,7 @@ function NotificationTypeIcon({ type }: { type: InboxNotification['type'] }) {
     case 'deployment_status': return <Rocket className={`${className} text-content-muted`} />;
     case 'ops_incident': return <AlertTriangle className={`${className} text-status-danger`} />;
     case 'client_account_created': return <UserCheck className={`${className} text-status-success`} />;
+    case 'client_stage_action': return <FolderKanban className={`${className} text-link`} />;
     default: return <Bell className={`${className} text-content-muted`} />;
   }
 }
@@ -214,10 +218,11 @@ export const NotificationPopover: React.FC = () => {
     setActiveTab('issues');
   };
 
-  /** Clients, with this client selected on their overview. */
-  const openClient = (clientKey: string) => {
+  /** Clients, with this client selected: on their overview, or on a project's conversation for a stage notice. */
+  const openClient = (clientKey: string, projectId?: string) => {
     setTabSessionState(activeTabId, 'clients.selected', clientKey);
-    setTabSessionState(activeTabId, 'clients.section', 'overview');
+    setTabSessionState(activeTabId, 'clients.section', projectId ? 'conversation' : 'overview');
+    if (projectId) setTabSessionState(activeTabId, CLIENTS_CONVERSATION_FOCUS_KEY, { projectId });
     setNotificationPanelOpen(false);
     setActiveTab('clients');
   };
@@ -521,10 +526,10 @@ export const NotificationPopover: React.FC = () => {
                     {selectedNotification.entityType === 'client' && (
                       <button
                         type="button"
-                        onClick={() => openClient(selectedNotification.entityId)}
+                        onClick={() => openClient(selectedNotification.entityId, selectedNotification.meta?.projectId)}
                         className="mt-4 inline-flex w-fit items-center gap-2 text-xs font-semibold text-link transition hover:text-link-hover focus:outline-none focus:ring-2 focus:ring-focus"
                       >
-                        Open client <ExternalLink className="h-3.5 w-3.5" />
+                        {selectedNotification.meta?.projectId ? 'Open conversation' : 'Open client'} <ExternalLink className="h-3.5 w-3.5" />
                       </button>
                     )}
 

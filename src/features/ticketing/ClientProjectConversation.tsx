@@ -209,7 +209,8 @@ export function ClientProjectConversation(props: Readonly<ClientProjectConversat
     // A second frame lets the conversation come back first when it was folded away.
     window.requestAnimationFrame(() => window.requestAnimationFrame(() => document.getElementById(inputId)?.focus()));
   };
-  const inProofOfConcept = stageSummary?.stage === 'poc' || stageSummary?.stage === 'contract';
+  // Only once the mockup is approved: what is left before development is signing in person.
+  const inProofOfConcept = stageSummary?.nextAction?.kind === 'start_development';
   const head = <><ConversationHead project={project} onBack={props.onBack} busy={busy} requestAction={props.requestAction}
     controls={changeView && <>
       <ViewSwitch mode={mode} onChange={next => changeProjectView(next === 'preview' ? 'preview' : 'conversation')} />

@@ -17,7 +17,7 @@ const signed: Contract = {
 };
 const raw = {
   stage: 'development', stageLabel: 'Development', revisionLimit: 3, revisionsUsed: 0, version: 1, stageChangedAt: '2026-11-21T10:00:00Z',
-  nextAction: null, contract: null, rounds: [], requests: [], final: null,
+  nextAction: null, contract: null, rounds: [], requests: [], pocMockups: [], final: null,
 };
 const base = parseStageSummary(raw);
 const summary = (patch: Partial<StageSummary>): StageSummary => ({ ...base, ...patch });

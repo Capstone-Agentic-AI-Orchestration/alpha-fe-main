@@ -219,11 +219,14 @@ const localMethods: Partial<typeof pmTicketApi> = {
   async getProjectConversation() { return { items: [...PREVIEW_CONVERSATION_ITEMS, ...previewStageEvents()],
     clientId: 'preview-northstar', discoverySummaries: PREVIEW_DISCOVERY_SUMMARIES }; },
   async getProjectStage(_projectId: string, clientId: string) { return previewStageSummary('pm', clientId); },
-  async setStartingStage(_projectId: string, _clientId: string, input: { stage: 'poc' | 'development' | 'completed'; revisionsUsed?: number; revisionLimit?: number }) {
+  async setStartingStage(_projectId: string, _clientId: string, input: { stage: 'poc' | 'development' | 'completed'; revisionsUsed?: number }) {
     return previewStage.setStartingStage(input);
   },
-  async startDevelopment(_projectId: string, _clientId: string, input: { revisionLimit: number }) { return previewStage.startDevelopment(input.revisionLimit); },
+  async publishPoc(_projectId: string, _clientId: string, input: { note: string }) { return previewStage.publishPoc(input.note); },
+  async startDevelopment() { return previewStage.startDevelopment(); },
   async shareBuild(_projectId: string, _clientId: string, input: { note: string }) { return previewStage.shareBuild(input.note); },
+  async closeRound(_projectId: string, _clientId: string, roundId: string) { return previewStage.closeRound(roundId); },
+  async completeRequest(_projectId: string, _clientId: string, requestId: string) { return previewStage.completeRequest(requestId); },
   async classifyRound(_projectId: string, _clientId: string, roundId: string, input: { items: PmRoundLabel[] }) {
     return previewStage.classifyRound(roundId, input.items);
   },
@@ -260,7 +263,12 @@ const localMethods: Partial<typeof pmTicketApi> = {
         // A request counts as unread when its newest message is from the client.
         unreadReplies: tickets.filter(ticket => ticket.messages.at(-1)?.author === 'client').length,
       },
-      projects: [...projects].map(([projectId, name]) => ({ projectId, name, previewPublished: false })),
+      // The sample project's stage turn, from the in-memory stage stand-in, so "Needs you" follows it.
+      projects: [...projects].map(([projectId, name]) => {
+        const stage = previewStageSummary('pm', 'preview-northstar');
+        return { projectId, name, previewPublished: false,
+          stage: { stage: stage.stage, waitingOn: stage.nextAction?.who ?? null, actionLabel: stage.nextAction?.label ?? null } };
+      }),
       lastActivityAt: new Date(Math.max(...tickets.map(ticket => Date.parse(ticket.updatedAt)))).toISOString(),
     }];
   },

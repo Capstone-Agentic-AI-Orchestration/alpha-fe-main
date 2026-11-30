@@ -1,11 +1,15 @@
 import { useState } from 'react';
+import { ExternalLink } from 'lucide-react';
 import type { clientTicketApi, ClientProject } from './clientApi';
 import { stageDay } from './stageDates';
 import { ContractView } from './ContractView';
 import { ClientDevelopmentStage, RoundHistory } from './ClientDevelopmentStage';
+import { SignOffDialog } from './SignOffDialog';
 import { ClientRequests } from './StageRequests';
-import type { StageResult, StageSummary } from './projectStages';
+import { approvedPoc, currentPoc, INCLUDED_REVISION_ROUNDS, shortCommit, type PocMockup, type StageResult, type StageSummary } from './projectStages';
 import './projectStages.css';
+
+const newOperationId = () => crypto.randomUUID();
 
 export interface ClientStagePanelProps {
   api: typeof clientTicketApi;
@@ -22,14 +26,88 @@ export function ClientStagePanel(props: Readonly<ClientStagePanelProps>) {
   const { summary } = props;
   return <div className="ps-panel">
     {summary.stage === 'unset' && <p className="ps-note">The project manager will set this project’s stage. Until then, keep using the conversation as usual.</p>}
-    {(summary.stage === 'poc' || summary.stage === 'contract') && <p className="ps-lead">
+    {summary.stage === 'poc' && <ClientPocStage {...props} />}
+    {summary.stage === 'contract' && <p className="ps-lead">
       Discuss any open questions here and arrange to sign the development contract in person with your project manager.</p>}
     {summary.stage === 'development' && <ClientDevelopmentStage {...props} />}
+    {(summary.stage === 'development' || summary.stage === 'completed') && <ApprovedMockup summary={summary} />}
     {summary.stage === 'completed' && <ClientCompletedStage summary={summary} />}
     {(summary.stage === 'development' || summary.stage === 'completed') && <ClientRequests {...props} />}
     {(summary.stage === 'development' || summary.stage === 'completed') && <SignedContract summary={summary} />}
     {props.actionError && <p role="alert" className="ps-error">{props.actionError}</p>}
   </div>;
+}
+
+function MockupLink({ mockup }: Readonly<{ mockup: PocMockup }>) {
+  return <a className="ps-link ps-inline-link" href={mockup.build.url} target="_blank" rel="noreferrer">
+    Open POC mockup v{mockup.number} <ExternalLink size={12} aria-hidden="true" /></a>;
+}
+
+/**
+ * The proof of concept: a clickable mockup of the whole concept. The client
+ * approves it or asks for changes, as often as needed; once approved, the
+ * contract is signed in person and development starts.
+ */
+function ClientPocStage({ api, project, summary, busy, readOnly = false, actionError, run }: Readonly<ClientStagePanelProps>) {
+  const current = currentPoc(summary);
+  const [changing, setChanging] = useState(false);
+  const [note, setNote] = useState('');
+  const [approving, setApproving] = useState(false);
+  if (!current) return <p className="ps-lead">Your project manager is preparing a clickable mockup of your project, to show the whole concept works.
+    You’ll review it here.</p>;
+  if (current.status === 'approved') return <>
+    <p className="ps-lead">You approved POC mockup v{current.number} on {stageDay(current.approvedAt)}.</p>
+    <MockupLink mockup={current} />
+    <p className="ps-note">Next, arrange to sign the development contract in person with your project manager. Development includes
+      {' '}{INCLUDED_REVISION_ROUNDS} revision rounds.</p>
+  </>;
+  if (current.status === 'changes_requested') return <>
+    <p className="ps-lead">You asked for changes to POC mockup v{current.number}. Your project manager will share an updated mockup.</p>
+    {current.clientNote && <blockquote className="ps-quote">{current.clientNote}</blockquote>}
+  </>;
+  const askChanges = async () => {
+    const done = await run(() => api.requestPocChanges(project.workspaceId, project.projectId, current.id,
+      { operationId: newOperationId(), note: note.trim() }), 'Your changes were not sent. Try again.');
+    if (done) { setChanging(false); setNote(''); }
+  };
+  const approve = async (fullName: string) => {
+    const done = await run(() => api.approvePoc(project.workspaceId, project.projectId, current.id,
+      { operationId: newOperationId(), buildHash: current.buildHash, fullName }), 'Your approval was not saved. Try again.');
+    if (done) setApproving(false);
+  };
+  return <>
+    <p className="ps-lead">POC mockup v{current.number} is ready for your review (shared {stageDay(current.publishedAt)}).</p>
+    {current.note && <p className="ps-copy">{current.note}</p>}
+    <MockupLink mockup={current} />
+    <p className="ps-note">Try it, then approve it or ask for changes. You can ask for changes as many times as you need; they don’t use up
+      revision rounds.</p>
+    {!readOnly && !changing && <div className="ps-actions">
+      <button type="button" className="ps-button is-primary" disabled={busy} onClick={() => setApproving(true)}>Approve this mockup</button>
+      <button type="button" className="ps-button" disabled={busy} onClick={() => setChanging(true)}>Ask for changes</button>
+    </div>}
+    {!readOnly && changing && <form className="ps-form" onSubmit={event => { event.preventDefault(); void askChanges(); }}>
+      <label className="ps-field"><span>What should change?</span>
+        <textarea value={note} onChange={event => setNote(event.target.value)} rows={3} maxLength={4000} disabled={busy} autoFocus /></label>
+      <div className="ps-actions">
+        <button type="submit" className="ps-button is-primary" disabled={busy || !note.trim()}>Send changes</button>
+        <button type="button" className="ps-button" disabled={busy} onClick={() => setChanging(false)}>Cancel</button>
+      </div>
+    </form>}
+    {approving && <SignOffDialog title={`Approve POC mockup v${current.number}`} busy={busy} error={actionError} confirmLabel="Approve"
+      consent="I confirm this mockup shows the concept I want built."
+      onCancel={() => setApproving(false)} onConfirm={fullName => void approve(fullName)}>
+      <p className="ps-copy">You are approving build {shortCommit(current.build.commitSha)}, as it is at the link. It becomes the baseline for
+        development: fixes are things that don’t match it, and anything it doesn’t include is new work that costs additional.</p>
+    </SignOffDialog>}
+  </>;
+}
+
+/** During development and after: the approved mockup the work is measured against. */
+function ApprovedMockup({ summary }: Readonly<{ summary: StageSummary }>) {
+  const approved = approvedPoc(summary);
+  if (!approved) return null;
+  return <p className="ps-hint">Baseline: <a className="ps-link" href={approved.build.url} target="_blank" rel="noreferrer">POC mockup
+    v{approved.number}</a>, approved {stageDay(approved.approvedAt)}.</p>;
 }
 
 /** After closure: what was accepted, and how new work is handled. */

@@ -19,15 +19,22 @@ const project: ClientProject = { workspaceId: 'w', projectId: 'p', name: 'Projec
 describe('project stage model', () => {
   it('reads a stage summary strictly', () => {
     const value = parseStageSummary(raw);
-    expect(value).toMatchObject({ stage: 'poc', nextAction: { who: 'pm', kind: 'start_development' } });
-    // The POC is a stage marker: nothing about a written POC is kept, even from an older server.
-    expect(Object.keys(parseStageSummary({ ...raw, poc: null, pocDraft: null, pocHistory: [] })).filter(key => key.startsWith('poc'))).toEqual([]);
+    expect(value).toMatchObject({ stage: 'poc', nextAction: { who: 'pm', kind: 'start_development' }, pocMockups: [] });
+    // Nothing about the old written POC is kept, even from an older server; mockups are read when sent.
+    expect(Object.keys(parseStageSummary({ ...raw, poc: null, pocDraft: null, pocHistory: [] })).filter(key => key.startsWith('poc'))).toEqual(['pocMockups']);
+    const mockup = { id: 'poc-1', number: 1, status: 'published', note: '', buildHash: 'a'.repeat(64), publishedAt: '2026-11-20T10:00:00Z',
+      clientNote: null, respondedAt: null, approvedName: null, approvedAt: null,
+      build: { repository: 'org/app', deploymentId: 'dpl_1', commitSha: 'b'.repeat(40), url: 'https://app-dpl1.vercel.app', verifiedAt: '2026-11-20T10:00:00Z' } };
+    expect(parseStageSummary({ ...raw, pocMockups: [mockup] }).pocMockups[0]).toMatchObject({ number: 1, status: 'published', build: { deploymentId: 'dpl_1' } });
+    expect(() => parseStageSummary({ ...raw, pocMockups: [{ ...mockup, build: null }] })).toThrow();
+    expect(parseStageSummary({ ...raw, nextAction: { who: 'client', kind: 'review_poc', label: 'Review POC mockup v1' } }).nextAction)
+      .toMatchObject({ who: 'client', kind: 'review_poc' });
     expect('clientId' in value).toBe(false);
     expect(parseStageSummary({ ...raw, clientId: 'client-a' }).clientId).toBe('client-a');
     expect(() => parseStageSummary({ ...raw, stage: 'launch' })).toThrow();
     expect(() => parseStageSummary({ ...raw, nextAction: { who: 'someone', kind: 'start_development', label: '' } })).toThrow();
     // An older server's written-POC steps read as nothing to do, so the panel still loads while the backend catches up.
-    expect(parseStageSummary({ ...raw, nextAction: { who: 'client', kind: 'review_poc', label: 'Review POC v2' } }).nextAction).toBeNull();
+    expect(parseStageSummary({ ...raw, nextAction: { who: 'pm', kind: 'publish_poc', label: 'Publish POC v2' } }).nextAction).toBeNull();
     expect(() => parseStageSummary({ ...raw, nextAction: { who: 'pm', kind: 'launch_rocket', label: 'x' } })).toThrow();
     // An older server's contract steps read as nothing to do, too.
     for (const kind of ['complete_poc', 'issue_contract', 'sign_contract', 'countersign_contract']) {
@@ -57,10 +64,15 @@ describe('project stage model', () => {
     expect(stageEventLine(started, 'pm', 'pm')).toBe('You started development · The contract was signed in person');
     expect(stageEventLine(started, 'pm', 'client')).toBe('The project manager started development · The contract was signed in person');
     expect(stageEventLine({ ...started, action: 'poc_completed' }, 'pm', 'client')).toBe('The project manager moved the project to the contract stage');
-    // Events from before the POC became a marker still read as they happened.
+    // POC mockup events.
     const event = { action: 'poc_approved', refId: 'poc-1', number: 2, name: 'Juan Dela Cruz', stage: null };
-    expect(stageEventLine(event, 'client', 'pm')).toBe('The client approved POC v2 (signed as Juan Dela Cruz) · Next: the contract');
-    expect(stageEventLine({ ...event, action: 'poc_published', name: null }, 'pm', 'client')).toBe('The project manager shared POC v2 for review');
+    expect(stageEventLine(event, 'client', 'pm')).toBe('The client approved POC mockup v2 (signed as Juan Dela Cruz) · Next: the contract');
+    expect(stageEventLine({ ...event, action: 'poc_published', name: null }, 'pm', 'client')).toBe('The project manager shared POC mockup v2 for review');
+    expect(stageEventLine({ ...event, action: 'poc_changes_requested', name: null }, 'client', 'client')).toBe('You asked for changes to POC mockup v2');
+    expect(stageEventLine({ ...event, action: 'round_closed', name: null, number: 3 }, 'pm', 'client'))
+      .toBe('The project manager closed feedback round 3 · Not sent, not counted');
+    expect(stageEventLine({ ...event, action: 'request_completed', name: null, number: null, title: 'Export to PDF' }, 'pm', 'client'))
+      .toBe('The project manager finished “Export to PDF”');
   });
 
   it('shows stage events in the conversation as a line', () => {
@@ -88,26 +100,40 @@ describe('stage UI', () => {
       .toContain('Revisions: 1 of 3 used');
   });
 
-  it('gives the client in-person signing guidance during proof of concept', () => {
+  it('walks the client through the POC mockup, then in-person signing', () => {
     const props = { api: {} as never, project, busy: false, actionError: '', run: vi.fn() };
-    const html = renderToStaticMarkup(<ClientStagePanel {...props} summary={summary()} />);
-    for (const gone of ['Approve this POC', 'Request changes', 'Features', 'Screens and pages']) expect(html).not.toContain(gone);
-    expect(html).toContain('arrange to sign the development contract in person');
+    expect(renderToStaticMarkup(<ClientStagePanel {...props} summary={summary()} />)).toContain('preparing a clickable mockup');
+    const build = { repository: 'org/app', deploymentId: 'dpl_1', commitSha: 'b'.repeat(40), url: 'https://app-dpl1.vercel.app', verifiedAt: '2026-11-20T10:00:00Z' };
+    const mockup = { id: 'poc-1', number: 2, status: 'published' as const, note: 'The whole flow', build, buildHash: 'a'.repeat(64),
+      publishedAt: '2026-11-20T10:00:00Z', clientNote: null, respondedAt: null, approvedName: null, approvedAt: null };
+    const review = renderToStaticMarkup(<ClientStagePanel {...props} summary={summary({ pocMockups: [mockup] })} />);
+    for (const shown of ['POC mockup v2 is ready for your review', 'Open POC mockup v2', 'https://app-dpl1.vercel.app', 'Approve this mockup',
+      'Ask for changes', 'as many times as you need']) expect(review).toContain(shown);
+    const approved = renderToStaticMarkup(<ClientStagePanel {...props} summary={summary({ pocMockups: [{ ...mockup, status: 'approved',
+      approvedName: 'Juan', approvedAt: '2026-11-21T10:00:00Z', respondedAt: '2026-11-21T10:00:00Z' }] })} />);
+    expect(approved).toContain('You approved POC mockup v2');
+    expect(approved).toContain('arrange to sign the development contract in person');
     // A project left in the old Contract stage shows the same line, with nothing to sign.
     const contract = renderToStaticMarkup(<ClientStagePanel {...props} summary={summary({ stage: 'contract', nextAction: null })} />);
     expect(contract).toContain('arrange to sign the development contract in person');
     expect(contract).not.toContain('Sign the contract');
   });
 
-  it('gives the PM the starting-stage choice, and in POC only a way to start development', () => {
+  it('gives the PM the starting-stage choice, and in POC a mockup to share before development can start', () => {
     const props = { api: {} as never, projectId: 'p', clientId: 'c', busy: false, actionError: '', run: vi.fn() };
-    expect(renderToStaticMarkup(<PmStagePanel {...props} summary={summary({ stage: 'unset' })} />)).toContain('Where is this project now?');
+    const unset = renderToStaticMarkup(<PmStagePanel {...props} summary={summary({ stage: 'unset' })} />);
+    expect(unset).toContain('Where is this project now?');
+    // Rounds are fixed at three: the PM never types an included-rounds number.
+    expect(unset).not.toContain('Included revision rounds');
     const poc = renderToStaticMarkup(<PmStagePanel {...props} summary={summary()} />);
-    expect(poc).toContain('Proof of concept');
-    expect(poc).toContain('Start development');
-    expect(poc).toContain('aria-haspopup="dialog"');
-    expect(renderToStaticMarkup(<PmStagePanel {...props} summary={summary({ stage: 'contract' })} />)).toContain('Start development');
-    for (const gone of ['New POC version', 'Write the POC', 'Summary of the proposed system', 'Add feature', 'Screens and pages', 'Not included',
-      'Note to the client', 'Share with the client', 'Save draft']) expect(poc).not.toContain(gone);
+    for (const shown of ['Proof of concept', 'Share POC mockup v1', 'Start development', 'Available once the client approves a POC mockup']) {
+      expect(poc).toContain(shown);
+    }
+    expect(poc).toMatch(/disabled=""[^>]*aria-haspopup="dialog"/);
+    // A project left in the old Contract stage starts development without a mockup.
+    const contract = renderToStaticMarkup(<PmStagePanel {...props} summary={summary({ stage: 'contract' })} />);
+    expect(contract).toContain('Start development');
+    expect(contract).not.toContain('Available once the client approves');
+    for (const gone of ['Write the POC', 'Summary of the proposed system', 'Add feature', 'Screens and pages', 'Save draft']) expect(poc).not.toContain(gone);
   });
 });

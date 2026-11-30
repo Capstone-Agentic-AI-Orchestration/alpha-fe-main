@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ExternalLink, X } from 'lucide-react';
 import { stageDay } from './stageDates';
 import { SignOffDialog } from './SignOffDialog';
-import type { RevisionClassification, RevisionRound } from './projectStages';
+import { includedRounds, shortCommit, type PinnedBuild, type RevisionClassification, type RevisionRound } from './projectStages';
 import type { ClientStagePanelProps } from './ClientStagePanel';
 import './projectStages.css';
 
@@ -12,16 +12,18 @@ export const CLASSIFICATION_LABEL: Record<RevisionClassification, string> = { re
 /** Development: send feedback on each shared build, see what counted, and accept the final delivery. */
 export function ClientDevelopmentStage(props: Readonly<ClientStagePanelProps>) {
   const { summary } = props;
-  const active = summary.rounds.find(round => round.status !== 'classified') ?? null;
-  const past = summary.rounds.filter(round => round.status === 'classified');
+  const active = summary.rounds.find(round => round.status === 'open' || round.status === 'submitted') ?? null;
+  const past = summary.rounds.filter(round => round.status === 'classified' || round.status === 'closed');
   const finalWaiting = summary.final && !summary.final.acceptedAt ? summary.final : null;
   return <>
-    {finalWaiting && <FinalDelivery {...props} note={finalWaiting.note} deliveredAt={finalWaiting.deliveredAt} />}
+    {finalWaiting && <FinalDelivery {...props} note={finalWaiting.note} deliveredAt={finalWaiting.deliveredAt}
+      build={finalWaiting.build} buildHash={finalWaiting.buildHash} />}
     {!finalWaiting && active?.status === 'open' && <OpenRound {...props} round={active} />}
     {!finalWaiting && active?.status === 'submitted' && <p className="ps-lead">
       You sent feedback round {active.number} on {stageDay(active.submittedAt)}{active.extra ? ' as an extra round' : ''}. The project manager is reviewing it.</p>}
     {!finalWaiting && !active && <p className="ps-note">The project manager will share the next build here for your feedback.
-      Send all your notes on a build together: each round counts once, and fixes don’t count.</p>}
+      Send all your notes on a build together: each round counts once, and fixes don’t count.
+      {past[0]?.status === 'closed' ? ` The project manager closed round ${past[0].number} before it was sent; it doesn’t count.` : ''}</p>}
     {past.length > 0 && <RoundHistory rounds={past} />}
   </>;
 }
@@ -62,11 +64,12 @@ function OpenRound({ api, project, summary, busy, readOnly = false, run, round }
     {!readOnly && notes.length > 0 && !extra && <div className="ps-submit">
       <button type="button" className="ps-button is-primary" disabled={busy} onClick={submit}>
         Send round {summary.revisionsUsed + 1} of {summary.revisionLimit}</button>
-      <p className="ps-hint">Sends every change above together. It counts as one revision round; fixes for things that don’t work as agreed don’t count.</p>
+      <p className="ps-hint">Sends every change above together. It counts as one revision round; fixes for things that don’t work or don’t match the
+        approved mockup don’t count.</p>
     </div>}
     {!readOnly && notes.length > 0 && extra && <div className="ps-limit" role="note">
-      <p><strong>Your {summary.revisionLimit} included revision rounds are used.</strong> This round is extra and costs additional, billed separately from your contract.
-        {' '}Fixes for things that don’t work as agreed still don’t count.</p>
+      <p><strong>Your {includedRounds(summary.revisionLimit)} used.</strong> This round is extra and costs additional, billed separately from your contract.
+        {' '}Fixes for things that don’t work or don’t match the approved mockup still don’t count, and aren’t charged.</p>
       <label className="ps-consent">
         <input type="checkbox" checked={understood} onChange={event => setUnderstood(event.target.checked)} disabled={busy} />
         <span>I understand this extra round costs additional.</span>
@@ -78,16 +81,19 @@ function OpenRound({ api, project, summary, busy, readOnly = false, run, round }
   </>;
 }
 
-function FinalDelivery({ api, project, busy, readOnly = false, run, note, deliveredAt }: Readonly<ClientStagePanelProps & { note: string; deliveredAt: string }>) {
+function FinalDelivery({ api, project, busy, readOnly = false, run, note, deliveredAt, build, buildHash }: Readonly<ClientStagePanelProps
+  & { note: string; deliveredAt: string; build: PinnedBuild | null; buildHash: string | null }>) {
   const [accepting, setAccepting] = useState(false);
   const accept = async (fullName: string) => {
-    const done = await run(() => api.acceptFinal(project.workspaceId, project.projectId, { operationId: newOperationId(), fullName }),
-      'Your acceptance was not saved. Try again.');
+    const done = await run(() => api.acceptFinal(project.workspaceId, project.projectId,
+      { operationId: newOperationId(), fullName, ...(buildHash ? { buildHash } : {}) }), 'Your acceptance was not saved. Try again.');
     if (done) setAccepting(false);
   };
   return <>
     <p className="ps-lead">The project manager marked the project <strong>ready for final acceptance</strong> on {stageDay(deliveredAt)}.</p>
     {note && <p className="ps-copy">{note}</p>}
+    {build && <a className="ps-link ps-inline-link" href={build.url} target="_blank" rel="noreferrer">
+      Open the final build ({shortCommit(build.commitSha)}) <ExternalLink size={12} aria-hidden="true" /></a>}
     <p className="ps-note">Accepting closes the contract. If something still isn’t as agreed, say so in the conversation instead.</p>
     {!readOnly && <div className="ps-actions">
       <button type="button" className="ps-button is-primary" disabled={busy} onClick={() => setAccepting(true)}>Accept final delivery</button>
@@ -95,6 +101,7 @@ function FinalDelivery({ api, project, busy, readOnly = false, run, note, delive
     {accepting && <SignOffDialog title="Accept the final delivery" busy={busy} confirmLabel="Accept and close"
       consent="I accept the final delivery of the agreed deliverables. This closes the contract."
       onCancel={() => setAccepting(false)} onConfirm={fullName => void accept(fullName)}>
+      {build && <p className="ps-copy">You are accepting build {shortCommit(build.commitSha)}, as it is at the link above.</p>}
       <p className="ps-copy">After closing, new features or changes outside the agreed scope cost additional and are billed separately.</p>
     </SignOffDialog>}
   </>;
@@ -109,19 +116,20 @@ export function RoundHistory({ rounds }: Readonly<{ rounds: RevisionRound[] }>) 
     {open && <ul className="ps-rounds">
       {rounds.map(round => <li key={round.id}>
         <p className="ps-round-title">Round {round.number} · {roundCount(round)}</p>
-        <ul className="ps-round-items">
+        {round.status !== 'closed' && <ul className="ps-round-items">
           {round.items.map(item => <li key={item.id}>
             <span className={'ps-label is-' + (item.classification ?? 'none')}>{item.classification ? CLASSIFICATION_LABEL[item.classification] : '—'}</span>
             <span>{item.body}{item.pmNote && <span className="ps-hint"> — {item.pmNote}</span>}</span>
           </li>)}
-        </ul>
+        </ul>}
       </li>)}
     </ul>}
   </div>;
 }
 
 /** How a reviewed round counted against the included rounds. */
-export function roundCount(round: Pick<RevisionRound, 'counts' | 'extra'>): string {
-  if (!round.counts) return 'Not counted';
+export function roundCount(round: Pick<RevisionRound, 'counts' | 'extra' | 'status'>): string {
+  if (round.status === 'closed') return 'Closed before it was sent · Not counted';
+  if (!round.counts) return round.extra ? 'Not counted · Not charged (no revisions)' : 'Not counted';
   return round.extra ? 'Extra round, billed separately' : 'Counted as a revision';
 }

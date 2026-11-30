@@ -7,13 +7,13 @@ import type { ClientProject } from './clientApi';
 
 const base = parseStageSummary({
   stage: 'completed', stageLabel: 'Completed', revisionLimit: 3, revisionsUsed: 3, version: 1, stageChangedAt: '2026-11-21T10:00:00Z',
-  nextAction: null, contract: null, rounds: [], requests: [],
-  final: { deliveredAt: '2026-11-20T10:00:00Z', note: '', acceptedAt: '2026-11-21T10:00:00Z', acceptedName: 'Juan' },
+  nextAction: null, contract: null, rounds: [], requests: [], pocMockups: [],
+  final: { deliveredAt: '2026-11-20T10:00:00Z', note: '', acceptedAt: '2026-11-21T10:00:00Z', acceptedName: 'Juan', build: null, buildHash: null },
 });
 const summary = (patch: Partial<StageSummary>): StageSummary => ({ ...base, ...patch });
 const request = (patch: Partial<ChangeRequest>): ChangeRequest => ({
   id: 'request-1', roundId: null, title: 'Add a gift card page', description: 'For the holidays.', status: 'open',
-  requestedBy: 'client', requestedAt: '2026-11-22T10:00:00Z', reply: '', answeredAt: null, ...patch,
+  requestedBy: 'client', requestedAt: '2026-11-22T10:00:00Z', reply: '', answeredAt: null, doneAt: null, ...patch,
 });
 const project: ClientProject = { workspaceId: 'w', projectId: 'p', name: 'Project', updatedAt: '2026-11-20T10:00:00Z', intakeOptionId: 'o', preview: null };
 const client = { api: {} as never, project, busy: false, actionError: '', run: vi.fn() };
@@ -47,7 +47,7 @@ describe('change requests', () => {
     expect(asked).not.toMatch(/amount|currency|quote/i);
     const fromRound = renderToStaticMarkup(<PmStagePanel {...pm} summary={summary({ stage: 'development', final: null,
       rounds: [{ id: 'round-2', number: 2, status: 'classified', buildNote: '', previewUrl: null, counts: true, extra: false,
-        openedAt: '2026-11-22T10:00:00Z', submittedAt: '2026-11-22T11:00:00Z', classifiedAt: '2026-11-22T12:00:00Z', items: [] }],
+        openedAt: '2026-11-22T10:00:00Z', submittedAt: '2026-11-22T11:00:00Z', classifiedAt: '2026-11-22T12:00:00Z', items: [], build: null, closedAt: null }],
       requests: [request({ requestedBy: 'pm', roundId: 'round-2', status: 'wont_do', answeredAt: '2026-11-23T10:00:00Z' })] })} />);
     expect(fromRound).toContain('From feedback round 2');
     expect(fromRound).toContain('Won’t do');
