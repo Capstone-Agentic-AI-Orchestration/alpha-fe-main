@@ -10,7 +10,8 @@ import {
   ScaffoldRepoResult,
   ScaffoldRequest,
   ScaffoldStack,
-  ScaffoldStackOption
+  ScaffoldStackOption,
+  ScaffoldStyling
 } from '@/shared/types';
 import { useApp } from '@/app/AppContext';
 import { aiFeaturesEnabled } from '@/config/features';
@@ -82,6 +83,12 @@ export function scaffoldRequestFor(
   if (shape === 'paired') return { ...base, shape, frontendStack: stacks.frontend, backendStack: stacks.backend };
   if (shape === 'monorepo') return { ...base, shape, frontendStack: stacks.monoFrontend, backendStack: stacks.monoBackend };
   return { ...base, shape: 'standalone', stack: stacks.single };
+}
+
+/** Whether to offer a Styling choice: the server knows it, and the new code includes a frontend. */
+export function offersStyling(options: ScaffoldOptions | null | undefined, shape: RepoShape, single: ScaffoldStack): boolean {
+  const createsFrontend = shape !== 'standalone' || single === 'react' || single === 'nextjs';
+  return Boolean(options?.stylings?.length) && createsFrontend;
 }
 
 /** What a new resource records about its code: a stack, or a monorepo's apps. */
@@ -260,6 +267,7 @@ export const ProjectResourcesPanel: React.FC<ProjectResourcesPanelProps> = ({
   const [ghFrontendStack, setGhFrontendStack] = useState<ScaffoldFrontendStack>('react');
   const [ghBackendStack, setGhBackendStack] = useState<ScaffoldBackendStack>('nodejs');
   const [ghDeploy, setGhDeploy] = useState(true);
+  const [ghStyling, setGhStyling] = useState<ScaffoldStyling>('tailwind');
   /** What the last create made, kept until dismissed: it lists what is still to set up. */
   const [ghResults, setGhResults] = useState<ScaffoldRepoResult[]>([]);
   const isPaired = ghShape === 'paired';
@@ -279,6 +287,8 @@ export const ProjectResourcesPanel: React.FC<ProjectResourcesPanelProps> = ({
     monoFrontend: ghMonoFrontend,
     monoBackend: ghMonoBackend
   };
+  const stylings = ghOptions?.stylings ?? [];
+  const offerStyling = offersStyling(ghOptions, ghShape, ghStack);
 
   // Once the project has an org, it is settled for every repository in it.
   const orgLocked = Boolean(githubOrg);
@@ -320,7 +330,7 @@ export const ProjectResourcesPanel: React.FC<ProjectResourcesPanelProps> = ({
     onProvisioningChange?.(true);
     setGhError(null);
     try {
-      const base = { projectId, repoName, org, visibility: ghVisibility, deploy: ghDeploy };
+      const base = { projectId, repoName, org, visibility: ghVisibility, deploy: ghDeploy, ...(offerStyling ? { styling: ghStyling } : {}) };
       const created = scaffoldedRepositories(await apiService.scaffoldGitHubRepo(scaffoldRequestFor(ghShape, base, stacks)));
 
       const stamp = Date.now();
@@ -636,6 +646,24 @@ export const ProjectResourcesPanel: React.FC<ProjectResourcesPanelProps> = ({
                       <option value="nextjs">Next.js</option>
                       <option value="nodejs">Node.js</option>
                       <option value="nestjs">NestJS</option>
+                    </select>
+                  </>
+                )}
+
+                {offerStyling && (
+                  <>
+                    <label htmlFor={`gh-styling-${projectId}`} className="text-[11px] text-content-muted flex-shrink-0 ml-1">
+                      Styling
+                    </label>
+                    <select
+                      id={`gh-styling-${projectId}`}
+                      value={ghStyling}
+                      onChange={(e) => setGhStyling(e.target.value as ScaffoldStyling)}
+                      disabled={ghBusy}
+                      title="How the new frontend is styled. Agents keep using it in later builds."
+                      className="bg-surface border border-control rounded-xl px-2.5 py-1.5 text-xs text-content focus:outline-none focus:border-control disabled:opacity-50"
+                    >
+                      {stylings.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
                     </select>
                   </>
                 )}

@@ -348,9 +348,14 @@ export interface ScaffoldOptions {
   standalone: ScaffoldStackOption[];
   paired: { frontend: ScaffoldStackOption[]; backend: ScaffoldStackOption[] };
   monorepo: { frontend: ScaffoldStackOption[]; backend: ScaffoldStackOption[] };
+  /** How a new frontend is styled, the default first. Absent on servers that predate the choice. */
+  stylings?: Array<{ id: ScaffoldStyling; label: string }>;
   /** Why something (usually the monorepo) is not offered. */
   error?: string;
 }
+
+/** A new frontend's styling baseline: Tailwind CSS or plain CSS with design tokens. */
+export type ScaffoldStyling = 'tailwind' | 'css';
 
 interface ScaffoldRequestBase {
   projectId: string;
@@ -360,6 +365,8 @@ interface ScaffoldRequestBase {
   includeDocker?: boolean;
   /** Wire the deploy job (Render for backends, Vercel for frontends). */
   deploy?: boolean;
+  /** The frontend's styling baseline; backends ignore it. */
+  styling?: ScaffoldStyling;
 }
 
 /**
