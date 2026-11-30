@@ -1,6 +1,6 @@
 import type { LiveBuildRecoveryAction, LiveBuildRecoveryProjection, LiveBuildRecoveryState } from '@/shared/types';
 
-import { resolveRecoveryAction } from './chatRecoveryIntent';
+import { isContinueRequest, isRetryRequest, resolveRecoveryAction } from './chatRecoveryIntent';
 
 /**
  * What pressing send does right now. Nothing the person types is dropped or refused here:
@@ -44,6 +44,8 @@ export function composerSubmitState(state: { hasText: boolean; hasFiles: boolean
 
 export type RecoverySelection =
   | { kind: 'act'; runId: string; state: LiveBuildRecoveryState; recovery: LiveBuildRecoveryProjection; action: LiveBuildRecoveryAction }
+  /** The build waits for real direction and the message carries none ("try again"): ask for it, send nothing. */
+  | { kind: 'direction'; reason: string }
   /** Not taken here: the message goes to the chat. `reason` says why, for a button that asked for it. */
   | { kind: 'chat'; reason?: string };
 
@@ -59,6 +61,8 @@ export function selectRecovery(input: {
   explicitBuildRetry: boolean;
   /** A message that only might be a recovery answer: with no exact match it simply goes to the chat. */
   optional: boolean;
+  /** The typed message, so a bare "retry" is not sent as the direction the build waits for. */
+  message?: string;
 }): RecoverySelection {
   const { runIds, states, requestedAction } = input;
   if (!runIds.length) return { kind: 'chat', reason: 'This conversation has no build to continue.' };
@@ -72,6 +76,12 @@ export function selectRecovery(input: {
   if (!recovery) return { kind: 'chat', reason: input.optional ? undefined : 'This build has no saved recovery waiting for an action.' };
   const action = resolveRecoveryAction(requestedAction, recovery);
   if (!recovery.availableActions.includes(action)) return { kind: 'chat', reason: input.optional ? undefined : unavailableReason(recovery, action) };
+  // The server refuses "retry" or "continue" as a direction; say what it needs instead of a round trip.
+  if (action === 'provide_guidance' && requestedAction !== 'provide_guidance' && input.message !== undefined &&
+      (isRetryRequest(input.message) || isContinueRequest(input.message))) {
+    return { kind: 'direction', reason: recovery.actionReasons.provide_guidance
+      ?? 'The agent needs direction before it can try again. Say what it should change or check, then send.' };
+  }
   return { kind: 'act', runId: selected.runId, state: selected.state, recovery, action };
 }
 
