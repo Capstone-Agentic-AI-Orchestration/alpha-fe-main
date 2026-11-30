@@ -232,20 +232,29 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({ onOpenNewIssue }) =>
       onArchive={async () => {
         const result = await archiveProject(removal.project.id);
         if (!result) return false;
-        if (selectedProjectId === removal.project.id) setSelectedProjectId(null);
+        setSelectedProjectId(current => current === removal.project.id ? null : current);
         showToast('Project archived', `${removal.project.name} is under Archived on the Projects page.`, 'success');
         return true;
       }}
       onDelete={async options => {
         const deleted = await deleteProject(removal.project.id, options);
         if (!deleted) return false;
-        if (selectedProjectId === removal.project.id) setSelectedProjectId(null);
+        setSelectedProjectId(current => current === removal.project.id ? null : current);
         showToast('Project deleted', options.deleteRepositories
           ? `${removal.project.name}, its linked requests and its repositories were deleted.`
           : `${removal.project.name} and its linked requests were deleted.`, 'success');
         return true;
       }}
     />
+  );
+
+  // Board sync can remove the project before its removal request resolves.
+  // Replace the page independently so the open confirmation keeps its state.
+  const renderPage = (content: React.ReactElement) => (
+    <>
+      {content}
+      {removalDialog}
+    </>
   );
 
   // =========================================================================
@@ -255,8 +264,8 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({ onOpenNewIssue }) =>
     const totalCount = issues.filter(i => i.projectId === selectedProject.id).length;
     const doneCount = issues.filter(i => i.projectId === selectedProject.id && i.status === 'done').length;
 
-    return (
-      <div className="h-full flex flex-col overflow-hidden bg-shell text-content-secondary select-none font-sans">
+    return renderPage(
+      <div key={`project:${selectedProject.id}`} className="h-full flex flex-col overflow-hidden bg-shell text-content-secondary select-none font-sans">
 
         <ProjectRepositoryView
           renderHeader={tabs => (
@@ -631,7 +640,6 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({ onOpenNewIssue }) =>
           </Modal>
         )}
 
-        {removalDialog}
       </div>
     );
   }
@@ -639,8 +647,8 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({ onOpenNewIssue }) =>
   // =========================================================================
   // VIEW 2: MAIN PROJECTS TABLE LIST
   // =========================================================================
-  return (
-    <div className="relative flex h-full flex-col space-y-5 overflow-y-auto bg-shell p-5 text-content-secondary select-none font-sans pt-3 lg:p-6 lg:pt-3">
+  return renderPage(
+    <div key="projects-list" className="relative flex h-full flex-col space-y-5 overflow-y-auto bg-shell p-5 text-content-secondary select-none font-sans pt-3 lg:p-6 lg:pt-3">
 
       {/* The open tab already names the page; the heading is for screen readers and
           sits inside the first row so the page's spacing leaves no gap above it.
@@ -928,8 +936,6 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({ onOpenNewIssue }) =>
         }}
         onDelete={project => setRemoval({ project, choice: 'delete' })}
       />
-      {removalDialog}
-
       <CreateProjectModal
         isOpen={createModalOpen && canManageProjects}
         onClose={() => setCreateModalOpen(false)}
