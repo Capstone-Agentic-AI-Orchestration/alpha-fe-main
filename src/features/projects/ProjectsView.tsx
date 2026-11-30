@@ -18,7 +18,8 @@ import {
   ChevronLeft,
 } from 'lucide-react';
 import { CreateProjectModal } from '@/features/projects/CreateProjectModal';
-import { ArchivedProjects, ProjectRemovalDialog } from '@/features/projects/ProjectRemovalDialog';
+import { ArchivedProjects, ProjectRemovalDialog, projectRepositories } from '@/features/projects/ProjectRemovalDialog';
+import { ProjectDangerZone } from '@/features/projects/ProjectDangerZone';
 import { ProjectResourcesPanel } from '@/features/projects/ProjectResourcesPanel';
 import { ProjectMemorySection } from '@/features/projects/ProjectMemorySection';
 import { ProjectAutonomySection } from '@/features/projects/ProjectAutonomySection';
@@ -374,6 +375,11 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({ onOpenNewIssue }) =>
                 <p role="status" className="py-3 text-status-warning">
                   Builds cannot run on this desktop: {orchestrationSettings.reason ?? 'the build service is unavailable.'}
                 </p>
+              )}
+              {canManageProjects && (
+                <ProjectDangerZone projectName={selectedProject.name} repositoryCount={projectRepositories(selectedProject).length}
+                  onArchive={() => setRemoval({ project: selectedProject, choice: 'archive' })}
+                  onDelete={() => setRemoval({ project: selectedProject, choice: 'delete' })} />
               )}
             </div>
           )}
