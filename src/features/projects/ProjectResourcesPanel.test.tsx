@@ -7,7 +7,7 @@ import type { ScaffoldOptions } from '@/shared/types';
 vi.hoisted(() => { (globalThis as { window?: unknown }).window ??= globalThis; });
 vi.mock('@/app/AppContext', () => ({ useApp: () => ({ showToast: vi.fn(), can: () => true, role: 'pm', projects: [] }) }));
 
-import { createdStackFields, monorepoAvailability, scaffoldRequestFor, ShapePicker, type ChosenStacks } from './ProjectResourcesPanel';
+import { createdStackFields, monorepoAvailability, offersStyling, scaffoldRequestFor, ShapePicker, type ChosenStacks } from './ProjectResourcesPanel';
 
 const option = (id: 'react' | 'nodejs', label: string, role: 'frontend' | 'backend') => ({ id, label, role });
 const offered: ScaffoldOptions = {
@@ -20,6 +20,18 @@ const stacks: ChosenStacks = { single: 'nextjs', frontend: 'nextjs', backend: 'n
 const base = { projectId: 'p1', repoName: 'shop', org: 'acme', visibility: 'private' as const, deploy: true };
 
 describe('creating a monorepo from the repository form', () => {
+  it('offers a styling choice when the new code includes a frontend and the server knows the choice', () => {
+    const withStylings: ScaffoldOptions = { ...offered, stylings: [{ id: 'tailwind', label: 'Tailwind CSS' }, { id: 'css', label: 'Plain CSS' }] };
+    expect(offersStyling(withStylings, 'standalone', 'react')).toBe(true);
+    expect(offersStyling(withStylings, 'standalone', 'nextjs')).toBe(true);
+    expect(offersStyling(withStylings, 'paired', 'nodejs')).toBe(true);
+    expect(offersStyling(withStylings, 'monorepo', 'nodejs')).toBe(true);
+    expect(offersStyling(withStylings, 'standalone', 'nodejs')).toBe(false);
+    // An older server has no stylings: nothing to offer, nothing sent.
+    expect(offersStyling(offered, 'standalone', 'react')).toBe(false);
+    expect(scaffoldRequestFor('standalone', { ...base, styling: 'css' }, stacks)).toEqual({ ...base, styling: 'css', shape: 'standalone', stack: 'nextjs' });
+  });
+
   it('asks for one repository with the monorepo’s own stacks', () => {
     expect(scaffoldRequestFor('monorepo', base, stacks)).toEqual({ ...base, shape: 'monorepo', frontendStack: 'react', backendStack: 'nodejs' });
     expect(scaffoldRequestFor('paired', base, stacks)).toEqual({ ...base, shape: 'paired', frontendStack: 'nextjs', backendStack: 'nestjs' });
