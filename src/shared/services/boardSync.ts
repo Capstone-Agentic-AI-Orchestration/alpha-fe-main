@@ -188,15 +188,16 @@ export function applyBoardChangePage(state: BoardState, page: BoardChangePage): 
       case 'projects': {
         const id = getRowId(change);
         if (!id) break;
-        const row = change.row as unknown as Project | undefined;
+        if (change.operation === 'delete') {
+          next = { ...next, projects: next.projects.filter(project => project.id !== id) };
+          break;
+        }
+        if (!change.row) break;
+        const row = change.row as unknown as Project;
         next = {
           ...next,
-          projects: change.operation === 'delete'
-            ? next.projects.filter(project => project.id !== id)
-            : row
-              // Restored rows omit the archive fields in the JSON response.
-              ? upsert(next.projects, { ...row, id, archivedAt: row.archivedAt, archivedBy: row.archivedBy })
-              : next.projects
+          // Restored rows omit the archive fields in the JSON response.
+          projects: upsert(next.projects, { ...row, id, archivedAt: row.archivedAt, archivedBy: row.archivedBy })
         };
         break;
       }
