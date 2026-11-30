@@ -1,7 +1,10 @@
 export interface OrchestrationDelivery {
   runId: string; projectId: string; revision: number; stage: string; reason: string;
   repairAttempts: number; repairRunId?: string;
-  authorization?: { actorId: string; grantedAt: string; paused: boolean };
+  /** What the follow-up build repairs: failed CI, or conflicts with dev. */
+  repairKind?: 'ci' | 'conflicts';
+  /** `dev`: granted by approving the build, covers merging into dev only. */
+  authorization?: { actorId: string; grantedAt: string; paused: boolean; scope?: 'dev' };
   repositories: Array<{
     repository: string; head: string; devBase?: string; devHead?: string; uatBase?: string; uatHead?: string;
     prUrl: string; uatPrUrl?: string; requiredChecks: string[];
