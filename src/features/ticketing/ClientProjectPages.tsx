@@ -50,6 +50,8 @@ export function ClientOverviewPage({ clientName, requests, projects, requestsLoa
   const selectedProject = shownProjects.find(project => clientProjectKey(project) === selectedProjectKey) ?? shownProjects[0] ?? null;
   const latestByProject = useLatestManagerMessages(api, shownProjects, refreshToken);
   const replyIdeas = onOpenProposals ? proposalsNeedingReply : 0;
+  // Projects whose stage waits on the client: review a POC mockup, send feedback on a build, accept the final delivery.
+  const stageTurns = projects.filter(project => project.stage?.waitingOn === 'client');
   return <section className="cx-page cx-overview" aria-labelledby="client-overview-title">
     <HomeHero greeting={clientGreeting()} firstName={firstName}
       requestAction={newRequestAction} onProposeProject={!newRequestAction ? onProposeProject : undefined} />
@@ -59,10 +61,10 @@ export function ClientOverviewPage({ clientName, requests, projects, requestsLoa
       {projectsError && <p role="alert" className="cx-error">{projectsError}</p>}
     </div>}
 
-    {(requestsLoading && !requests || attention.length > 0 || replyIdeas > 0) && <section className="cx-section"
+    {(requestsLoading && !requests || attention.length > 0 || replyIdeas > 0 || stageTurns.length > 0) && <section className="cx-section"
       aria-labelledby="client-attention-title" aria-busy={requestsLoading && !requests}>
       <NeedsYou loading={!requests && requestsLoading} loaded={Boolean(requests)} attention={attention} onOpenRequest={onOpenRequest}
-        proposalsNeedingReply={replyIdeas} onOpenProposals={onOpenProposals} />
+        proposalsNeedingReply={replyIdeas} onOpenProposals={onOpenProposals} stageTurns={stageTurns} onOpenProject={onOpenProject} />
     </section>}
 
     <div className="cx-showcase-section">
@@ -98,17 +100,21 @@ function HomeHero({ greeting, firstName, requestAction, onProposeProject }: {
 
 const ACTION_ICONS = { reply: MessageSquare, agree_scope: ClipboardCheck, review_result: Sparkles } as const;
 
-/** Home's "needs you" cards: requests waiting on the client, and project ideas with a question. */
-function NeedsYou({ loading, loaded, attention, proposalsNeedingReply, onOpenProposals, onOpenRequest }: {
+/** Home's "needs you" cards: project stages waiting on the client, requests waiting on them, and project ideas with a question. */
+function NeedsYou({ loading, loaded, attention, proposalsNeedingReply, onOpenProposals, onOpenRequest, stageTurns, onOpenProject }: {
   loading: boolean; loaded: boolean; attention: ClientProjectRequestItem[]; proposalsNeedingReply: number;
   onOpenProposals?: () => void; onOpenRequest: (request: ClientProjectRequestItem) => void;
+  stageTurns: ClientProject[]; onOpenProject: (project: ClientProject) => void;
 }) {
-  if (loading) return <CxPanel><LoadingRows label="Loading requests needing attention" layout="detail" rows={1} className="w-full p-4" /></CxPanel>;
-  if (!loaded) return null;
-  if (!attention.length && proposalsNeedingReply <= 0) return null;
+  if (loading && !stageTurns.length) return <CxPanel><LoadingRows label="Loading requests needing attention" layout="detail" rows={1} className="w-full p-4" /></CxPanel>;
+  if (!loaded && !stageTurns.length) return null;
+  if (!attention.length && proposalsNeedingReply <= 0 && !stageTurns.length) return null;
   return <>
     <div className="cx-section-head"><h2 id="client-attention-title"><BellRing size={16} aria-hidden="true" className="cx-attention-icon" />Waiting on you</h2></div>
     <div className="cx-action-grid">
+      {stageTurns.map(project => <CxActionCard key={'stage:' + clientProjectKey(project)} icon={<FolderKanban size={20} />}
+        title={project.stage?.actionLabel ?? 'Your turn on this project'} meta={project.name + (project.stage ? ' · ' + project.stage.label : '')}
+        action="Open project" onClick={() => onOpenProject(project)} />)}
       {attention.map(item => {
         const step = clientNextStep(item.requestedAction);
         const Icon = item.requestedAction ? ACTION_ICONS[item.requestedAction] : MessageSquare;

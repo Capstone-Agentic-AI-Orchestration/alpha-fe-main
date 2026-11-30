@@ -232,7 +232,8 @@ export function PmClientConversationTab({ api = pmTicketApi, documentsApi = pmTi
     api, projectId, clientId, summary: stageSummary, busy: stage.busy, actionError: stage.actionError, run: stage.run,
   } : null;
   const stageCard = stageProps ? { ...stageCardText(stageProps.summary), content: <PmStagePanel {...stageProps} /> } : null;
-  const inProofOfConcept = stageSummary?.stage === 'poc' || stageSummary?.stage === 'contract';
+  // Only once the mockup is approved: what is left before development is signing in person.
+  const inProofOfConcept = stageSummary?.nextAction?.kind === 'start_development';
   const previewShared = client.projects.find(item => item.projectId === projectId)?.previewPublished;
   const inputId = `pm-conversation-${client.key}`;
   const refreshTicket = () => { setContextVersion(value => value + 1); void load(true); };

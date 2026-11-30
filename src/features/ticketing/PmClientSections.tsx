@@ -127,11 +127,13 @@ function recentActivity(client: PmClientSummary, requests: PmTicketQueueItem[], 
   return [...latest.values()].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, 6);
 }
 
-export function ClientOverview({ client, requests, conversations, onOpenRequest }: {
+export function ClientOverview({ client, requests, conversations, onOpenRequest, onOpenProject }: {
   client: PmClientSummary;
   requests: PmTicketQueueItem[] | null;
   conversations: PmClientConversation[] | null;
   onOpenRequest: (requestId: string) => void;
+  /** Opens a project's conversation with this client, where its stage is. */
+  onOpenProject?: (projectId: string) => void;
 }) {
   const [showOlder, setShowOlder] = useState(false);
   if (!requests) return <OverviewSkeleton />;
@@ -139,8 +141,10 @@ export function ClientOverview({ client, requests, conversations, onOpenRequest 
   const ordered = listedRequests(requests, showOlder);
   const listed = showOlder ? ordered : ordered.slice(0, 6);
   const activity = recentActivity(client, requests, conversations);
+  const stageTurns = client.projects.filter(project => project.stage?.waitingOn === 'pm');
+  const needYou = client.tickets.needsPm + stageTurns.length;
   const stats = [
-    { label: 'Need you', value: client.tickets.needsPm, attention: client.tickets.needsPm > 0 },
+    { label: 'Need you', value: needYou, attention: needYou > 0 },
     { label: 'Waiting on client', value: client.tickets.waitingClient },
     { label: 'Open', value: client.tickets.open },
     { label: 'Closed', value: client.tickets.closed },
@@ -154,6 +158,20 @@ export function ClientOverview({ client, requests, conversations, onOpenRequest 
         <dd className={`text-xl font-semibold tabular-nums ${stat.attention ? 'text-status-warning' : 'text-content'}`}>{stat.value}</dd>
       </div>)}
     </dl>
+    {stageTurns.length > 0 && <div className="mb-8">
+      <Panel title="Project stages" caption={`${stageTurns.length} ${stageTurns.length === 1 ? 'needs' : 'need'} you`}>
+        <ul>{stageTurns.map(project => <li key={project.projectId}>
+          <button type="button" onClick={() => onOpenProject?.(project.projectId)} disabled={!onOpenProject}
+            className={`${rowClass} hover:bg-surface-high/40`}>
+            <span aria-hidden="true" className="h-2 w-2 justify-self-center rounded-full bg-status-warning" />
+            <span className="min-w-0">
+              <span className="block truncate text-[13px] font-medium text-content">{project.stage?.actionLabel ?? 'Your turn'}</span>
+              <span className="block truncate text-[11.5px] text-content-muted">{project.name}</span>
+            </span>
+            <span className="text-[11.5px] font-medium text-link">Open</span>
+          </button></li>)}</ul>
+      </Panel>
+    </div>}
     <div className="grid items-start gap-x-10 gap-y-8 lg:grid-cols-[1.3fr_1fr]">
       <Panel title={showOlder ? 'Client requests' : open.length ? 'Open requests' : 'Recent requests'}
         caption={attentionCount ? `${attentionCount} ${attentionCount === 1 ? 'needs' : 'need'} you` : open.length ? 'Nothing needs you right now' : undefined}>

@@ -58,7 +58,9 @@ export interface PmClientSummary {
     unreadReplies?: number;
   };
   /** Exactly the projects the client portal shows this client. */
-  projects: Array<{ projectId: string; name: string; previewPublished: boolean }>;
+  projects: Array<{ projectId: string; name: string; previewPublished: boolean;
+    /** Whose turn it is on the project's stage; absent on older servers. */
+    stage?: { stage: string; waitingOn: 'client' | 'pm' | null; actionLabel: string | null } | null }>;
   lastActivityAt: string;
 }
 
@@ -127,7 +129,13 @@ export function parsePmClientSummary(value: unknown): PmClientSummary {
     if (!project || typeof project !== 'object' || !boundedText(project.projectId) || projectIds.has(project.projectId)
       || !boundedText(project.name) || typeof project.previewPublished !== 'boolean') throw invalid();
     projectIds.add(project.projectId);
-    return { projectId: project.projectId, name: project.name, previewPublished: project.previewPublished };
+    const raw = project.stage as Record<string, unknown> | null | undefined;
+    // A malformed stage is left off, never guessed.
+    const stage = raw && typeof raw === 'object' && typeof raw.stage === 'string'
+      && (raw.waitingOn === null || raw.waitingOn === 'client' || raw.waitingOn === 'pm')
+      && (raw.actionLabel === null || typeof raw.actionLabel === 'string')
+      ? { stage: raw.stage, waitingOn: raw.waitingOn as 'client' | 'pm' | null, actionLabel: raw.actionLabel as string | null } : null;
+    return { projectId: project.projectId, name: project.name, previewPublished: project.previewPublished, ...(stage ? { stage } : {}) };
   });
   return {
     key: item.key, displayName: item.displayName, company: item.company as string | null, access: item.access,
@@ -705,11 +713,15 @@ export const pmTicketApi = {
       () => pmTicketApi.getStageOperation(projectId, clientId, body.operationId),
     );
   },
-  setStartingStage(projectId: string, clientId: string, input: { operationId: string; stage: 'poc' | 'development' | 'completed'; revisionsUsed?: number; revisionLimit?: number }) {
+  setStartingStage(projectId: string, clientId: string, input: { operationId: string; stage: 'poc' | 'development' | 'completed'; revisionsUsed?: number }) {
     return pmTicketApi.stageCommand(projectId, clientId, 'starting-stage', input);
   },
-  /** The contract was signed in person: start development, with the revision rounds that contract includes. */
-  startDevelopment(projectId: string, clientId: string, input: { operationId: string; revisionLimit: number }) {
+  /** Shares the project's current preview with the client as the next POC mockup version. */
+  publishPoc(projectId: string, clientId: string, input: { operationId: string; note: string }) {
+    return pmTicketApi.stageCommand(projectId, clientId, 'poc', input);
+  },
+  /** The client approved a mockup and the contract was signed in person: development starts, with three revision rounds. */
+  startDevelopment(projectId: string, clientId: string, input: { operationId: string }) {
     return pmTicketApi.stageCommand(projectId, clientId, 'development/start', input);
   },
   /** Shares the current build for feedback: opens the next round. */
@@ -718,6 +730,14 @@ export const pmTicketApi = {
   },
   classifyRound(projectId: string, clientId: string, roundId: string, input: { operationId: string; items: PmRoundLabel[] }) {
     return pmTicketApi.stageCommand(projectId, clientId, `rounds/${encodeId(roundId)}/classify`, input);
+  },
+  /** Closes a round the client never sent, so the next build can be shared. */
+  closeRound(projectId: string, clientId: string, roundId: string, input: { operationId: string }) {
+    return pmTicketApi.stageCommand(projectId, clientId, `rounds/${encodeId(roundId)}/close`, input);
+  },
+  /** A "will do" change request is finished. */
+  completeRequest(projectId: string, clientId: string, requestId: string, input: { operationId: string }) {
+    return pmTicketApi.stageCommand(projectId, clientId, `requests/${encodeId(requestId)}/done`, input);
   },
   markFinalDelivery(projectId: string, clientId: string, input: { operationId: string; note: string }) {
     return pmTicketApi.stageCommand(projectId, clientId, 'final', input);

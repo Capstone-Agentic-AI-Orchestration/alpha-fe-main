@@ -1794,7 +1794,8 @@ export type NotificationType =
   | 'mention' 
   | 'deployment_status'
   | 'ops_incident'
-  | 'client_account_created';
+  | 'client_account_created'
+  | 'client_stage_action';
 
 /** Who a notification is written for. Internal items never reach a client. */
 export type Audience = 'client' | 'internal';
@@ -1823,6 +1824,8 @@ export interface InboxNotification {
     issueIdentifier?: string;
     proposedChanges?: string;
     prUrl?: string;
+    /** A client stage notice: the project whose conversation it opens. */
+    projectId?: string;
   };
 }
 

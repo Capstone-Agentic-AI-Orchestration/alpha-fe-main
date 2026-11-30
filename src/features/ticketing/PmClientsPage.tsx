@@ -64,8 +64,12 @@ const shortDate = (value: string) => new Date(value).toLocaleDateString(undefine
 /** Up to two initials for a client's avatar. */
 export const clientInitials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map(part => part[0] ?? '').join('').toUpperCase() || '?';
 
-/** A client needs the PM when a request waits on them or a client reply is unread. */
-export const clientNeedsYou = (client: PmClientSummary) => client.tickets.needsPm > 0 || (client.tickets.unreadReplies ?? 0) > 0;
+/** The client's projects whose stage waits on the PM (share a POC mockup, review a feedback round, answer a change request…). */
+export const pmStageTurns = (client: PmClientSummary) => client.projects.filter(project => project.stage?.waitingOn === 'pm');
+
+/** A client needs the PM when a request or a project stage waits on them, or a client reply is unread. */
+export const clientNeedsYou = (client: PmClientSummary) => client.tickets.needsPm > 0 || (client.tickets.unreadReplies ?? 0) > 0
+  || pmStageTurns(client).length > 0;
 
 /** Clients matching a search (name, company or project) and, optionally, only those needing the PM. */
 export function filterClients(clients: readonly PmClientSummary[], search: string, needsYouOnly: boolean): PmClientSummary[] {
@@ -280,7 +284,8 @@ export function PmClientsWorkspace({ api = pmTicketApi, documentsApi = pmTicketD
         setOpenTicket({ id: focus.ticketId, reference });
         onSection('tickets');
       } : undefined} />}
-    renderOverview={client => <ClientOverview client={client} requests={requests} conversations={conversations} onOpenRequest={openRequest} />}
+    renderOverview={client => <ClientOverview client={client} requests={requests} conversations={conversations} onOpenRequest={openRequest}
+      onOpenProject={onOpenProject} />}
     renderConversations={client => <ClientConversations client={client} requests={requests} conversations={conversations}
       error={conversationsError} onOpenRequest={openRequest} />}
     renderDocuments={() => <ClientDocuments requests={requests} documentsApi={documentsApi} onOpenRequest={openRequest} />}
@@ -483,7 +488,7 @@ export function PmClientsView({ clients, error, loading, search, onSearch, selec
                   </span>
                 </button>
               </td>
-              <td className="py-2.5 pr-3"><NeedsYouCell tickets={client.tickets} /></td>
+              <td className="py-2.5 pr-3"><NeedsYouCell tickets={client.tickets} stageTurns={pmStageTurns(client).length} /></td>
               <td className="hidden py-2.5 pr-3 tabular-nums text-content-secondary sm:table-cell">{client.tickets.open}</td>
               <td className="hidden py-2.5 pr-3 tabular-nums text-content-secondary md:table-cell">{client.projects.length}</td>
               <td className="hidden py-2.5 pr-3 md:table-cell"><AccessBadge access={client.access} compact /></td>
@@ -499,12 +504,13 @@ export function PmClientsView({ clients, error, loading, search, onSearch, selec
   </div>;
 }
 
-/** Requests waiting on the PM, and unread client replies beneath. */
-function NeedsYouCell({ tickets }: { tickets: PmClientSummary['tickets'] }) {
+/** Requests waiting on the PM, then project stages waiting on them and unread client replies beneath. */
+function NeedsYouCell({ tickets, stageTurns = 0 }: { tickets: PmClientSummary['tickets']; stageTurns?: number }) {
   const unread = tickets.unreadReplies ?? 0;
-  if (!tickets.needsPm && !unread) return <span className="text-content-muted">—</span>;
+  if (!tickets.needsPm && !unread && !stageTurns) return <span className="text-content-muted">—</span>;
   return <span className="flex flex-col items-start gap-0.5">
     {tickets.needsPm > 0 && <span className="rounded-full bg-selected px-2 py-0.5 text-[11.5px] font-semibold text-selected-content">{tickets.needsPm}</span>}
+    {stageTurns > 0 && <span className="whitespace-nowrap text-[11px] font-medium text-status-warning">{stageTurns} project stage{stageTurns === 1 ? '' : 's'}</span>}
     {unread > 0 && <span className="whitespace-nowrap text-[11px] font-medium text-link">{unread} unread</span>}
   </span>;
 }

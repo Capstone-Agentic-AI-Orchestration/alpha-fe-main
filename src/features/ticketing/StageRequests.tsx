@@ -70,8 +70,14 @@ export function PmRequests({ api, projectId, clientId, summary, busy, run }: Rea
       {request.status === 'open'
         ? <AnswerForm key={request.id} busy={busy} onAnswer={(decision, reply) => run(() =>
           api.answerRequest(projectId, clientId, request.id, { operationId: newOperationId(), decision, reply }), 'Your answer was not saved. Try again.')} />
-        : <p className="text-[12.5px] text-content-secondary">{REQUEST_STATUS_LABEL[request.status]}
-          {request.answeredAt ? ` · ${stageDay(request.answeredAt)}` : ''}{request.reply ? ` · “${request.reply}”` : ''}</p>}
+        : <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <p className="text-[12.5px] text-content-secondary">{REQUEST_STATUS_LABEL[request.status]}
+            {request.status === 'done' && request.doneAt ? ` · ${stageDay(request.doneAt)}` : request.answeredAt ? ` · ${stageDay(request.answeredAt)}` : ''}
+            {request.reply ? ` · “${request.reply}”` : ''}</p>
+          {request.status === 'will_do' && <Button type="button" size="sm" variant="outline" disabled={busy}
+            onClick={() => void run(() => api.completeRequest(projectId, clientId, request.id, { operationId: newOperationId() }),
+              'The request was not marked done. Try again.')}>Mark done</Button>}
+        </div>}
     </div>)}
   </section>;
 }

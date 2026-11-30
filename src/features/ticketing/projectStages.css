@@ -117,4 +117,5 @@
 .ps-request-row { display: flex; flex-direction: column; gap: 4px; }
 .ps-request-row .ps-label { margin-left: 4px; vertical-align: 1px; }
 .ps-label.is-will_do { background: rgb(var(--ui-status-success-subtle)); color: rgb(var(--ui-status-success)); }
+.ps-label.is-done { background: rgb(var(--ui-well)); color: rgb(var(--ui-text-secondary)); }
 .ps-reply { margin: 2px 0 0; padding: 2px 0 2px 12px; border-left: 2px solid rgb(var(--ui-divider)); color: rgb(var(--ui-text-secondary)); font-size: 12.5px; white-space: pre-wrap; }
