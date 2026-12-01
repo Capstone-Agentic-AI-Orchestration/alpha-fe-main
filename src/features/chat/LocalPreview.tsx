@@ -2,9 +2,27 @@ import { useEffect, useRef, useState } from 'react';
 import { Globe } from 'lucide-react';
 import { desktop, isDesktop } from '@/shared/desktop';
 import { getLocalPreviews, stopLocalPreview } from '@/shared/services/apiService';
-import type { LocalPreview } from '@/shared/types/localPreview';
+import type { LocalPreview, LocalPreviewService } from '@/shared/types/localPreview';
 
 const surfaceValue = (record: LocalPreview) => ({ id: record.id, capability: record.capability });
+
+const SERVICE_STATE: Record<LocalPreviewService['state'], string> = { starting: 'starting', ready: 'connected', failed: 'not running', stopped: 'stopped' };
+const SERVICE_TONE: Record<LocalPreviewService['state'], string> = { starting: 'text-content-secondary', ready: 'text-status-success', failed: 'text-status-warning', stopped: 'text-content-muted' };
+
+/** The backends running beside the website, so a page that calls its API shows where that goes. */
+export function ConnectedServices({ services }: { services?: LocalPreviewService[] }) {
+  if (!services?.length) return null;
+  return <div className="space-y-1" aria-label="Connected backends">
+    <p className="text-[11px] text-content-secondary">Connected backends</p>
+    <ul className="space-y-1 text-[10px]">{services.map(service => <li key={service.repository + (service.app ?? '')} className="break-all">
+      <span className="text-content">{(service.repository.split('/').pop() ?? service.repository) + (service.app ? '/' + service.app : '')}</span>
+      <span className="text-content-secondary"> · {service.commit.slice(0, 8)} · </span>
+      <span className={SERVICE_TONE[service.state]}>{SERVICE_STATE[service.state]}</span>
+      {service.state === 'ready' && service.origin && <span className="text-content-muted"> · {service.origin}</span>}
+      {service.state === 'failed' && service.error && <span className="block text-status-warning">{service.error}</span>}
+    </li>)}</ul>
+  </div>;
+}
 
 type Area = { left: number; top: number; right: number; bottom: number };
 
@@ -140,6 +158,7 @@ export function LocalPreviewTab({ record, error, blocked = false }: {
   return <section className="flex min-h-0 flex-1 flex-col" aria-label="Web preview">
     <div className="space-y-3 border-b border-divider p-4"><h2 className="flex items-center gap-2 text-sm font-semibold"><Globe className="h-4 w-4 text-status-info" />Web preview <span className="ml-auto text-[10px] font-normal text-content-secondary">Local · {record?.state ?? 'stopped'}</span></h2>
       {record && <p className="break-all text-[10px] text-content-secondary">{record.repository} · {record.branch || 'detached'} · {record.commit.slice(0, 8)}<br />{record.source === 'saved-build' ? 'Saved build checkpoint' : 'Saved checkout commit'} · Later uncommitted edits are excluded.</p>}
+      <ConnectedServices services={record?.services} />
       {!bridge && <p className="text-xs text-status-warning">{isDesktop ? 'Update the desktop bridge to use embedded previews.' : 'Local previews are available in Alpha desktop.'}</p>}
       {(error || record?.error) && <p role="alert" className="break-words text-xs text-status-warning">{error || record?.error}</p>}
       {record?.logs && <details><summary className="cursor-pointer text-[11px] text-content-secondary">Startup output</summary><pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-all text-[10px] text-content-secondary">{record.logs}</pre></details>}

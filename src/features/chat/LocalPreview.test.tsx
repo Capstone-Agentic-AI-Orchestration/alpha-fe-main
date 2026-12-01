@@ -23,6 +23,16 @@ describe('what hides the native preview', () => {
   });
 });
 describe('local preview display', () => {
+  it('lists the backends started beside the website, with where they answer or why they did not', () => {
+    const panel = renderToStaticMarkup(<LocalPreviewTab error="" record={{ ...record, state: 'starting', services: [
+      { repository: 'acme/site-be', commit: 'b'.repeat(40), state: 'ready', origin: 'http://127.0.0.1:61001' },
+      { repository: 'acme/payments', app: 'api', commit: 'c'.repeat(40), state: 'failed', error: 'payments/api did not answer within 60 seconds.' }
+    ] }} />);
+    expect(panel).toContain('Connected backends'); expect(panel).toContain('site-be'); expect(panel).toContain('connected');
+    expect(panel).toContain('http://127.0.0.1:61001'); expect(panel).toContain('payments/api'); expect(panel).toContain('not running');
+    expect(panel).toContain('did not answer within 60 seconds');
+    expect(renderToStaticMarkup(<LocalPreviewTab record={record} error="" />)).not.toContain('Connected backends');
+  });
   it('shows captured browser failures separately from server readiness', () => {
     const panel = renderToStaticMarkup(<LocalPreviewTab record={{ ...record, state: 'ready', browserDiagnostics: [{ kind: 'blocked', message: 'Preview isolation blocked resource: https://images.example/photo.jpg', timestamp: '2026-10-25T00:00:00Z' }] }} error="" />);
     expect(panel).toContain('Browser diagnostics'); expect(panel).toContain('images.example/photo.jpg');
