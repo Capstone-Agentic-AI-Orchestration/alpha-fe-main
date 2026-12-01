@@ -32,7 +32,10 @@ function sampleBuild(): PinnedBuild {
   deployment += 1;
   const sha = (deployment.toString(16) + 'a3f9c27e51b0d84').padEnd(40, '0').slice(0, 40);
   return { repository: 'northstar/operations-dashboard', deploymentId: `dpl_sample${deployment}`, commitSha: sha,
-    url: `https://operations-dashboard-sample${deployment}.vercel.app`, verifiedAt: now() };
+    url: `https://operations-dashboard-sample${deployment}.vercel.app`, verifiedAt: now(),
+    // The UAT API that was live alongside it.
+    backends: [{ repository: 'northstar/operations-api', deploymentId: `dep_sample${deployment}`,
+      commitSha: ('e7' + sha).slice(0, 40), url: 'https://operations-api-uat.onrender.com' }] };
 }
 /** Stand-in for the server's hash of exactly what the client approves. */
 const hashOf = (value: string) => Array.from({ length: 64 }, (_, index) => ((value.charCodeAt(index % value.length) + index) % 16).toString(16)).join('');

@@ -6,7 +6,7 @@ import { Textarea } from '@/shared/components/ui/textarea';
 import type { pmTicketApi } from './pmApi';
 import { stageDay } from './stageDates';
 import {
-  approvedPoc, currentPoc, INCLUDED_REVISION_ROUNDS, shortCommit,
+  approvedPoc, buildName, currentPoc, INCLUDED_REVISION_ROUNDS,
   type Contract, type PocMockup, type StageResult, type StageSummary,
 } from './projectStages';
 import { ContractView } from './ContractView';
@@ -53,7 +53,7 @@ export function PmStagePanel(props: Readonly<PmStagePanelProps>) {
 function MockupBuild({ mockup }: Readonly<{ mockup: PocMockup }>) {
   return <span className="text-[12px] text-content-muted">
     <a href={mockup.build.url} target="_blank" rel="noreferrer" className="font-semibold text-link hover:text-link-hover">Open mockup v{mockup.number}</a>
-    {' · '}build {shortCommit(mockup.build.commitSha)} · shared {stageDay(mockup.publishedAt)}
+    {' · '}{buildName(mockup.build)} · shared {stageDay(mockup.publishedAt)}
   </span>;
 }
 

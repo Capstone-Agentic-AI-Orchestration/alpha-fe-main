@@ -14,8 +14,16 @@ export type RevisionClassification = 'revision' | 'fix' | 'out_of_scope';
 /** A change request outside the contract. Alpha takes no payments: the client is reminded it costs extra, and the PM answers. */
 export type RequestStatus = 'open' | 'will_do' | 'wont_do' | 'done';
 export type PocStatus = 'published' | 'changes_requested' | 'superseded' | 'approved';
-/** A verified UAT build pinned to its deployment: exactly what the client was shown. */
-export interface PinnedBuild { repository: string; deploymentId: string; commitSha: string; url: string; verifiedAt: string }
+/**
+ * A verified UAT build pinned to its deployment: exactly what the client was shown.
+ * `backends`: the UAT API deployments that were live when it was pinned (empty for a
+ * frontend-only project; null when the server didn't record them).
+ */
+export interface PinnedBuild {
+  repository: string; deploymentId: string; commitSha: string; url: string; verifiedAt: string;
+  backends: PinnedBackend[] | null;
+}
+export interface PinnedBackend { repository: string; deploymentId: string; commitSha: string; url: string }
 /** A POC mockup version. The approved one is the baseline for development. */
 export interface PocMockup {
   id: string; number: number; status: PocStatus; note: string; build: PinnedBuild; buildHash: string;
@@ -130,6 +138,11 @@ export function approvedPoc(summary: Pick<StageSummary, 'pocMockups'>): PocMocku
 }
 /** The first 7 characters of a commit, as the build's short name. */
 export const shortCommit = (sha: string) => sha.slice(0, 7);
+/** "build abc1234", plus the API build it was shared with when one was recorded: "build abc1234 with API def5678". */
+export function buildName(build: PinnedBuild): string {
+  const apis = build.backends?.map(backend => shortCommit(backend.commitSha)) ?? [];
+  return `build ${shortCommit(build.commitSha)}${apis.length ? ` with API ${apis.join(', ')}` : ''}`;
+}
 
 /** The next step from the reader's side: their own turn, or who they are waiting for. */
 export function nextActionLine(summary: Pick<StageSummary, 'nextAction'>, role: 'client' | 'pm'): { mine: boolean; text: string } | null {
@@ -247,7 +260,15 @@ function parseContract(value: unknown): Contract | null {
 function parseBuild(value: unknown): PinnedBuild {
   if (!record(value) || !nonEmpty(value.repository) || !nonEmpty(value.deploymentId) || !nonEmpty(value.commitSha) || !nonEmpty(value.url)
     || !nonEmpty(value.verifiedAt)) invalid();
-  return { repository: value.repository, deploymentId: value.deploymentId, commitSha: value.commitSha, url: value.url, verifiedAt: value.verifiedAt };
+  return { repository: value.repository, deploymentId: value.deploymentId, commitSha: value.commitSha, url: value.url, verifiedAt: value.verifiedAt,
+    backends: value.backends === undefined || value.backends === null ? null : parseBackends(value.backends) };
+}
+function parseBackends(value: unknown): PinnedBackend[] {
+  if (!Array.isArray(value)) invalid();
+  return value.map(item => {
+    if (!record(item) || !nonEmpty(item.repository) || !nonEmpty(item.deploymentId) || !nonEmpty(item.commitSha) || !nonEmpty(item.url)) invalid();
+    return { repository: item.repository, deploymentId: item.deploymentId, commitSha: item.commitSha, url: item.url };
+  });
 }
 /** Older servers send no pinned build. */
 const optionalBuild = (value: unknown): PinnedBuild | null => (value === undefined || value === null ? null : parseBuild(value));
