@@ -16,11 +16,11 @@ describe('what each role may do, per runtime', () => {
   });
 
   it('gives a desktop PM exactly the AI capabilities a developer has', () => {
-    // Skills and the workspace MCP catalog are admin-only: an MCP server is a command every member's desktop launches.
+    // Skills stay admin-only; MCP servers are each person's own computer, so everyone who runs agents manages theirs.
     expect(roleCapabilities('pm', true).filter(capability => AI.includes(capability)).sort())
       .toEqual(roleCapabilities('dev', true).filter(capability => AI.includes(capability)).sort());
     for (const role of ['dev', 'pm'] as const) {
-      expect(roleCapabilities(role, true)).not.toContain('manage_mcp');
+      expect(roleCapabilities(role, true)).toContain('manage_mcp');
       expect(roleCapabilities(role, true)).not.toContain('manage_skills');
     }
   });

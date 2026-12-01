@@ -411,6 +411,8 @@ const ROLE_CAPABILITIES_ALL: Record<UserRole, Capability[]> = {
     'control_uat_delivery',
     'manage_chat',
     'view_integrations',
+    // The MCP servers on their own computer, which every agent they run there uses.
+    'manage_mcp',
     'sync_board',
     // Developers may see the real workspace roster, but cannot edit it.
     'view_members',
@@ -426,10 +428,9 @@ const ROLE_CAPABILITIES_ALL: Record<UserRole, Capability[]> = {
     'view_issues',
     'manage_issues',
     // In the desktop app a PM works with agents exactly as a developer does:
-    // chat, run builds, and configure agents and runtimes. Skills and the
-    // workspace MCP catalog stay admin-only, as for developers: an MCP server is
-    // a command every member's desktop launches. On the hosted web app
-    // AI_CAPABILITIES below takes all of it away again.
+    // chat, run builds, configure agents and runtimes, and set up the MCP
+    // servers on their own computer. Skills stay admin-only, as for developers.
+    // On the hosted web app AI_CAPABILITIES below takes all of it away again.
     'view_agents',
     'manage_agents',
     'run_agents',
@@ -438,6 +439,7 @@ const ROLE_CAPABILITIES_ALL: Record<UserRole, Capability[]> = {
     'view_skills',
     'view_runtimes',
     'manage_runtimes',
+    'manage_mcp',
     'view_runs',
     'publish_build',
     'control_uat_delivery',

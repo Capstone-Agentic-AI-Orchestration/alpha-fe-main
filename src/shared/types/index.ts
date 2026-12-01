@@ -1005,11 +1005,11 @@ export interface Agent {
 }
 
 /**
- * One MCP server in Alpha's catalog.
+ * One MCP server on this computer, or one of Alpha's built-ins.
  *
- * Alpha's own registry is the whole list an agent can be granted from — the
+ * Every enabled catalog server reaches every agent run on this computer; the
  * runner passes `--strict-mcp-config` unconditionally, so nothing configured
- * for the machine owner's personal CLI is reachable from here.
+ * for the person's own CLI is reachable from a run.
  */
 /** How a server is reached: a process Alpha spawns, or a URL it connects to. */
 export type McpTransport = 'stdio' | 'http' | 'sse';
@@ -1033,12 +1033,20 @@ export interface McpServer {
   /** Header names only, for the same reason envKeys omits values. */
   headerKeys?: string[];
 
-  /** Ships with Alpha; lives in code, not the catalog file. */
+  /** Ships with Alpha; lives in code, not the catalog file, and cannot be edited. */
   builtin: boolean;
-  /** A catalog entry of the same name is shadowing a built-in. */
-  overridden: boolean;
-  /** Agent ids granting this server, so a delete can name them before removing. */
-  grantedTo: string[];
+  /** A built-in still granted agent by agent: alpha-github and alpha-hosting. */
+  permission: boolean;
+  /** Whether agents receive this server. Always true for built-ins. */
+  enabled: boolean;
+  /** Whether agents may call its action tools with nobody there to approve each one. */
+  unattendedWrites: boolean;
+}
+
+/** The per-server switches Settings can change. */
+export interface McpServerSettings {
+  enabled?: boolean;
+  unattendedWrites?: boolean;
 }
 
 /** What the panel sends when adding or editing a catalog entry. */
