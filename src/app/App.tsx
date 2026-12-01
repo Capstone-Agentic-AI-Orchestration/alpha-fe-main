@@ -106,7 +106,11 @@ function consumeSignInError(): SignInError | undefined {
     : undefined;
 }
 
-const desktopDownloadUrl = `${API_BASE}/download/desktop`;
+const isMacOSBrowser = /Macintosh|Mac OS X/i.test(navigator.userAgent);
+const desktopDownloadUrl = `${API_BASE}/download/desktop?platform=${isMacOSBrowser ? 'macos' : 'windows'}`;
+const desktopDownloadLabel = isMacOSBrowser
+  ? 'Download Alpha for macOS'
+  : 'Download Alpha desktop app (.exe)';
 
 export const App: React.FC = () => {
   const {
@@ -289,6 +293,7 @@ export const App: React.FC = () => {
       <DeveloperGateway
         identity={identity}
         downloadUrl={desktopDownloadUrl}
+        downloadLabel={desktopDownloadLabel}
         onSignOut={signOut}
       />
     );
