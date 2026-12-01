@@ -23,10 +23,12 @@ interface Props {
   identity: Identity;
   /** Where the server serves the installer from. */
   downloadUrl: string;
+  /** Native installer label for the operating system using this browser. */
+  downloadLabel: string;
   onSignOut: () => Promise<void> | void;
 }
 
-export const DeveloperGateway: React.FC<Props> = ({ identity, downloadUrl, onSignOut }) => (
+export const DeveloperGateway: React.FC<Props> = ({ identity, downloadUrl, downloadLabel, onSignOut }) => (
   <div className="flex h-full items-center justify-center bg-canvas p-8 text-sm text-gray-300">
     <div className="w-full max-w-lg space-y-6 rounded-2xl border border-white/10 bg-surface p-8">
       <div className="flex items-start gap-3.5">
@@ -48,7 +50,7 @@ export const DeveloperGateway: React.FC<Props> = ({ identity, downloadUrl, onSig
         className="flex w-full items-center justify-center gap-2.5 rounded-xl bg-content px-4 py-3 font-medium text-canvas transition hover:bg-content-secondary"
       >
         <Download className="h-4 w-4" />
-        Download Alpha desktop app (.exe)
+        {downloadLabel}
       </a>
 
       <div className="space-y-2 rounded-xl border border-white/10 bg-white/5 p-4 text-xs leading-relaxed text-gray-400">
