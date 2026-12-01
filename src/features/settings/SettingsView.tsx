@@ -54,10 +54,7 @@ export const SettingsView: React.FC<{ defaultSection?: SettingsSection }> = ({ d
     setShowKeys(prev => ({ ...prev, [provider]: !prev[provider] }));
   };
 
-  /**
-   * Optional availability check. Automatic checks and installation happen
-   * before the workspace opens; this button never interrupts an active session.
-   */
+  /** The Windows installer uses automatic updates; unsigned Mac builds use DMGs. */
   const [updateCheck, setUpdateCheck] = useState<UpdateCheck | null>(null);
   const [updateChecking, setUpdateChecking] = useState(false);
   const [appVersion, setAppVersion] = useState('');
@@ -234,20 +231,32 @@ export const SettingsView: React.FC<{ defaultSection?: SettingsSection }> = ({ d
                       </div>
 
                       <p className="text-[11px] text-content-secondary leading-relaxed">
-                        Alpha checks for updates before opening your workspace. Available updates install
-                        automatically; updates found while Alpha is open wait until the next launch.
+                        {desktop?.platform === 'darwin'
+                          ? 'macOS updates are manual while this app is unsigned. Download the latest DMG, quit Alpha, and replace the app in Applications.'
+                          : 'Alpha checks for updates before opening your workspace. Available updates install automatically; updates found while Alpha is open wait until the next launch.'}
                       </p>
 
                       <div className="flex flex-wrap items-center gap-2 pt-1">
-                        <button
-                          type="button"
-                          onClick={checkForUpdates}
-                          disabled={updateChecking}
-                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-raised hover:bg-surface-high text-xs text-content font-medium transition-colors disabled:opacity-50"
-                        >
-                          <RefreshCw className={`h-3.5 w-3.5 ${updateChecking ? 'animate-spin' : ''}`} />
-                          {updateChecking ? 'Checking…' : 'Check for updates'}
-                        </button>
+                        {desktop?.platform === 'darwin' ? (
+                          <a
+                            href="https://github.com/Capstone-Agentic-AI-Orchestration/alpha-desktop/releases/latest"
+                            target="_blank"
+                            rel="noreferrer"
+                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-raised hover:bg-surface-high text-xs text-content font-medium transition-colors"
+                          >
+                            Download latest DMG
+                          </a>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={checkForUpdates}
+                            disabled={updateChecking}
+                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-raised hover:bg-surface-high text-xs text-content font-medium transition-colors disabled:opacity-50"
+                          >
+                            <RefreshCw className={`h-3.5 w-3.5 ${updateChecking ? 'animate-spin' : ''}`} />
+                            {updateChecking ? 'Checking…' : 'Check for updates'}
+                          </button>
+                        )}
                         {updateCheck && (
                           <span className={`text-[11px] ${updateCheck.status === 'error' ? 'text-amber-300' : 'text-content-secondary'}`}>
                             {updateMessage(updateCheck)}
