@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ExternalLink, X } from 'lucide-react';
 import { stageDay } from './stageDates';
 import { SignOffDialog } from './SignOffDialog';
-import { includedRounds, shortCommit, type PinnedBuild, type RevisionClassification, type RevisionRound } from './projectStages';
+import { buildName, includedRounds, shortCommit, type PinnedBuild, type RevisionClassification, type RevisionRound } from './projectStages';
 import type { ClientStagePanelProps } from './ClientStagePanel';
 import './projectStages.css';
 
@@ -101,7 +101,7 @@ function FinalDelivery({ api, project, busy, readOnly = false, run, note, delive
     {accepting && <SignOffDialog title="Accept the final delivery" busy={busy} confirmLabel="Accept and close"
       consent="I accept the final delivery of the agreed deliverables. This closes the contract."
       onCancel={() => setAccepting(false)} onConfirm={fullName => void accept(fullName)}>
-      {build && <p className="ps-copy">You are accepting build {shortCommit(build.commitSha)}, as it is at the link above.</p>}
+      {build && <p className="ps-copy">You are accepting {buildName(build)}, as it is at the link above.</p>}
       <p className="ps-copy">After closing, new features or changes outside the agreed scope cost additional and are billed separately.</p>
     </SignOffDialog>}
   </>;

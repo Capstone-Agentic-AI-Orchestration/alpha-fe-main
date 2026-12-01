@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { nextActionLine, parseStageBadge, parseStageResult, parseStageSummary, revisionAllowance, stageEventLine, stageSteps,
+import { buildName, nextActionLine, parseStageBadge, parseStageResult, parseStageSummary, revisionAllowance, stageEventLine, stageSteps,
   type StageSummary } from './projectStages';
 import { parseConversation, conversationChatMessages } from './projectConversation';
 import { ProjectStageTracker } from './ProjectStageTracker';
@@ -25,8 +25,16 @@ describe('project stage model', () => {
     const mockup = { id: 'poc-1', number: 1, status: 'published', note: '', buildHash: 'a'.repeat(64), publishedAt: '2026-11-20T10:00:00Z',
       clientNote: null, respondedAt: null, approvedName: null, approvedAt: null,
       build: { repository: 'org/app', deploymentId: 'dpl_1', commitSha: 'b'.repeat(40), url: 'https://app-dpl1.vercel.app', verifiedAt: '2026-11-20T10:00:00Z' } };
-    expect(parseStageSummary({ ...raw, pocMockups: [mockup] }).pocMockups[0]).toMatchObject({ number: 1, status: 'published', build: { deploymentId: 'dpl_1' } });
+    expect(parseStageSummary({ ...raw, pocMockups: [mockup] }).pocMockups[0]).toMatchObject({ number: 1, status: 'published',
+      build: { deploymentId: 'dpl_1', backends: null } });
     expect(() => parseStageSummary({ ...raw, pocMockups: [{ ...mockup, build: null }] })).toThrow();
+    // The UAT API deployment the mockup was shared with, when the server recorded it.
+    const api = { repository: 'org/api', deploymentId: 'dep_1', commitSha: 'c'.repeat(40), url: 'https://api-uat.onrender.com' };
+    const withApi = parseStageSummary({ ...raw, pocMockups: [{ ...mockup, build: { ...mockup.build, backends: [api] } }] }).pocMockups[0]!;
+    expect(withApi.build.backends).toEqual([api]);
+    expect(buildName(withApi.build)).toBe('build bbbbbbb with API ccccccc');
+    expect(buildName({ ...withApi.build, backends: [] })).toBe('build bbbbbbb');
+    expect(() => parseStageSummary({ ...raw, pocMockups: [{ ...mockup, build: { ...mockup.build, backends: [{ ...api, commitSha: '' }] } }] })).toThrow();
     expect(parseStageSummary({ ...raw, nextAction: { who: 'client', kind: 'review_poc', label: 'Review POC mockup v1' } }).nextAction)
       .toMatchObject({ who: 'client', kind: 'review_poc' });
     expect('clientId' in value).toBe(false);
@@ -103,7 +111,8 @@ describe('stage UI', () => {
   it('walks the client through the POC mockup, then in-person signing', () => {
     const props = { api: {} as never, project, busy: false, actionError: '', run: vi.fn() };
     expect(renderToStaticMarkup(<ClientStagePanel {...props} summary={summary()} />)).toContain('preparing a clickable mockup');
-    const build = { repository: 'org/app', deploymentId: 'dpl_1', commitSha: 'b'.repeat(40), url: 'https://app-dpl1.vercel.app', verifiedAt: '2026-11-20T10:00:00Z' };
+    const build = { repository: 'org/app', deploymentId: 'dpl_1', commitSha: 'b'.repeat(40), url: 'https://app-dpl1.vercel.app', verifiedAt: '2026-11-20T10:00:00Z',
+      backends: [{ repository: 'org/api', deploymentId: 'dep_1', commitSha: 'c'.repeat(40), url: 'https://api-uat.onrender.com' }] };
     const mockup = { id: 'poc-1', number: 2, status: 'published' as const, note: 'The whole flow', build, buildHash: 'a'.repeat(64),
       publishedAt: '2026-11-20T10:00:00Z', clientNote: null, respondedAt: null, approvedName: null, approvedAt: null };
     const review = renderToStaticMarkup(<ClientStagePanel {...props} summary={summary({ pocMockups: [mockup] })} />);

@@ -6,7 +6,7 @@ import { ContractView } from './ContractView';
 import { ClientDevelopmentStage, RoundHistory } from './ClientDevelopmentStage';
 import { SignOffDialog } from './SignOffDialog';
 import { ClientRequests } from './StageRequests';
-import { approvedPoc, currentPoc, INCLUDED_REVISION_ROUNDS, shortCommit, type PocMockup, type StageResult, type StageSummary } from './projectStages';
+import { approvedPoc, buildName, currentPoc, INCLUDED_REVISION_ROUNDS, type PocMockup, type StageResult, type StageSummary } from './projectStages';
 import './projectStages.css';
 
 const newOperationId = () => crypto.randomUUID();
@@ -96,7 +96,7 @@ function ClientPocStage({ api, project, summary, busy, readOnly = false, actionE
     {approving && <SignOffDialog title={`Approve POC mockup v${current.number}`} busy={busy} error={actionError} confirmLabel="Approve"
       consent="I confirm this mockup shows the concept I want built."
       onCancel={() => setApproving(false)} onConfirm={fullName => void approve(fullName)}>
-      <p className="ps-copy">You are approving build {shortCommit(current.build.commitSha)}, as it is at the link. It becomes the baseline for
+      <p className="ps-copy">You are approving {buildName(current.build)}, as it is at the link. It becomes the baseline for
         development: fixes are things that don’t match it, and anything it doesn’t include is new work that costs additional.</p>
     </SignOffDialog>}
   </>;
