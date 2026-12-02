@@ -36,6 +36,12 @@ function describe(server: McpServer): string {
     : server.url ?? '';
 }
 
+/** Who gets a server from this computer: nobody, every agent, or every agent and builds. */
+function reach(server: McpServer): string {
+  if (!server.enabled) return 'off';
+  return server.buildAccess ? 'all agents · builds' : 'all agents';
+}
+
 export function AgentMcpGrants({ agent, onChange, onOpenFile, readOnly = false }: Readonly<Props>) {
   const [servers, setServers] = useState<McpServer[]>([]);
   const [loading, setLoading] = useState(true);
@@ -150,7 +156,7 @@ export function McpGrantsList({ agent, servers, onChange, onOpenFile, readOnly =
               <div key={server.name} className={server.enabled ? '' : 'opacity-60'}>
                 <div className="flex items-center gap-2">
                   <span className="font-medium text-xs text-content">{server.name}</span>
-                  <span className="text-[10px] text-content-muted font-mono">{server.enabled ? 'all agents' : 'off'}</span>
+                  <span className="text-[10px] text-content-muted font-mono">{reach(server)}</span>
                 </div>
                 <div className="font-mono text-[10px] text-content-muted break-all">{describe(server)}</div>
               </div>
@@ -162,8 +168,9 @@ export function McpGrantsList({ agent, servers, onChange, onOpenFile, readOnly =
           </div>
         )}
         <p className="text-[10px] text-content-muted leading-snug">
-          Every agent you run on this computer gets these when it works a card, whatever its autonomy level.
-          Add or switch them off under Settings &rarr; Connected Accounts. Teammates set up their own.
+          Every agent you run on this computer gets these when it works a card, whatever its autonomy level;
+          servers marked &ldquo;builds&rdquo; also reach the tasks that write code in a build. Add or switch them off
+          under Settings &rarr; Connected Accounts. Teammates set up their own.
         </p>
       </div>
     </div>

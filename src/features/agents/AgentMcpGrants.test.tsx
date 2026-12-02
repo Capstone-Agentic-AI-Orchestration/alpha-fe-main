@@ -6,14 +6,15 @@ import { McpGrantsList } from './AgentMcpGrants';
 vi.mock('@/shared/services/apiService', () => ({ apiService: {} }));
 
 const builtin = (name: string, permission: boolean): McpServer => ({
-  name, transport: 'stdio', command: 'node', builtin: true, permission, enabled: true, unattendedWrites: false
+  name, transport: 'stdio', command: 'node', builtin: true, permission, enabled: true, unattendedWrites: false, buildAccess: false
 });
 const servers: McpServer[] = [
   builtin('alpha-github', true),
   builtin('alpha-hosting', true),
   builtin('alpha-project-files', false),
-  { name: 'playwright', transport: 'stdio', command: 'npx', args: ['-y', '@playwright/mcp@latest'], builtin: false, permission: false, enabled: true, unattendedWrites: false },
-  { name: 'docs', transport: 'stdio', command: 'npx', builtin: false, permission: false, enabled: false, unattendedWrites: false }
+  { name: 'playwright', transport: 'stdio', command: 'npx', args: ['-y', '@playwright/mcp@latest'], builtin: false, permission: false, enabled: true, unattendedWrites: false, buildAccess: false },
+  { name: 'context7', transport: 'stdio', command: 'npx', builtin: false, permission: false, enabled: true, unattendedWrites: false, buildAccess: true },
+  { name: 'docs', transport: 'stdio', command: 'npx', builtin: false, permission: false, enabled: false, unattendedWrites: false, buildAccess: false }
 ];
 // 'filesystem' is a per-agent grant left over from before servers were set up per computer.
 const agent = { id: 'a1', name: 'Builder', mcpServers: ['filesystem', 'alpha-github'] } as Agent;
@@ -32,6 +33,7 @@ describe('McpGrantsList', () => {
     expect(html).toContain('MCP servers on this computer');
     expect(html).toContain('npx -y @playwright/mcp@latest');
     expect(html).toContain('all agents');
+    expect(html).toContain('all agents · builds');
     expect(html).toContain('>off<');
     expect(html).not.toContain('filesystem');
   });
