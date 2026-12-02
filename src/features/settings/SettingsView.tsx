@@ -276,7 +276,8 @@ export const SettingsView: React.FC<{ defaultSection?: SettingsSection }> = ({ d
           {activeTab === 'integrations' && (
             <div className="space-y-8">
               <GitHubConnectionPanel />
-              {canManageMcp && (
+              {/* MCP servers live on this computer, so only the desktop app can manage them. */}
+              {canManageMcp && isDesktop && (
                 <div className="border-t border-divider pt-6">
                   <McpServersPanel />
                 </div>

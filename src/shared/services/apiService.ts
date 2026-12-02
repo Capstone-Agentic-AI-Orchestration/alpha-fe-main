@@ -44,6 +44,7 @@ import {
   ProviderLimitsSnapshot,
   McpServer,
   McpServerInput,
+  McpServerSettings,
   RemoteAction,
   Identity,
   GitHubProfile,
@@ -745,21 +746,25 @@ export const apiService = {
   deleteAgent: (id: string) =>
     fetchJson<{ success: boolean }>(`/agents/${id}`, { method: 'DELETE' }),
   /**
-   * Alpha's MCP catalog.
+   * This computer's MCP servers (desktop only).
    *
-   * Separate from anything the machine owner has configured for their own CLI:
-   * agents are fenced to this list alone. `getMcpServers` returns built-ins and
+   * Separate from anything the person has configured for their own CLI: agents
+   * are fenced to this list alone. `getMcpServers` returns built-ins and
    * catalog entries together, flagged, because the panel shows one list.
    *
-   * The write calls return the whole list rather than the single row they
-   * changed — saving one entry can flip another's `overridden` flag, and the
-   * panel would otherwise render it stale.
+   * The write calls return the whole list, so the panel always renders what
+   * the file now holds.
    */
   getMcpServers: () => fetchJson<McpServer[]>('/mcp/servers'),
   saveMcpServer: (name: string, server: McpServerInput) =>
     fetchJson<McpServer[]>(`/mcp/servers/${encodeURIComponent(name)}`, {
       method: 'PUT',
       body: JSON.stringify(server)
+    }),
+  updateMcpServerSettings: (name: string, settings: McpServerSettings) =>
+    fetchJson<McpServer[]>(`/mcp/servers/${encodeURIComponent(name)}/settings`, {
+      method: 'PATCH',
+      body: JSON.stringify(settings)
     }),
   deleteMcpServer: (name: string) =>
     fetchJson<McpServer[]>(`/mcp/servers/${encodeURIComponent(name)}`, { method: 'DELETE' }),
