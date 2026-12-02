@@ -12,6 +12,8 @@ import {
 import { ContractView } from './ContractView';
 import { PmDevelopmentStage } from './PmDevelopmentStage';
 import { PmRequests } from './StageRequests';
+import { PmSlaSummary, SlaFields, useSlaDraft } from './PmSlaForm';
+import { slaProblem } from './projectSla';
 
 const newOperationId = () => crypto.randomUUID();
 const link = 'h-auto justify-start px-0 py-0 text-[12px] font-semibold text-link hover:bg-transparent hover:text-link-hover';
@@ -44,6 +46,7 @@ export function PmStagePanel(props: Readonly<PmStagePanelProps>) {
       ? <>{summary.final.acceptedName} accepted the final delivery on {stageDay(summary.final.acceptedAt)}. The contract is closed.</>
       : 'This project is complete and its contract is closed.'} New work is a change request that costs the client additional.</p>}
     {(summary.stage === 'development' || summary.stage === 'completed') && <ApprovedMockupLine summary={summary} />}
+    {(summary.stage === 'development' || summary.stage === 'completed') && <PmSlaSummary {...props} />}
     {(summary.stage === 'development' || summary.stage === 'completed') && summary.contract?.status === 'countersigned' && <SignedContractLine contract={summary.contract} />}
     {props.actionError && <p role="alert" className="text-[12.5px] text-status-danger">{props.actionError}</p>}
   </div>;
@@ -155,12 +158,19 @@ function StartingStagePicker({ api, projectId, clientId, busy, run }: Readonly<P
   </section>;
 }
 
-/** Confirm the offline signing; development starts with the three included rounds. Needs an approved mockup (except older projects). */
-function PmStartDevelopment({ api, projectId, clientId, summary, busy, actionError, run }: Readonly<PmStagePanelProps>) {
+/**
+ * Confirm the offline signing; development starts with the three included rounds. Needs an approved mockup (except older projects).
+ * The PM records the service levels the signed contract promises, so the project is measured against them.
+ */
+function PmStartDevelopment(props: Readonly<PmStagePanelProps>) {
+  const { api, projectId, clientId, summary, busy, actionError, run } = props;
   const [confirming, setConfirming] = useState(false);
+  const [sla, setSla] = useSlaDraft(props, confirming, null);
   const ready = summary.stage === 'contract' || approvedPoc(summary) !== null;
+  const problem = sla ? slaProblem(sla) : null;
   const start = async () => {
-    const done = await run(() => api.startDevelopment(projectId, clientId, { operationId: newOperationId() }),
+    if (!sla || problem) return;
+    const done = await run(() => api.startDevelopment(projectId, clientId, { operationId: newOperationId(), sla }),
       'Development was not started. Try again.');
     if (done) setConfirming(false);
   };
@@ -169,14 +179,23 @@ function PmStartDevelopment({ api, projectId, clientId, summary, busy, actionErr
     <Button type="button" size="sm" variant={ready ? 'default' : 'outline'} disabled={busy || !ready} aria-haspopup="dialog"
       onClick={() => setConfirming(true)}>Start development</Button>
     {!ready && <p className="text-[12px] text-content-muted">Available once the client approves a POC mockup.</p>}
-    <Modal isOpen={confirming} onClose={close} title="Start development" maxWidth="max-w-md"
+    <Modal isOpen={confirming} onClose={close} title="Start development" maxWidth="max-w-2xl"
       subtitle="Confirm only once you and the client have signed the contract in person."
-      footer={<div className="flex justify-end gap-2">
+      footer={<div className="flex items-center justify-end gap-2">
+        {problem && <span className="mr-auto text-[12px] text-status-danger">{problem}</span>}
         <Button type="button" variant="ghost" disabled={busy} onClick={close}>Cancel</Button>
-        <Button type="button" disabled={busy} onClick={() => void start()}>Confirm and start</Button>
+        <Button type="button" disabled={busy || !sla || Boolean(problem)} onClick={() => void start()}>Confirm and start</Button>
       </div>}>
-      <div className="space-y-3">
+      <div className="space-y-5">
         <p className="text-content-secondary">Development includes {INCLUDED_REVISION_ROUNDS} revision rounds. Rounds past that cost the client extra.</p>
+        <div className="space-y-3 border-t border-divider pt-4">
+          <div>
+            <h3 className="text-[13px] font-semibold text-content">Service levels in the signed contract</h3>
+            <p className="mt-1 text-[12px] text-content-muted">Filled in from the workspace standard. Change anything to match what the contract promises;
+              the client sees these, and the Operations Center measures the project against them.</p>
+          </div>
+          {sla ? <SlaFields value={sla} onChange={setSla} disabled={busy} /> : <p className="text-content-muted">Loading the workspace standard…</p>}
+        </div>
         {actionError && <p role="alert" className="text-xs text-status-danger">{actionError}</p>}
       </div>
     </Modal>

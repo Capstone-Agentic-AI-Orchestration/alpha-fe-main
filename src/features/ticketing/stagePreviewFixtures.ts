@@ -4,6 +4,20 @@ import {
   type ChangeRequest, type Contract, type PinnedBuild, type PocMockup, type ProjectStage, type RevisionClassification, type RevisionRound,
   type StageNextAction, type StageResult, type StageSummary,
 } from './projectStages';
+import type { ProjectSla, SlaTerms } from './projectSla';
+
+/** The workspace's standard service levels, as the preview offers them. */
+export const PREVIEW_SLA_DEFAULTS: SlaTerms = {
+  availabilityTarget: 99.9,
+  supportHours: { days: [1, 2, 3, 4, 5], start: '09:00', end: '18:00', timezone: 'Asia/Manila' },
+  maintenanceWindow: null,
+  ticketTargets: {
+    urgent: { responseMinutes: 60, resolutionMinutes: 480 }, high: { responseMinutes: 240, resolutionMinutes: 1440 },
+    medium: { responseMinutes: 480, resolutionMinutes: 2880 }, low: { responseMinutes: 1440, resolutionMinutes: 7200 },
+  },
+  acceptanceWindowDays: 7,
+  contractReference: '',
+};
 
 /**
  * Dev-only stand-in for the stage service, shared by the client and PM UI
@@ -17,7 +31,7 @@ type Actor = 'client' | 'pm';
 interface PreviewState {
   stage: ProjectStage; revisionLimit: number; revisionsOffset: number; version: number; stageChangedAt: string;
   events: ConversationItem[]; contract: Contract | null; mockups: PocMockup[];
-  rounds: RevisionRound[]; requests: ChangeRequest[]; final: StageSummary['final'];
+  rounds: RevisionRound[]; requests: ChangeRequest[]; final: StageSummary['final']; sla: ProjectSla | null;
 }
 
 const now = () => new Date().toISOString();
@@ -46,7 +60,7 @@ const hashOf = (value: string) => Array.from({ length: 64 }, (_, index) => ((val
  */
 function initial(): PreviewState {
   const base: PreviewState = { stage: 'poc', revisionLimit: INCLUDED_REVISION_ROUNDS, revisionsOffset: 0, version: 0,
-    stageChangedAt: '2026-10-01T09:00:00+08:00', events: [], contract: null, mockups: [], rounds: [], requests: [], final: null };
+    stageChangedAt: '2026-10-01T09:00:00+08:00', events: [], contract: null, mockups: [], rounds: [], requests: [], final: null, sla: null };
   const asked = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('preview-stage');
   const stage = SEED_STAGES.find(item => item === asked);
   if (!stage || stage === 'poc') return base;
@@ -54,7 +68,7 @@ function initial(): PreviewState {
   const at = '2026-10-02T09:00:00+08:00';
   const seeded: PreviewState = { ...base, stage };
   if (stage === 'contract' || stage === 'development') return seeded;
-  return { ...seeded, final: { deliveredAt: at, note: '', acceptedAt: at, acceptedName: 'Alex Morgan', build: null, buildHash: null } };
+  return { ...seeded, final: { deliveredAt: at, note: '', acceptedAt: at, acceptedName: 'Alex Morgan', build: null, buildHash: null, rating: null, ratingComment: null } };
 }
 
 /** Back to a project that has just started, as on page load. */
@@ -110,7 +124,7 @@ export function previewStageSummary(audience: Actor, clientId?: string): StageSu
     stage: state.stage, stageLabel: LABEL[state.stage], revisionLimit: state.revisionLimit, revisionsUsed: used(),
     version: state.version, stageChangedAt: state.stageChangedAt, nextAction: nextAction(),
     contract: state.contract, rounds: [...state.rounds].sort((a, b) => b.number - a.number),
-    requests: state.requests, pocMockups: [...state.mockups].sort((a, b) => b.number - a.number), final: state.final,
+    requests: state.requests, pocMockups: [...state.mockups].sort((a, b) => b.number - a.number), final: state.final, sla: state.sla,
     ...(audience === 'pm' && clientId ? { clientId } : {}),
   };
 }
@@ -231,13 +245,13 @@ export const previewStage = {
     if (state.stage !== 'development' || activeRound() || state.final) fail('Finish the open feedback round first.');
     const build = sampleBuild();
     const deliveredAt = now();
-    state.final = { deliveredAt, note, acceptedAt: null, acceptedName: null, build, buildHash: hashOf(`${build.deploymentId}:${deliveredAt}`) };
+    state.final = { deliveredAt, note, acceptedAt: null, acceptedName: null, build, buildHash: hashOf(`${build.deploymentId}:${deliveredAt}`), rating: null, ratingComment: null };
     return record('pm', 'final_delivered', null);
   },
-  acceptFinal(fullName: string, buildHash?: string) {
+  acceptFinal(fullName: string, buildHash?: string, rating?: number, ratingComment?: string) {
     if (state.stage !== 'development' || !state.final || state.final.acceptedAt) fail('There is no final delivery waiting for you.');
     if (state.final.buildHash && state.final.buildHash !== buildHash) fail('The final delivery changed while you were reviewing it. Refresh to see it.');
-    state.final = { ...state.final, acceptedAt: now(), acceptedName: fullName };
+    state.final = { ...state.final, acceptedAt: now(), acceptedName: fullName, rating: rating ?? null, ratingComment: rating ? ratingComment || null : null };
     move('completed');
     return record('client', 'final_accepted', null, { name: fullName });
   },
@@ -248,12 +262,19 @@ export const previewStage = {
     move(input.stage);
     return record('pm', 'stage_set', null, { stage: input.stage });
   },
-  startDevelopment() {
+  startDevelopment(sla?: SlaTerms) {
     if (state.stage !== 'poc' && state.stage !== 'contract') fail('Development has already started for this project.');
     if (state.stage === 'poc' && !state.mockups.some(item => item.status === 'approved')) fail('The client hasn’t approved a POC mockup yet.');
     state.revisionLimit = INCLUDED_REVISION_ROUNDS;
     move('development');
+    if (sla) state.sla = { ...sla, version: 1, effectiveFrom: now(), recordedAt: now() };
     return record('pm', 'development_started', null);
+  },
+  amendSla(sla: SlaTerms) {
+    if (state.stage !== 'development' && state.stage !== 'completed') fail('Service levels are recorded once development starts.');
+    const version = (state.sla?.version ?? 0) + 1;
+    state.sla = { ...sla, version, effectiveFrom: now(), recordedAt: now() };
+    return record('pm', 'sla_amended', null, { number: version });
   },
 };
 

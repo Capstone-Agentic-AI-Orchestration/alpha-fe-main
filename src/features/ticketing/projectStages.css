@@ -119,3 +119,14 @@
 .ps-label.is-will_do { background: rgb(var(--ui-status-success-subtle)); color: rgb(var(--ui-status-success)); }
 .ps-label.is-done { background: rgb(var(--ui-well)); color: rgb(var(--ui-text-secondary)); }
 .ps-reply { margin: 2px 0 0; padding: 2px 0 2px 12px; border-left: 2px solid rgb(var(--ui-divider)); color: rgb(var(--ui-text-secondary)); font-size: 12.5px; white-space: pre-wrap; }
+
+/* The service levels in the client's contract, and the optional rating at acceptance. */
+.ps-sla { display: flex; flex-direction: column; gap: 6px; margin: 0; padding-left: 18px; color: rgb(var(--ui-text-secondary)); font-size: 13px; line-height: 1.5; }
+.ps-sla strong { color: rgb(var(--ui-text-primary)); font-weight: 600; }
+.ps-rating { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 0; padding: 0; border: 0; }
+.ps-rating legend { margin-bottom: 6px; color: rgb(var(--ui-text-secondary)); font-size: 12px; font-weight: 500; }
+.ps-rating-scale { display: flex; gap: 6px; }
+.ps-rating-scale button { width: 36px; height: 32px; border: 1px solid rgb(var(--ui-divider)); border-radius: 8px; background: rgb(var(--ui-surface));
+  color: rgb(var(--ui-text-secondary)); font-size: 13px; font-weight: 600; cursor: pointer; }
+.ps-rating-scale button[aria-pressed="true"] { border-color: rgb(var(--ui-action)); background: rgb(var(--ui-action)); color: #fff; }
+.ps-rating-scale button:focus-visible { outline: 2px solid rgb(var(--ui-focus)); outline-offset: 1px; }

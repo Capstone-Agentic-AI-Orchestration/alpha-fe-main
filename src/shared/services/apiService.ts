@@ -1,7 +1,7 @@
 import type { ChatUsageSnapshot } from '@/features/chat/ChatUsage';
 import type { LocalPreview } from '@/shared/types/localPreview';
 import type { BoardRun, StartBoardRunBody } from '@/shared/types/boardRun';
-import type { OperationsNotification, OperationsSnapshot, OperationsExpense, TicketPriority } from '@/shared/types/operations';
+import type { ImprovementStatus, KpiId, OperationsNotification, OperationsSnapshot, OperationsExpense, ServiceLevelReport, TicketPriority } from '@/shared/types/operations';
 
 /** An organization the signed-in person belongs to, as `GET /github/orgs` lists it. */
 export interface GitHubOrgMembership {
@@ -1056,6 +1056,10 @@ export const apiService = {
   getRun: (id: string) => fetchJson<PrototypeRun>(`/runs/${encodeURIComponent(id)}`),
   getAnalytics: () => fetchJson<AnalyticsData>('/analytics'),
   getOperationsSnapshot: () => fetchJson<OperationsSnapshot>('/operations', { cache: 'no-store' }),
+  getServiceLevels: () => fetchJson<ServiceLevelReport>('/operations/service-levels', { cache: 'no-store' }),
+  setKpiTargets: (targets: Array<{ kpi: KpiId; value: number | null }>) => fetchJson<{ success: boolean }>('/operations/kpi-targets', { method: 'PUT', body: JSON.stringify({ targets }) }),
+  createImprovement: (input: { title: string; description: string; kpi: KpiId; targetValue: number; owner: string; reviewDate: string | null }) => fetchJson<{ id: string; baselineValue: number | null }>('/operations/improvements', { method: 'POST', body: JSON.stringify(input) }),
+  updateImprovement: (id: string, input: Partial<{ title: string; description: string; owner: string; targetValue: number; status: ImprovementStatus; reviewDate: string | null }>) => fetchJson<{ success: boolean; outcomeValue: number | null }>(`/operations/improvements/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(input) }),
   getOperationsNotifications: () => fetchJson<OperationsNotification[]>('/operations/notifications', { cache: 'no-store' }),
   markOperationsNotificationRead: (id: string) => fetchJson<{ success: boolean }>(`/operations/notifications/${encodeURIComponent(id)}/read`, { method: 'PATCH' }),
   archiveOperationsNotification: (id: string) => fetchJson<{ success: boolean }>(`/operations/notifications/${encodeURIComponent(id)}/archive`, { method: 'PATCH' }),

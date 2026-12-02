@@ -2,7 +2,8 @@ import { createTicketPreview, type PreviewSeedTicket } from './previewModel';
 import { PREVIEW_CONVERSATION_ITEMS, PREVIEW_CONVERSATION_PROJECT, PREVIEW_CONVERSATION_REQUESTS, PREVIEW_DISCOVERY_PROPOSAL, PREVIEW_DISCOVERY_SUMMARIES } from './conversationPreviewFixtures';
 import { previewDelay, withPreviewLatency } from './previewLatency';
 import type { TicketDocumentsReadApi } from './ticketDocuments';
-import { previewStage, previewStageEvents, previewStageSummary } from './stagePreviewFixtures';
+import { PREVIEW_SLA_DEFAULTS, previewStage, previewStageEvents, previewStageSummary } from './stagePreviewFixtures';
+import type { SlaTerms } from './projectSla';
 import {
   pmTicketApi,
   type PmRoundLabel,
@@ -223,7 +224,9 @@ const localMethods: Partial<typeof pmTicketApi> = {
     return previewStage.setStartingStage(input);
   },
   async publishPoc(_projectId: string, _clientId: string, input: { note: string }) { return previewStage.publishPoc(input.note); },
-  async startDevelopment() { return previewStage.startDevelopment(); },
+  async startDevelopment(_projectId: string, _clientId: string, input: { sla?: SlaTerms }) { return previewStage.startDevelopment(input.sla); },
+  async getSlaDefaults() { return PREVIEW_SLA_DEFAULTS; },
+  async amendSla(_projectId: string, _clientId: string, input: { sla: SlaTerms }) { return previewStage.amendSla(input.sla); },
   async shareBuild(_projectId: string, _clientId: string, input: { note: string }) { return previewStage.shareBuild(input.note); },
   async closeRound(_projectId: string, _clientId: string, roundId: string) { return previewStage.closeRound(roundId); },
   async completeRequest(_projectId: string, _clientId: string, requestId: string) { return previewStage.completeRequest(requestId); },

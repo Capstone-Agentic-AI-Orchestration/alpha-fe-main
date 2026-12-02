@@ -6,6 +6,8 @@
  * module reads its answer strictly and names things for both sides.
  */
 
+import { parseProjectSla, type ProjectSla } from './projectSla';
+
 export type ProjectStage = 'unset' | 'poc' | 'contract' | 'development' | 'completed';
 export type ContractStatus = 'draft' | 'issued' | 'client_signed' | 'countersigned' | 'void';
 /** `closed`: the PM closed a round the client never sent. */
@@ -67,12 +69,16 @@ export interface StageSummary {
   stage: ProjectStage; stageLabel: string; revisionLimit: number; revisionsUsed: number; version: number; stageChangedAt: string;
   nextAction: StageNextAction | null;
   contract: Contract | null; rounds: RevisionRound[]; requests: ChangeRequest[];
+  /** The service levels in the signed contract (latest version); null when none was recorded. */
+  sla: ProjectSla | null;
   /** POC mockup versions, newest first. */
   pocMockups: PocMockup[];
   final: {
     deliveredAt: string; note: string; acceptedAt: string | null; acceptedName: string | null;
     /** The delivered build and the hash the client's acceptance must send; null for older deliveries. */
     build: PinnedBuild | null; buildHash: string | null;
+    /** The client's optional 1–5 rating at acceptance. */
+    rating: number | null; ratingComment: string | null;
   } | null;
   clientId?: string;
 }
@@ -187,6 +193,7 @@ export function stageEventLine(event: StageEventInfo, author: 'client' | 'pm', r
     case 'request_answered': return answerLine(event, who);
     case 'final_delivered': return `${who} marked the final delivery ready for acceptance`;
     case 'final_accepted': return `${who} accepted the final delivery${named} · The contract is closed`;
+    case 'sla_amended': return `${who} updated the project’s service levels${event.number ? ` (version ${event.number})` : ''}`;
     default: return `${who} updated the project’s stage`;
   }
 }
@@ -325,9 +332,11 @@ export function parseStageSummary(value: unknown): StageSummary {
     nextAction: action ? { who: action.who as 'client' | 'pm', kind: action.kind as NextActionKind, label: action.label as string } : null,
     contract: parseContract(value.contract ?? null), rounds: value.rounds.map(parseRound), requests: value.requests.map(parseRequest),
     pocMockups: Array.isArray(value.pocMockups) ? value.pocMockups.map(parseMockup) : [],
+    sla: parseProjectSla(value.sla),
     final: final ? { deliveredAt: final.deliveredAt as string, note: final.note as string,
       acceptedAt: final.acceptedAt as string | null, acceptedName: final.acceptedName as string | null,
-      build: optionalBuild(final.build), buildHash: nonEmpty(final.buildHash) ? final.buildHash : null } : null,
+      build: optionalBuild(final.build), buildHash: nonEmpty(final.buildHash) ? final.buildHash : null,
+      rating: int(final.rating) ? final.rating : null, ratingComment: str(final.ratingComment) ? final.ratingComment : null } : null,
     ...(nonEmpty(value.clientId) ? { clientId: value.clientId } : {}),
   };
 }

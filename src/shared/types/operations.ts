@@ -36,6 +36,8 @@ export interface OperationsTicketSlaMetric {
 }
 export interface OperationsTicket {
   id: string; reference: string; title: string; status: string; priority: TicketPriority;
+  /** Which SLA its clocks use: the project's contract SLA (version), the workspace standard, or none. Older servers leave it out. */
+  projectId?: string | null; slaSource?: 'contract' | 'standard' | 'none'; slaVersion?: number | null;
   startedAt: string | null; firstResponseAt: string | null; closedAt: string | null;
   response: OperationsTicketSlaMetric; resolution: OperationsTicketSlaMetric;
 }
@@ -64,4 +66,47 @@ export interface OperationsSnapshot {
   deployments: OperationsDeployment[]; targets: OperationsTarget[]; incidents: OperationsIncident[];
   ticketPolicies: OperationsTicketPolicy[]; ticketSlaConfigured: boolean; tickets: OperationsTicket[];
   expenses: OperationsExpense[]; notifications: OperationsNotification[]; lastDeploymentImportAt: string | null;
+}
+
+// ---- Service levels (ITIL 4 Service Level Management and Continual Improvement) ----
+
+export type KpiId =
+  | 'availability' | 'response_compliance' | 'resolution_compliance' | 'sla_breaches' | 'at_risk_tickets'
+  | 'first_response_minutes' | 'milestone_on_time' | 'sla_attainment' | 'csat'
+  | 'mtrs_minutes' | 'change_success' | 'uat_first_pass' | 'revision_rounds' | 'backlog_age_days';
+export type KpiUnit = '%' | 'count' | 'minutes' | 'score' | 'rounds' | 'days';
+export interface KpiPoint { from: string; to: string; value: number | null }
+/** One measurable metric: formula, unit, 30-day value, target, gap, week-over-week change and 8-week history. */
+export interface KpiValue {
+  id: KpiId; code: string; label: string; unit: KpiUnit; direction: 'higher' | 'lower'; group: 'slm' | 'supporting';
+  practice: string; formula: string;
+  value: number | null; sampleSize: number | null;
+  target: number | null; targetSource: 'set' | 'agreed' | 'default' | null;
+  gap: number | null; change: number | null;
+  /** Null for metrics that describe "now" (no weekly history). */
+  series: KpiPoint[] | null;
+}
+export interface ProjectServiceLevel {
+  projectId: string; projectName: string; slaSource: 'contract' | 'standard'; slaVersion: number | null;
+  agreed: { availabilityTarget: number; ticketTargets: Record<string, { responseMinutes: number; resolutionMinutes: number }> | null; acceptanceWindowDays: number | null };
+  availability: number | null; responseCompliance: number | null; resolutionCompliance: number | null;
+  breaches: number; firstResponseMinutes: number | null; attained: boolean | null;
+}
+export type ImprovementStatus = 'proposed' | 'in_progress' | 'completed' | 'abandoned';
+export interface Improvement {
+  id: string; title: string; description: string; kpi: KpiId; owner: string; status: ImprovementStatus;
+  baselineValue: number | null; baselineAt: string; targetValue: number; currentValue: number | null;
+  outcomeValue: number | null; achieved: boolean | null; reviewDate: string | null; completedAt: string | null;
+  createdBy: string; createdAt: string; updatedAt: string;
+}
+export interface ImprovementStats {
+  byStatus: Record<ImprovementStatus, number>;
+  successRate: number | null;
+  impactByKpi: Partial<Record<KpiId, number>>;
+}
+export interface ServiceLevelReport {
+  generatedAt: string; periodDays: number; weeks: number;
+  kpis: KpiValue[]; projects: ProjectServiceLevel[];
+  breachedTicketIds: string[]; atRiskTicketIds: string[];
+  improvements: Improvement[]; improvementStats: ImprovementStats;
 }
