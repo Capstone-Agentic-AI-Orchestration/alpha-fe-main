@@ -39,6 +39,20 @@ describe('New task dialog', () => {
     }
   });
 
+  it('requires a due date before the task can be created', () => {
+    sessionValues = { 'issueModal.title': 'Service rates page' };
+    const undated = render();
+    expect(undated).not.toContain('Optional</span></span>');
+    expect(undated).toContain('aria-required="true"');
+    expect(undated).toContain('Choose a due date.');
+    expect(undated).toMatch(/<button[^>]*disabled=""[^>]*title="Choose a due date\."/);
+    sessionValues = { 'issueModal.title': 'Service rates page', 'issueModal.dueDate': '2026-12-15' };
+    const dated = render();
+    expect(dated).not.toContain('Choose a due date.');
+    expect(dated).toContain('title="Create task (Ctrl or Cmd + Enter)"');
+    sessionValues = {};
+  });
+
   it('offers Alpha step suggestions only to roles that can run builds', () => {
     canRunBuilds = true;
     expect(render()).toContain('Suggest steps with Alpha');

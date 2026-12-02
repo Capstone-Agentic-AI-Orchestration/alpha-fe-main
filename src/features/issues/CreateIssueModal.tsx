@@ -30,6 +30,14 @@ interface DraftSubtask {
 
 const AVAILABLE_LABELS = ['frontend', 'backend', 'UI/UX', 'bug', 'feature', 'performance', 'core', 'runtime'];
 const MAX_STEP_SUGGESTION_CHARS = 4_000;
+
+/** Why the task can't be created yet, or how to create it. A due date is required so the timeline and calendar can place it. */
+function submitHintFor(hasProject: boolean, title: string, dueDate: string): string {
+  if (!hasProject) return 'Create a project before creating a task.';
+  if (!title.trim()) return 'Enter a task name first.';
+  if (!dueDate) return 'Choose a due date.';
+  return 'Create task (Ctrl or Cmd + Enter)';
+}
 const fieldClass = 'h-9 w-full rounded-md border border-control bg-well px-2.5 text-[13px] text-content focus:outline-none focus-visible:ring-2 focus-visible:ring-focus';
 
 /** One form: the name and outcome first, then status, priority, assignee, labels and checklist, all shown. */
@@ -119,12 +127,9 @@ export const CreateIssueModal: React.FC<CreateIssueModalProps> = ({
   // Building is entered only by the explicit Orchestrator run command. A
   // stale tab-session value must not let an old draft create a task in it.
   const safeStatus: IssueStatus = status === 'agent_running' ? 'todo' : status;
-  const canSubmit = Boolean(title.trim() && activeProject);
-  const submitHint = !activeProject
-    ? 'Create a project before creating a task.'
-    : !title.trim()
-      ? 'Enter a task name first.'
-      : 'Create task (Ctrl or Cmd + Enter)';
+  // Every task gets a due date, so the timeline and calendar can place it.
+  const canSubmit = Boolean(title.trim() && activeProject && dueDate);
+  const submitHint = submitHintFor(Boolean(activeProject), title, dueDate);
 
   const reset = () => {
     setLinkedRequest(null);
@@ -217,6 +222,7 @@ export const CreateIssueModal: React.FC<CreateIssueModalProps> = ({
                   parentIssueId: savedParent.id,
                   priority: savedParent.priority,
                   status: 'backlog',
+                  dueDate: savedParent.dueDate,
                   labels: savedParent.labels,
                   assignedHuman: savedParent.assignedHuman
                 }, request ? { onSaved: savedStep => linkToRequest(savedStep, true) } : undefined);
@@ -321,10 +327,11 @@ export const CreateIssueModal: React.FC<CreateIssueModalProps> = ({
             </label>
           )}
           <label className="space-y-1.5 sm:w-48">
-            <span className="block text-[11.5px] font-medium text-content-secondary">Due date <span className="font-normal text-content-muted">Optional</span></span>
+            <span className="block text-[11.5px] font-medium text-content-secondary">Due date <span className="font-normal text-status-danger" aria-hidden="true">*</span></span>
             <DatePicker
               value={dueDate}
               onChange={setDueDate}
+              required
               buttonClassName={`${fieldClass} h-9 text-xs`}
               className="w-full"
               aria-label="Task due date"
