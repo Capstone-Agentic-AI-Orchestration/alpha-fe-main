@@ -176,7 +176,7 @@ export function McpServersPanel() {
     }
   };
 
-  const updateSettings = async (server: McpServer, settings: { enabled?: boolean; unattendedWrites?: boolean }) => {
+  const updateSettings = async (server: McpServer, settings: { enabled?: boolean; unattendedWrites?: boolean; buildAccess?: boolean }) => {
     if (!canManageMcp || busy) return;
     setBusy(true);
     try {
@@ -305,6 +305,12 @@ export function McpServersPanel() {
                         label="Let agents use action tools without asking"
                         onToggle={() => void updateSettings(server, { unattendedWrites: !server.unattendedWrites })}
                       />
+                      <Switch
+                        on={server.buildAccess}
+                        disabled={!canManageMcp || busy || !server.enabled}
+                        label="Use in builds"
+                        onToggle={() => void updateSettings(server, { buildAccess: !server.buildAccess })}
+                      />
                     </div>
                   )}
                 </div>
@@ -348,7 +354,9 @@ export function McpServersPanel() {
       <div className="space-y-1 text-[10px] text-content-muted leading-snug max-w-xl">
         <p>
           These servers are not limited by an agent&apos;s autonomy level. They are used when an agent works a
-          card on its own; build tasks and chat use only Alpha&apos;s built-in tools.
+          card on its own. In builds, only servers set to &ldquo;Use in builds&rdquo; are used, and only by the
+          planner and the tasks that write code; review, validation, audit and delivery never get them. Chat
+          uses only Alpha&apos;s built-in tools.
         </p>
         <p>
           Agents run unattended, so Codex agents can only use a server&apos;s read-only tools, and Antigravity

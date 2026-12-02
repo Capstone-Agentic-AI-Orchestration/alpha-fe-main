@@ -1041,12 +1041,15 @@ export interface McpServer {
   enabled: boolean;
   /** Whether agents may call its action tools with nobody there to approve each one. */
   unattendedWrites: boolean;
+  /** Whether build implementation tasks and the planner also get it. */
+  buildAccess: boolean;
 }
 
 /** The per-server switches Settings can change. */
 export interface McpServerSettings {
   enabled?: boolean;
   unattendedWrites?: boolean;
+  buildAccess?: boolean;
 }
 
 /** What the panel sends when adding or editing a catalog entry. */
