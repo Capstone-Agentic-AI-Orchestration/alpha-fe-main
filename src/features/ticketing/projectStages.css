@@ -128,5 +128,5 @@
 .ps-rating-scale { display: flex; gap: 6px; }
 .ps-rating-scale button { width: 36px; height: 32px; border: 1px solid rgb(var(--ui-divider)); border-radius: 8px; background: rgb(var(--ui-surface));
   color: rgb(var(--ui-text-secondary)); font-size: 13px; font-weight: 600; cursor: pointer; }
-.ps-rating-scale button[aria-pressed="true"] { border-color: rgb(var(--ui-action)); background: rgb(var(--ui-action)); color: #fff; }
+.ps-rating-scale button[aria-pressed="true"] { border-color: rgb(var(--ui-action)); background: rgb(var(--ui-action)); color: rgb(var(--ui-on-action)); }
 .ps-rating-scale button:focus-visible { outline: 2px solid rgb(var(--ui-focus)); outline-offset: 1px; }
