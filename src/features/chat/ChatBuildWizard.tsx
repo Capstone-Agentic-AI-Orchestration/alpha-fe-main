@@ -8,6 +8,7 @@ import { needsSecurityAuditPlan, type ProjectLiveBuild } from './useProjectLiveB
 import { isWorkingBuildStatus } from './transcript';
 import type { ChatBuildBlocker, LiveBuildRecoveryAction } from '@/shared/types';
 import { ApiRequestError, parseApiError, type RefusalAction } from '@/shared/services/apiService';
+import { runningTaskIds } from '@/features/project-build-review/runningTasks';
 
 /** A refusal the server explained: the reason in words and the next steps that fit. */
 export interface BuildRefusal { message: string; actions: RefusalAction[] }
@@ -105,7 +106,10 @@ export function buildRepositoriesLabel(build: ProjectLiveBuild): string {
 /** The repository of the task being worked on, falling back to the whole build. */
 function currentRepositoryLabel(build: ProjectLiveBuild, taskTitle?: string): string {
   const { run, tasks } = build.orchestration;
-  const task = tasks.find(item => item.id === run.currentTaskId) ?? tasks.find(item => item.title === taskTitle);
+  const running = runningTaskIds(run).flatMap(id => tasks.find(item => item.id === id) ?? []);
+  // Side by side, name every repository being worked on.
+  if (running.length > 1) return [...new Set(running.map(item => item.repository).filter(Boolean))].map(shortRepo).join(', ') || buildRepositoriesLabel(build);
+  const task = running[0] ?? tasks.find(item => item.title === taskTitle);
   return task?.repository ? shortRepo(task.repository) : buildRepositoriesLabel(build);
 }
 

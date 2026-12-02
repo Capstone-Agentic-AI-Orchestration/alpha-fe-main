@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { apiService, userMessage } from '@/shared/services/apiService';
 import type { ProjectBuildDiffPreview, ProjectBuildOrchestration, LiveBuildTaskStatus } from '@/shared/types';
+import { runningTaskIds } from './runningTasks';
 
 interface OrchestrationWorkflowPanelProps {
   projectId: string;
@@ -408,6 +409,25 @@ export const ReviewDiff: React.FC<{ projectId: string; runId: string; branchName
   </section>;
 };
 
+/** Names every specialist when a build runs more than one task at once. */
+function RunningSideBySide({ tasks, status }: Readonly<{ tasks: ReadonlyArray<{ title: string; ownerName: string }>; status: string }>) {
+  if (tasks.length < 2 || status !== 'executing') return null;
+  return <output className="block text-[10px] leading-4 text-content-secondary">Running side by side: {tasks.map(task => `${task.title} (${task.ownerName})`).join(' and ')}.</output>;
+}
+
+/** A task card's colors: running tasks (one, or several side by side) stand out, accepted ones read as done. */
+function taskCardTone(running: boolean, status: string): string {
+  if (running) return 'border-divider bg-selected';
+  if (status === 'accepted') return 'border-status-success-border bg-status-success-subtle';
+  return 'border-divider bg-well';
+}
+
+function taskNumberTone(running: boolean, status: string): string {
+  if (status === 'accepted') return 'border-status-success-border bg-diff-added text-diff-added-content';
+  if (running) return 'border-divider bg-selected text-selected-content';
+  return 'border-divider bg-surface-raised text-content-secondary';
+}
+
 export const OrchestrationWorkflowPanel: React.FC<OrchestrationWorkflowPanelProps> = ({
   projectId, workflow, canManage, canResume = false, canApprove = false, publicationSynced = false, busyAction, actionError, onRetry, onStartPlan, onResume, onPause, onCancel, onApprove, onViewAgentActivity, focusTaskId
 }) => {
@@ -425,7 +445,9 @@ export const OrchestrationWorkflowPanel: React.FC<OrchestrationWorkflowPanelProp
   const status = workflow.run.status === 'completed' && !workflow.run.publication
     ? { ...runStatusMeta.completed, label: 'Completed · no pull request' }
     : runStatusMeta[workflow.run.status];
-  const activeTask = workflow.tasks.find(task => task.id === workflow.run.currentTaskId);
+  const runningIds = runningTaskIds(workflow.run);
+  const runningTasks = runningIds.flatMap(id => taskById.get(id) ?? []);
+  const activeTask = runningTasks[0];
   const liveTask = workflow.tasks.find(task => task.status === 'running' || task.status === 'submitted');
   const approvalActionAvailable = workflow.run.status === 'awaiting_approval' || workflow.run.status === 'publishing' ||
     (workflow.run.status === 'completed' && Boolean(workflow.run.publication) && !publicationSynced);
@@ -522,10 +544,10 @@ export const OrchestrationWorkflowPanel: React.FC<OrchestrationWorkflowPanelProp
             const latestExecution = [...taskAttempts].reverse().find(attempt => attempt.prototypeRunId);
             const retryable = canManage && task.retryAvailable === true;
             const taskBusy = busyAction === `retry:${task.id}`;
-            return <article key={task.id} className={`relative overflow-hidden rounded-xl border transition-colors ${task.id === workflow.run.currentTaskId ? 'border-divider bg-selected' : task.status === 'accepted' ? 'border-status-success-border bg-status-success-subtle' : 'border-divider bg-well'}`}>
+            return <article key={task.id} className={`relative overflow-hidden rounded-xl border transition-colors ${taskCardTone(runningIds.includes(task.id), task.status)}`}>
               {index < workflow.tasks.length - 1 && <span aria-hidden="true" className="absolute left-[19px] top-11 bottom-[-15px] w-px bg-surface-raised" />}
               <button type="button" aria-expanded={expanded} onClick={() => setExpandedTaskId(expanded ? '' : task.id)} className="relative flex w-full items-start gap-3 p-3.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus sm:gap-4 sm:p-4">
-                <span className={`relative z-[1] mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border text-[10px] font-semibold tabular-nums ${task.status === 'accepted' ? 'border-status-success-border bg-diff-added text-diff-added-content' : task.id === workflow.run.currentTaskId ? 'border-divider bg-selected text-selected-content' : 'border-divider bg-surface-raised text-content-secondary'}`}>{task.status === 'accepted' ? <Check className="h-3.5 w-3.5" /> : String(index + 1).padStart(2, '0')}</span>
+                <span className={`relative z-[1] mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border text-[10px] font-semibold tabular-nums ${taskNumberTone(runningIds.includes(task.id), task.status)}`}>{task.status === 'accepted' ? <Check className="h-3.5 w-3.5" /> : String(index + 1).padStart(2, '0')}</span>
                 <span className="min-w-0 flex-1">
                   <span className="flex flex-wrap items-center gap-2"><span className="text-xs font-semibold text-content sm:text-[13px]">{task.title}</span><span className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[9px] font-medium ${meta.tone}`}>{meta.icon}{meta.label}</span>{!task.required && <span className="text-[9px] text-content-muted">Optional</span>}{correctionParent && <span className="rounded-md border border-status-warning-border bg-status-warning-subtle px-1.5 py-0.5 text-[9px] text-status-warning">Follow-up to {correctionParent.title}</span>}{correctionFindings.length > 0 && <span className="rounded-md border border-status-warning-border px-1.5 py-0.5 text-[9px] text-status-warning">{correctionFindings.length} review note{correctionFindings.length === 1 ? '' : 's'}</span>}</span>
                   <span className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[10px] text-content-muted"><span>{task.ownerName}</span><span className="text-content-muted">·</span><span className="capitalize">{task.kind}</span><span className="text-content-muted">·</span><span>{task.repository}</span>{taskAttempts.length > 0 && <><span className="text-content-muted">·</span><span>{executionAttemptCount} work attempt{executionAttemptCount === 1 ? '' : 's'}{reportFormatRetryUsed ? ' · separate report-only retry' : ''}</span></>}</span>
@@ -589,6 +611,7 @@ export const OrchestrationWorkflowPanel: React.FC<OrchestrationWorkflowPanelProp
           <div className="flex flex-wrap items-center justify-between gap-2"><SectionLabel>Final checks</SectionLabel><span className={`rounded-md border px-1.5 py-0.5 text-[9px] ${workflow.finalValidation.status === 'passed' ? 'border-status-success-border bg-diff-added text-diff-added-content' : 'border-status-warning-border bg-status-warning-subtle text-status-warning'}`}>{workflow.finalValidation.status || 'not recorded'}</span></div>
           {workflow.finalValidation.repositories?.length ? <div className="mt-3 space-y-2.5">{workflow.finalValidation.repositories.map(repository => <div key={repository.repository} className="rounded-lg border border-divider bg-surface-raised px-3 py-2.5"><div className="flex flex-wrap items-center justify-between gap-2"><span className="text-[11px] font-semibold text-content">{repository.repository}</span><span className={`text-[10px] ${repository.status === 'passed' ? 'text-status-success' : 'text-status-warning'}`}>{repository.status || 'not recorded'}</span></div>{repository.commands.length ? <div className="mt-2 space-y-1.5">{repository.commands.map((command, index) => <div key={`${command.script}-${index}`} className="flex flex-wrap items-center justify-between gap-x-3 text-[10px] text-content-secondary"><span>{command.script || command.display || 'Check'}</span><span className={command.exitCode === 0 && command.signal === null ? 'text-status-success' : 'text-status-danger'}>{command.exitCode === 0 && command.signal === null ? 'passed' : command.signal ? `stopped · ${command.signal}` : command.exitCode === null ? 'unknown' : `exit ${command.exitCode}`}</span></div>)}</div> : <p className="mt-1.5 text-[10px] text-content-muted">No checks were recorded.</p>}{!!repository.missingScripts.length && <p className="mt-1.5 text-[10px] text-status-warning">Not set up in this codebase: {repository.missingScripts.join(', ')}</p>}{repository.resultCommit && <div className="mt-1.5 font-mono text-[9px] text-content-muted">Review reference {repository.resultCommit.slice(0, 7)}</div>}</div>)}</div> : <>{workflow.finalValidation.commands.length ? <div className="mt-2 space-y-1.5">{workflow.finalValidation.commands.map((command, index) => <div key={`${command.script}-${index}`} className="flex flex-wrap items-center justify-between gap-x-3 text-[10px] text-content-secondary"><span>{command.script || command.display || 'Command'}</span><span className={command.exitCode === 0 && command.signal === null ? 'text-status-success' : 'text-status-danger'}>{command.exitCode === 0 && command.signal === null ? 'passed' : command.signal ? `stopped · ${command.signal}` : command.exitCode === null ? 'unknown' : `exit ${command.exitCode}`}</span></div>)}</div> : <p className="mt-2 text-[10px] leading-4 text-content-muted">No checks were recorded.</p>}{!!workflow.finalValidation.missingScripts.length && <p className="mt-2 text-[10px] text-status-warning">Not set up in this codebase: {workflow.finalValidation.missingScripts.join(', ')}</p>}{workflow.finalValidation.resultCommit && <div className="mt-2 font-mono text-[9px] text-content-muted">Review reference {workflow.finalValidation.resultCommit.slice(0, 7)}</div>}</>}
         </div>}
+        <RunningSideBySide tasks={runningTasks} status={workflow.run.status} />
         {workflow.tasks.length > 0 && !activeTask && !liveTask && workflow.run.status === 'executing' && <p className="text-[10px] leading-4 text-content-muted">{workflow.run.stoppedReason || 'The Orchestrator is choosing the next ready task.'}</p>}
       </aside>
     </div>
