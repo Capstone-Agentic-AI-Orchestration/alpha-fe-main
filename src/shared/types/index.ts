@@ -1385,6 +1385,8 @@ export interface ProjectBuildOrchestration {
     branchName?: string;
     repositories?: Array<{ repository: string; branchName: string }>;
     currentTaskId?: string;
+    /** Every running task; more than one when a frontend and a backend task run side by side. */
+    activeTaskIds?: string[];
     pauseRequestedAt?: string;
     stoppedReason?: string;
     /** Set while a build waits for approval but its working copy, with the reviewed commit, is gone. */
