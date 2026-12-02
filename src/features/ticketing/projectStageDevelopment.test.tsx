@@ -59,11 +59,11 @@ describe('development stage UI', () => {
 
   it('asks the client to accept the final delivery, and says when the contract is closed', () => {
     const waiting = renderToStaticMarkup(<ClientStagePanel {...client} summary={summary({ final: { deliveredAt: '2026-11-23T10:00:00Z',
-      note: 'All live.', acceptedAt: null, acceptedName: null, build: null, buildHash: null } })} />);
+      note: 'All live.', acceptedAt: null, acceptedName: null, build: null, buildHash: null, rating: null, ratingComment: null } })} />);
     expect(waiting).toContain('Accept final delivery');
     expect(waiting).toContain('All live.');
     expect(renderToStaticMarkup(<ClientStagePanel {...client} summary={summary({ stage: 'completed', final: { deliveredAt: '2026-11-23T10:00:00Z',
-      note: '', acceptedAt: '2026-11-24T10:00:00Z', acceptedName: 'Juan', build: null, buildHash: null } })} />)).toContain('The contract is closed.');
+      note: '', acceptedAt: '2026-11-24T10:00:00Z', acceptedName: 'Juan', build: null, buildHash: null, rating: null, ratingComment: null } })} />)).toContain('The contract is closed.');
   });
 
   it('gives the PM build sharing, the final delivery, and labels for a sent round', () => {

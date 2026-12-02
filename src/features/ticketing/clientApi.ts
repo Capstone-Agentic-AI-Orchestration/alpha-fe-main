@@ -445,7 +445,7 @@ export const clientTicketApi = {
     return clientTicketApi.stageCommand(workspaceId, projectId, `rounds/${pathId(roundId)}/submit`, input);
   },
   /** Accepts the final delivery; `buildHash` names exactly the delivered build the client saw. */
-  acceptFinal(workspaceId: string, projectId: string, input: { operationId: string; fullName: string; buildHash?: string }) {
+  acceptFinal(workspaceId: string, projectId: string, input: { operationId: string; fullName: string; buildHash?: string; rating?: number; ratingComment?: string }) {
     return clientTicketApi.stageCommand(workspaceId, projectId, 'final/accept', { ...input, consent: true });
   },
   /** Asks for changes to the POC mockup being reviewed. There is no limit. */

@@ -84,9 +84,12 @@ function OpenRound({ api, project, summary, busy, readOnly = false, run, round }
 function FinalDelivery({ api, project, busy, readOnly = false, run, note, deliveredAt, build, buildHash }: Readonly<ClientStagePanelProps
   & { note: string; deliveredAt: string; build: PinnedBuild | null; buildHash: string | null }>) {
   const [accepting, setAccepting] = useState(false);
+  const [rating, setRating] = useState<number | null>(null);
+  const [comment, setComment] = useState('');
   const accept = async (fullName: string) => {
+    const rated = rating ? { rating, ...(comment.trim() ? { ratingComment: comment.trim() } : {}) } : {};
     const done = await run(() => api.acceptFinal(project.workspaceId, project.projectId,
-      { operationId: newOperationId(), fullName, ...(buildHash ? { buildHash } : {}) }), 'Your acceptance was not saved. Try again.');
+      { operationId: newOperationId(), fullName, ...(buildHash ? { buildHash } : {}), ...rated }), 'Your acceptance was not saved. Try again.');
     if (done) setAccepting(false);
   };
   return <>
@@ -103,6 +106,16 @@ function FinalDelivery({ api, project, busy, readOnly = false, run, note, delive
       onCancel={() => setAccepting(false)} onConfirm={fullName => void accept(fullName)}>
       {build && <p className="ps-copy">You are accepting {buildName(build)}, as it is at the link above.</p>}
       <p className="ps-copy">After closing, new features or changes outside the agreed scope cost additional and are billed separately.</p>
+      <fieldset className="ps-rating">
+        <legend>How satisfied are you with the service? (optional)</legend>
+        <div className="ps-rating-scale" role="group" aria-label="Rating from 1, very unsatisfied, to 5, very satisfied">
+          {[1, 2, 3, 4, 5].map(value => <button key={value} type="button" aria-pressed={rating === value} disabled={busy}
+            aria-label={`${value} of 5`} onClick={() => setRating(current => (current === value ? null : value))}>{value}</button>)}
+        </div>
+        <p className="ps-hint">1 is very unsatisfied, 5 is very satisfied.</p>
+        {rating !== null && <label className="ps-field"><span>Anything to add? (optional)</span>
+          <textarea value={comment} onChange={event => setComment(event.target.value)} rows={2} maxLength={2000} disabled={busy} /></label>}
+      </fieldset>
     </SignOffDialog>}
   </>;
 }

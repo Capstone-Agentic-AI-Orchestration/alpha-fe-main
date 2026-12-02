@@ -75,8 +75,8 @@ const methods: Partial<typeof clientTicketApi> = {
   async submitRound(_workspaceId: string, _projectId: string, roundId: string, input: { acknowledgeExtra: boolean }) {
     return previewStage.submitRound(roundId, input.acknowledgeExtra);
   },
-  async acceptFinal(_workspaceId: string, _projectId: string, input: { fullName: string; buildHash?: string }) {
-    return previewStage.acceptFinal(input.fullName, input.buildHash);
+  async acceptFinal(_workspaceId: string, _projectId: string, input: { fullName: string; buildHash?: string; rating?: number; ratingComment?: string }) {
+    return previewStage.acceptFinal(input.fullName, input.buildHash, input.rating, input.ratingComment);
   },
   async requestPocChanges(_workspaceId: string, _projectId: string, pocId: string, input: { note: string }) {
     return previewStage.requestPocChanges(pocId, input.note);

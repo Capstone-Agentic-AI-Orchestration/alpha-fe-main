@@ -1,0 +1,88 @@
+import type { KpiUnit, KpiValue } from '@/shared/types/operations';
+
+/** How a measured value reads, in its unit. */
+export function formatKpiValue(value: number | null, unit: KpiUnit): string {
+  if (value === null || !Number.isFinite(value)) return '—';
+  switch (unit) {
+    case '%': return `${trim(value, value >= 99 && value < 100 ? 2 : 1)}%`;
+    case 'count': return String(Math.round(value));
+    case 'minutes': return formatDuration(value);
+    case 'score': return `${trim(value, 2)} / 5`;
+    case 'rounds': return `${trim(value, 1)} rounds`;
+    case 'days': return `${trim(value, 1)} days`;
+  }
+}
+
+/** "42 min", "3.5 h", "2.1 d". */
+export function formatDuration(minutes: number): string {
+  if (minutes < 60) return `${Math.round(minutes)} min`;
+  if (minutes < 1440) return `${trim(minutes / 60, 1)} h`;
+  return `${trim(minutes / 1440, 1)} d`;
+}
+
+function trim(value: number, digits: number): string {
+  return Number(value.toFixed(digits)).toLocaleString(undefined, { maximumFractionDigits: digits });
+}
+
+/** A difference in the KPI's unit: percentage points for rates. */
+export function formatDifference(value: number, unit: KpiUnit): string {
+  const sign = value > 0 ? '+' : value < 0 ? '−' : '±';
+  const size = Math.abs(value);
+  switch (unit) {
+    case '%': return `${sign}${trim(size, 1)} ${size === 1 ? 'pt' : 'pts'}`;
+    case 'minutes': return `${sign}${formatDuration(size)}`;
+    case 'score': return `${sign}${trim(size, 2)}`;
+    case 'count': return `${sign}${Math.round(size)}`;
+    default: return `${sign}${trim(size, 1)}`;
+  }
+}
+
+/** "≥ 95%" for higher-is-better, "≤ 30 min" for lower-is-better. */
+export function formatTarget(kpi: Pick<KpiValue, 'target' | 'unit' | 'direction'>): string {
+  if (kpi.target === null) return 'No target';
+  return `${kpi.direction === 'higher' ? '≥' : '≤'} ${formatKpiValue(kpi.target, kpi.unit)}`;
+}
+
+export type KpiStatus = 'met' | 'missed' | 'unmeasured' | 'no_target';
+export function kpiStatus(kpi: Pick<KpiValue, 'value' | 'target' | 'gap'>): KpiStatus {
+  if (kpi.value === null) return 'unmeasured';
+  if (kpi.target === null || kpi.gap === null) return 'no_target';
+  return kpi.gap <= 0 ? 'met' : 'missed';
+}
+export const STATUS_LABEL: Record<KpiStatus, string> = {
+  met: 'Target met', missed: 'Target missed', unmeasured: 'Not measured yet', no_target: 'No target set',
+};
+export const STATUS_TONE: Record<KpiStatus, string> = {
+  met: 'text-status-success', missed: 'text-status-danger', unmeasured: 'text-content-muted', no_target: 'text-content-muted',
+};
+
+/** Whether a change is an improvement for this KPI: green when better, red when worse. */
+export function changeTone(change: number | null, direction: 'higher' | 'lower'): string {
+  if (change === null || change === 0) return 'text-content-muted';
+  return (change > 0) === (direction === 'higher') ? 'text-status-success' : 'text-status-danger';
+}
+
+/** The gap to target, in words: "2.5 pts short" (higher is better), "4 over target" (lower is better). */
+export function gapLabel(kpi: Pick<KpiValue, 'gap' | 'unit' | 'value' | 'target' | 'direction'>): string {
+  if (kpi.gap === null) return '';
+  if (kpi.gap === 0) return 'on target';
+  const size = formatDifference(Math.abs(kpi.gap), kpi.unit).replace(/^[+−±]/, '');
+  if (kpi.gap < 0) return `${size} better than target`;
+  return kpi.direction === 'lower' ? `${size} over target` : `${size} short`;
+}
+
+/** Why a metric has no value yet: the data it needs. */
+export const EMPTY_HINT: Record<string, string> = {
+  availability: 'Starts once a production service is hosted and monitored.',
+  response_compliance: 'Needs SLA targets and tickets answered in the last 30 days.',
+  resolution_compliance: 'Needs SLA targets and tickets closed in the last 30 days.',
+  first_response_minutes: 'Needs tickets answered in the last 30 days.',
+  milestone_on_time: 'Needs milestones completed in the last 30 days.',
+  sla_attainment: 'Needs projects with service levels recorded in their contract.',
+  csat: 'Needs clients to rate a final delivery.',
+  mtrs_minutes: 'Needs a restored production incident.',
+  change_success: 'Needs finished production deployments.',
+  uat_first_pass: 'Needs a reviewed first UAT round.',
+  revision_rounds: 'Needs projects in development.',
+  backlog_age_days: 'No open tickets.',
+};

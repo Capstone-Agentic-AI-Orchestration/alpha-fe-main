@@ -1,6 +1,7 @@
 import { ApiRequestError, apiService } from '@/shared/services/apiService';
 import { parseConversation, parseConversationRequest, parseConversationRequests } from './projectConversation';
 import { parseStageResult, parseStageSummary, type RevisionClassification, type StageResult, type StageSummary } from './projectStages';
+import { parseSlaTerms, type SlaTerms } from './projectSla';
 import { parseClientDeliveryFile, parseClientDeliveryManifest, readPmDeliveryFile, type ClientDeliveryFile } from './clientDelivery';
 import { parsePmDeliveryCandidates } from './pmDeliveryCandidates';
 import { parseTicketDocumentList, type TicketDocumentsReadApi } from './ticketDocuments';
@@ -720,9 +721,21 @@ export const pmTicketApi = {
   publishPoc(projectId: string, clientId: string, input: { operationId: string; note: string }) {
     return pmTicketApi.stageCommand(projectId, clientId, 'poc', input);
   },
-  /** The client approved a mockup and the contract was signed in person: development starts, with three revision rounds. */
-  startDevelopment(projectId: string, clientId: string, input: { operationId: string }) {
+  /**
+   * The client approved a mockup and the contract was signed in person: development starts, with three revision rounds.
+   * `sla` records the service levels in that contract.
+   */
+  startDevelopment(projectId: string, clientId: string, input: { operationId: string; sla?: SlaTerms }) {
     return pmTicketApi.stageCommand(projectId, clientId, 'development/start', input);
+  },
+  /** The workspace's standard service levels: where the contract SLA form starts. */
+  async getSlaDefaults(projectId: string, clientId: string): Promise<SlaTerms> {
+    return parseSlaTerms(await apiService.ticketRequest<unknown>(
+      `/tickets/projects/${encodeId(projectId)}/stage/sla/defaults${query({ clientId })}`));
+  },
+  /** Records amended service levels as the next version, in force from now. */
+  amendSla(projectId: string, clientId: string, input: { operationId: string; sla: SlaTerms }) {
+    return pmTicketApi.stageCommand(projectId, clientId, 'sla', input);
   },
   /** Shares the current build for feedback: opens the next round. */
   shareBuild(projectId: string, clientId: string, input: { operationId: string; note: string }) {

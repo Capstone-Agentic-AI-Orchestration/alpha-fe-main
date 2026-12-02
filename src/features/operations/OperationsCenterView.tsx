@@ -1,21 +1,25 @@
 import { LoadingRows, Skeleton } from '@/shared/components/ui/skeleton';
 import React, { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Activity, AlertTriangle, ArrowUpRight, CalendarClock, CheckCircle2, Clock3, DollarSign,
-  ExternalLink, Globe2, RefreshCw, Rocket, Save, Server, ShieldCheck, Target,
+  Activity, AlertTriangle, CalendarClock, CheckCircle2, Clock3, DollarSign,
+  ExternalLink, Globe2, RefreshCw, Rocket, Save, Server, ShieldCheck,
   Trash2, XCircle
 } from 'lucide-react';
 import { useApp } from '@/app/AppContext';
 import { DatePicker } from '@/shared/components/ui/date-picker';
 import { apiService } from '@/shared/services/apiService';
+import { Modal } from '@/shared/components/Modal';
+import { ImprovementPanel } from './ImprovementPanel';
+import { ServiceLevelOverview, type DrillTarget } from './ServiceLevelOverview';
 import type {
   OperationsDeployment, OperationsExpense, OperationsIncident, OperationsSnapshot, OperationsTarget,
-  OperationsTicket, OperationsTicketPolicy, TicketPriority, TicketSlaState
+  OperationsTicket, OperationsTicketPolicy, ServiceLevelReport, TicketPriority, TicketSlaState
 } from '@/shared/types/operations';
 
-type Panel = 'overview' | 'deployments' | 'uptime' | 'costs';
+type Panel = 'overview' | 'improvement' | 'deployments' | 'uptime' | 'costs';
 const panels: Array<{ id: Panel; label: string }> = [
-  { id: 'overview', label: 'Overview' },
+  { id: 'overview', label: 'Service levels' },
+  { id: 'improvement', label: 'Improvement' },
   { id: 'deployments', label: 'Deployments' },
   { id: 'uptime', label: 'Uptime & SLAs' },
   { id: 'costs', label: 'Project costs' },
@@ -85,13 +89,6 @@ function uptimeTone(value: number | null, target: number | null): string {
   return 'text-status-success';
 }
 
-const Metric: React.FC<{ label: string; value: string; detail: string; icon: React.ReactNode; tone?: string }> = ({ label, value, detail, icon, tone = 'text-content' }) => (
-  <div className={`${surface} p-4`}>
-    <div className="flex items-center justify-between gap-3 text-xs text-content-secondary"><span>{label}</span><span className="text-content-muted">{icon}</span></div>
-    <div className={`mt-3 text-2xl font-semibold tracking-tight tabular-nums ${tone}`}>{value}</div>
-    <p className="mt-1.5 text-[11px] leading-4 text-content-muted">{detail}</p>
-  </div>
-);
 
 const TargetRow: React.FC<{ target: OperationsTarget; targetPercent: number }> = ({ target, targetPercent }) => {
   const recent = target.recentSamples.slice(-36);
@@ -170,7 +167,10 @@ const TicketSlaTable: React.FC<{
     </div>
     {!policies.length && <div className="border-b border-divider bg-surface-raised/60 px-4 py-3 text-xs text-content-muted">Ticket targets have not been configured. Add response and resolution targets by priority to start SLA reporting.</div>}
     {tickets.length ? tickets.map(ticket => <div key={ticket.id} className="grid gap-2 border-b border-divider px-4 py-3 last:border-0 md:grid-cols-[100px_minmax(200px,1fr)_100px_minmax(160px,1fr)_minmax(160px,1fr)] md:items-center md:gap-3">
-        <span className="font-mono text-[11px] text-content-secondary">{ticket.reference}</span><span className="truncate text-xs text-content">{ticket.title}</span>
+        <span className="flex flex-col"><span className="font-mono text-[11px] text-content-secondary">{ticket.reference}</span>
+          {ticket.slaSource && ticket.slaSource !== 'none' && <span className="text-[10px] text-content-muted">
+            {ticket.slaSource === 'contract' ? `Contract SLA v${ticket.slaVersion ?? ''}` : 'Standard SLA'}</span>}</span>
+        <span className="truncate text-xs text-content">{ticket.title}</span>
         {canManage
           ? <select aria-label={`Priority for ticket ${ticket.reference}`} className={`${control} px-2 py-1.5 capitalize`} value={ticket.priority} onChange={event => onPriorityChange(ticket.id, event.target.value as TicketPriority)}>
               {priorities.map(priority => <option key={priority} value={priority}>{priority === 'none' ? 'unset' : priority}</option>)}
@@ -181,6 +181,61 @@ const TicketSlaTable: React.FC<{
       </div>) : <div className="px-5 py-8 text-xs text-content-muted">No eligible tickets have been recorded.</div>}
   </div>
 );
+
+/** The records behind one metric: what a number on the overview was measured from. */
+function DrillRecords({ target, snapshot, report }: Readonly<{ target: DrillTarget | null; snapshot: OperationsSnapshot; report: ServiceLevelReport }>) {
+  const ticketList = (tickets: OperationsTicket[], empty: string) => tickets.length
+    ? <div className="divide-y divide-divider border-y border-divider">{tickets.map(ticket => <div key={ticket.id}
+      className="grid gap-2 py-2.5 text-xs md:grid-cols-[110px_minmax(0,1fr)_80px_minmax(140px,1fr)_minmax(140px,1fr)] md:items-center md:gap-3">
+      <span className="flex flex-col"><span className="font-mono text-[11px] text-content-secondary">{ticket.reference}</span>
+        <span className="text-[10px] text-content-muted">{ticket.slaSource === 'contract' ? `Contract SLA v${ticket.slaVersion ?? ''}` : 'Standard SLA'}</span></span>
+      <span className="truncate text-content">{ticket.title}</span>
+      <span className="text-[11px] capitalize text-content-secondary">{ticket.priority === 'none' ? 'unset' : ticket.priority}</span>
+      <SlaMetricCell state={ticket.response.state} elapsed={ticket.response.elapsedMinutes} target={ticket.response.targetMinutes} />
+      <SlaMetricCell state={ticket.resolution.state} elapsed={ticket.resolution.elapsedMinutes} target={ticket.resolution.targetMinutes} />
+    </div>)}</div>
+    : <p className="py-6 text-xs text-content-muted">{empty}</p>;
+  const since = Date.now() - report.periodDays * 86_400_000;
+  const stoppedRecently = (stoppedAt: string | null) => stoppedAt !== null && Date.parse(stoppedAt) >= since;
+  switch (target) {
+    case 'sla_breaches': {
+      const ids = new Set(report.breachedTicketIds);
+      return ticketList(snapshot.tickets.filter(ticket => ids.has(ticket.id)), 'No ticket missed its targets in the last 30 days.');
+    }
+    case 'at_risk_tickets': {
+      const ids = new Set(report.atRiskTicketIds);
+      return ticketList(snapshot.tickets.filter(ticket => ids.has(ticket.id)), 'No open ticket is close to its targets.');
+    }
+    case 'response_compliance':
+      return ticketList(snapshot.tickets.filter(ticket => ['met', 'breached'].includes(ticket.response.state) && stoppedRecently(ticket.response.stoppedAt)),
+        'No ticket with a response target was answered in the last 30 days.');
+    case 'resolution_compliance':
+      return ticketList(snapshot.tickets.filter(ticket => ['met', 'breached'].includes(ticket.resolution.state) && stoppedRecently(ticket.resolution.stoppedAt)),
+        'No ticket with a resolution target was closed in the last 30 days.');
+    case 'availability':
+      return <div className="space-y-5">
+        {snapshot.targets.filter(item => item.environment === 'production').length
+          ? <div className={`${surface} overflow-hidden`}>{snapshot.targets.filter(item => item.environment === 'production').map(item =>
+            <TargetRow key={item.id} target={item} targetPercent={snapshot.summary.productionTargetPercent} />)}</div>
+          : <p className="text-xs text-content-muted">No production service is monitored yet. Monitoring starts when an in-progress project is hosted on Render or Vercel.</p>}
+        <div><h3 className="mb-2 text-xs font-semibold text-content">Incidents</h3><IncidentList incidents={snapshot.incidents} /></div>
+      </div>;
+    case 'mtrs_minutes':
+      return <IncidentList incidents={snapshot.incidents.filter(incident => incident.environment === 'production')} />;
+    case 'change_success':
+      return <DeploymentTable deployments={snapshot.deployments.filter(deployment => deployment.environment === 'production')} />;
+    case 'milestone_on_time': {
+      const done = snapshot.milestones.filter(milestone => milestone.completed && milestone.completedAt);
+      return done.length ? <div className="divide-y divide-divider border-y border-divider">{done.map(milestone => <div key={`${milestone.projectId}-${milestone.id}`}
+        className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs">
+        <span className="min-w-0"><span className="font-medium text-content">{milestone.title}</span><span className="text-content-muted"> · {milestone.projectName}</span></span>
+        <span className="text-content-secondary">Due {dateOnly(milestone.targetDate)} · done {dateOnly(milestone.completedAt)}{' '}
+          <StatePill state={milestone.targetPerformance} /></span>
+      </div>)}</div> : <p className="py-6 text-xs text-content-muted">No milestone has been completed yet.</p>;
+    }
+    default: return null;
+  }
+}
 
 export const OperationsCenterView: React.FC = () => {
   const { role, activeWorkspace, can, showToast } = useApp();
@@ -201,12 +256,19 @@ export const OperationsCenterView: React.FC = () => {
   const [expenseRecurrence, setExpenseRecurrence] = useState<OperationsExpense['recurrence']>('one_off');
   const [expenseEffectiveAt, setExpenseEffectiveAt] = useState(new Date().toISOString().slice(0, 10));
   const [expenseEndsAt, setExpenseEndsAt] = useState('');
+  const [report, setReport] = useState<ServiceLevelReport | null>(null);
+  const [reportError, setReportError] = useState<string | null>(null);
+  const [drill, setDrill] = useState<DrillTarget | null>(null);
 
   const canView = role === 'admin' && can('view_operations');
   const canManage = can('manage_operations');
   const load = useCallback(async (quiet = false) => {
     if (!canView) return;
     if (quiet) setRefreshing(true); else setLoading(true);
+    // The service-level report loads beside the snapshot; one failing never hides the other.
+    void apiService.getServiceLevels()
+      .then(levels => { setReport(levels); setReportError(null); })
+      .catch(cause => setReportError(cause instanceof Error ? cause.message : String(cause)));
     try {
       const data = await apiService.getOperationsSnapshot();
       setSnapshot(data);
@@ -316,37 +378,23 @@ export const OperationsCenterView: React.FC = () => {
         {loading && !snapshot ? <div className="min-h-72"><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-hidden="true">{Array.from({ length: 4 }, (_, index) => <Skeleton key={index} className="h-20 w-full" />)}</div><LoadingRows label="Loading workspace operations" layout="table" rows={4} className="mt-4" /></div> : null}
         {!loading && !snapshot && !error ? <div className={`${surface} p-8 text-center text-xs text-content-muted`}>No operations snapshot is available for this workspace.</div> : null}
 
-        {snapshot && panel === 'overview' && <>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <Metric label="Production uptime" value={snapshot.summary.productionUptimePercent30d === null ? 'Unknown' : `${snapshot.summary.productionUptimePercent30d.toFixed(3)}%`} detail={`${snapshot.summary.productionTargetPercent}% rolling target · ${snapshot.summary.monitoredTargets} monitored targets`} icon={<Activity className="h-4 w-4" />} tone={uptimeTone(snapshot.summary.productionUptimePercent30d, snapshot.summary.productionTargetPercent)} />
-            <Metric label="Deployments · 24h" value={String(snapshot.summary.deployments24h)} detail={`${deployments.length} provider deployments in the 30-day history`} icon={<Rocket className="h-4 w-4" />} />
-            <Metric label="Open incidents" value={String(snapshot.summary.openIncidents)} detail={snapshot.summary.openIncidents ? 'Admin alerts are sent to the notification bell' : 'No active service incidents'} icon={<AlertTriangle className="h-4 w-4" />} tone={snapshot.summary.openIncidents ? 'text-status-danger' : 'text-content'} />
-            <Metric label="Active projects" value={String(snapshot.summary.activeProjects)} detail="In-progress projects in this workspace" icon={<Target className="h-4 w-4" />} />
-          </div>
-
-          <div className="grid gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(320px,0.9fr)]">
-            <section>
-              <div className="mb-2.5 flex items-end justify-between gap-3"><div><h2 className="text-sm font-semibold text-content">Service availability</h2><p className="mt-1 text-[11px] text-content-muted">Rolling probe results · incomplete history is labeled per target</p></div><button type="button" onClick={() => setPanel('uptime')} className="text-[11px] text-link hover:underline">Uptime & SLAs <ArrowUpRight className="ml-0.5 inline h-3 w-3" /></button></div>
-              <div className={`${surface} overflow-hidden`}>
-                <div className="grid grid-cols-[minmax(200px,1fr)_minmax(140px,1fr)_100px] gap-3 border-b border-divider bg-surface-raised px-4 py-2.5 text-[10px] font-medium uppercase tracking-wide text-content-muted"><span>Target</span><span>Recent checks</span><span>30-day uptime</span></div>
-                {snapshot.targets.slice(0, 8).length ? snapshot.targets.slice(0, 8).map(target => <div key={target.id} className="grid grid-cols-[minmax(200px,1fr)_minmax(140px,1fr)_100px] items-center gap-3 border-b border-divider px-4 py-3 last:border-0">
-                  <div className="min-w-0"><div className="truncate text-xs font-medium text-content">{target.projectName}</div><div className="truncate text-[10px] text-content-muted">{target.kind} · {target.environment} · {target.url}</div></div>
-                  <div className="flex h-5 items-end gap-[2px]">{target.recentSamples.slice(-28).length ? target.recentSamples.slice(-28).map((sample, index) => <span key={`${sample.checkedAt}-${index}`} title={`${dateTime(sample.checkedAt)} · ${sample.ok ? 'Available' : 'Failed'}`} className={`min-w-[2px] flex-1 rounded-sm ${sample.ok ? 'bg-status-success' : 'bg-status-danger'}`} style={{ height: sample.ok ? '65%' : '100%' }} />) : <span className="text-[10px] text-content-muted">Awaiting first probe</span>}</div>
-                  <span className={`text-sm font-semibold tabular-nums ${uptimeTone(target.uptimePercent30d, target.targetPercent)}`}>{target.uptimePercent30d === null ? 'Unknown' : `${target.uptimePercent30d.toFixed(2)}%`}</span>
-                </div>) : <div className="px-4 py-7 text-center text-xs text-content-muted">No provider services or domains have been discovered yet. Monitoring history begins with the first probe.</div>}
-              </div>
-            </section>
-            <section><div className="mb-2.5"><h2 className="text-sm font-semibold text-content">Incident timeline</h2><p className="mt-1 text-[11px] text-content-muted">Opened after two failed checks · recovered after two successful checks</p></div><IncidentList incidents={timeline.slice(0, 6)} /></section>
-          </div>
-
-          <div className="grid gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(320px,0.8fr)]">
-            <section><div className="mb-2.5 flex items-end justify-between gap-3"><div><h2 className="text-sm font-semibold text-content">Recent deployments</h2><p className="mt-1 text-[11px] text-content-muted">Provider history imported from the last 30 days</p></div><button type="button" onClick={() => setPanel('deployments')} className="text-[11px] text-link hover:underline">All deployments <ArrowUpRight className="ml-0.5 inline h-3 w-3" /></button></div><DeploymentTable deployments={deployments.slice(0, 5)} />{!snapshot.lastDeploymentImportAt && <p className="mt-2 text-[10px] text-content-muted">The first provider history import is pending the monitor worker’s initial sync.</p>}</section>
-            <section><div className="mb-2.5"><h2 className="text-sm font-semibold text-content">Known project spend</h2><p className="mt-1 text-[11px] text-content-muted">AI run costs stay unknown until a provider reports them</p></div><div className={`${surface} divide-y divide-divider`}>
-              {snapshot.projects.slice(0, 6).map(project => <div key={project.projectId} className="flex items-center justify-between gap-3 px-4 py-3"><div className="min-w-0"><div className="truncate text-xs font-medium text-content">{project.projectName}</div><div className="mt-1 text-[10px] text-content-muted">AI runs: {currency(project.aiRunCostUsd)} · expenses {currency(project.manualExpenseUsd)}</div></div><span className="flex-shrink-0 text-xs font-semibold tabular-nums text-content">{currency(project.totalKnownUsd)}</span></div>)}
-              {!snapshot.projects.length && <div className="px-4 py-8 text-center text-xs text-content-muted">No project costs recorded yet.</div>}
-            </div></section>
-          </div>
+        {panel === 'overview' && <>
+          {reportError && !report && <div role="alert" className="flex items-start gap-3 rounded-lg border border-status-danger-border bg-status-danger-subtle p-3.5 text-xs text-status-danger"><AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" /><div className="min-w-0"><div className="font-semibold">Service levels could not be measured</div><div className="mt-1 break-words">{reportError}</div></div><button type="button" onClick={() => void load(true)} className="ml-auto flex-shrink-0 rounded px-2 py-1 hover:bg-status-danger/10">Retry</button></div>}
+          {!report && !reportError && <LoadingRows label="Measuring service levels" layout="table" rows={4} />}
+          {report && <ServiceLevelOverview report={report} onDrill={setDrill} />}
         </>}
+
+        {panel === 'improvement' && <>
+          {!report && reportError && <div role="alert" className="rounded-lg border border-status-danger-border bg-status-danger-subtle p-3.5 text-xs text-status-danger">Service levels could not be measured: {reportError}</div>}
+          {!report && !reportError && <LoadingRows label="Measuring service levels" layout="table" rows={4} />}
+          {report && <ImprovementPanel report={report} canManage={canManage} onSaved={() => load(true)} notify={showToast} />}
+        </>}
+
+        {snapshot && report && <Modal isOpen={drill !== null} onClose={() => setDrill(null)} maxWidth="max-w-4xl"
+          title={report.kpis.find(kpi => kpi.id === drill)?.label ?? 'Records'}
+          subtitle={report.kpis.find(kpi => kpi.id === drill)?.formula}>
+          <DrillRecords target={drill} snapshot={snapshot} report={report} />
+        </Modal>}
 
         {snapshot && panel === 'deployments' && <>
           <div className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="text-sm font-semibold text-content">Deployment history</h2><p className="mt-1 text-[11px] text-content-muted">Render and Vercel production and staging releases · provider IDs prevent duplicate imports</p></div><div className="text-[10px] text-content-muted">Last imported {dateTime(snapshot.lastDeploymentImportAt)}</div></div>
