@@ -85,9 +85,6 @@ const STAGE_KIND: Record<NextActionKind, { kind: InboxKind; label: string; tone:
   classify_round: { kind: 'revision', label: 'Revision round', tone: 'accent' },
   accept_final: { kind: 'final', label: 'Final delivery', tone: 'ok' },
   set_stage: { kind: 'stage', label: 'Project stage', tone: 'info' },
-  share_poc: { kind: 'stage', label: 'POC mockup', tone: 'info' },
-  review_poc: { kind: 'stage', label: 'POC mockup', tone: 'info' },
-  start_development: { kind: 'stage', label: 'Project stage', tone: 'info' },
 };
 
 /** A client project whose stage is waiting on someone: the PM to act, or the client. */

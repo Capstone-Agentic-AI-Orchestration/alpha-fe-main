@@ -1,6 +1,6 @@
 import { ApiRequestError, apiService } from '@/shared/services/apiService';
 import { parseConversation, parseConversationRequest, parseConversationRequests } from './projectConversation';
-import { parseStageResult, parseStageSummary, type RevisionClassification, type StageResult, type StageSummary } from './projectStages';
+import { parseStageResult, parseStageSummary, type RevisionClassification, type SettableStage, type StageResult, type StageSummary } from './projectStages';
 import { parseSlaTerms, type SlaTerms } from './projectSla';
 import { parseClientDeliveryFile, parseClientDeliveryManifest, readPmDeliveryFile, type ClientDeliveryFile } from './clientDelivery';
 import { parsePmDeliveryCandidates } from './pmDeliveryCandidates';
@@ -714,19 +714,13 @@ export const pmTicketApi = {
       () => pmTicketApi.getStageOperation(projectId, clientId, body.operationId),
     );
   },
-  setStartingStage(projectId: string, clientId: string, input: { operationId: string; stage: 'poc' | 'development' | 'completed'; revisionsUsed?: number }) {
-    return pmTicketApi.stageCommand(projectId, clientId, 'starting-stage', input);
-  },
-  /** Shares the project's current preview with the client as the next POC mockup version. */
-  publishPoc(projectId: string, clientId: string, input: { operationId: string; note: string }) {
-    return pmTicketApi.stageCommand(projectId, clientId, 'poc', input);
-  },
   /**
-   * The client approved a mockup and the contract was signed in person: development starts, with three revision rounds.
-   * `sla` records the service levels in that contract.
+   * Puts the project in Proof of concept, Development or Completed, forward or back.
+   * `sla`: the service levels in the contract signed in person, recorded when it moves to Development.
+   * `revisionsUsed`: rounds a project that predates stages already used, when it is first set to Development.
    */
-  startDevelopment(projectId: string, clientId: string, input: { operationId: string; sla?: SlaTerms }) {
-    return pmTicketApi.stageCommand(projectId, clientId, 'development/start', input);
+  setStage(projectId: string, clientId: string, input: { operationId: string; stage: SettableStage; revisionsUsed?: number; sla?: SlaTerms }) {
+    return pmTicketApi.stageCommand(projectId, clientId, 'move', input);
   },
   /** The workspace's standard service levels: where the contract SLA form starts. */
   async getSlaDefaults(projectId: string, clientId: string): Promise<SlaTerms> {

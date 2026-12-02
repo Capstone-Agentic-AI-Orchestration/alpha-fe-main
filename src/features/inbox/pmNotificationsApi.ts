@@ -13,7 +13,7 @@ interface PmNoticeBase {
 /**
  * Bell notices for project managers, from the cloud (a desktop relays): a
  * client created their account, or a client acted on a project's stage
- * (sent feedback, asked for new work, answered a POC mockup, accepted the final delivery).
+ * (sent feedback, asked for new work, accepted the final delivery).
  */
 export type PmNotification =
   | (PmNoticeBase & { kind: 'client_account_created'; ticketId: string })

@@ -4,6 +4,7 @@ import { previewDelay, withPreviewLatency } from './previewLatency';
 import type { TicketDocumentsReadApi } from './ticketDocuments';
 import { PREVIEW_SLA_DEFAULTS, previewStage, previewStageEvents, previewStageSummary } from './stagePreviewFixtures';
 import type { SlaTerms } from './projectSla';
+import type { SettableStage } from './projectStages';
 import {
   pmTicketApi,
   type PmRoundLabel,
@@ -220,11 +221,9 @@ const localMethods: Partial<typeof pmTicketApi> = {
   async getProjectConversation() { return { items: [...PREVIEW_CONVERSATION_ITEMS, ...previewStageEvents()],
     clientId: 'preview-northstar', discoverySummaries: PREVIEW_DISCOVERY_SUMMARIES }; },
   async getProjectStage(_projectId: string, clientId: string) { return previewStageSummary('pm', clientId); },
-  async setStartingStage(_projectId: string, _clientId: string, input: { stage: 'poc' | 'development' | 'completed'; revisionsUsed?: number }) {
-    return previewStage.setStartingStage(input);
+  async setStage(_projectId: string, _clientId: string, input: { stage: SettableStage; revisionsUsed?: number; sla?: SlaTerms }) {
+    return previewStage.setStage(input);
   },
-  async publishPoc(_projectId: string, _clientId: string, input: { note: string }) { return previewStage.publishPoc(input.note); },
-  async startDevelopment(_projectId: string, _clientId: string, input: { sla?: SlaTerms }) { return previewStage.startDevelopment(input.sla); },
   async getSlaDefaults() { return PREVIEW_SLA_DEFAULTS; },
   async amendSla(_projectId: string, _clientId: string, input: { sla: SlaTerms }) { return previewStage.amendSla(input.sla); },
   async shareBuild(_projectId: string, _clientId: string, input: { note: string }) { return previewStage.shareBuild(input.note); },

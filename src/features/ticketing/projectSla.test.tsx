@@ -20,7 +20,7 @@ const terms: SlaTerms = {
 const sla = { ...terms, version: 2, effectiveFrom: '2026-11-25T10:00:00Z', recordedAt: '2026-11-25T10:00:00Z' };
 const summary = (extra: Record<string, unknown>) => parseStageSummary({
   stage: 'development', stageLabel: 'Development', revisionLimit: 3, revisionsUsed: 0, version: 1, stageChangedAt: '2026-11-21T10:00:00Z',
-  nextAction: null, contract: null, rounds: [], requests: [], pocMockups: [], final: null, ...extra,
+  nextAction: null, contract: null, rounds: [], requests: [], final: null, ...extra,
 });
 const project: ClientProject = { workspaceId: 'w', projectId: 'p', name: 'Project', updatedAt: '2026-11-20T10:00:00Z', intakeOptionId: 'o', preview: null };
 

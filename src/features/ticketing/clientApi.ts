@@ -448,14 +448,6 @@ export const clientTicketApi = {
   acceptFinal(workspaceId: string, projectId: string, input: { operationId: string; fullName: string; buildHash?: string; rating?: number; ratingComment?: string }) {
     return clientTicketApi.stageCommand(workspaceId, projectId, 'final/accept', { ...input, consent: true });
   },
-  /** Asks for changes to the POC mockup being reviewed. There is no limit. */
-  requestPocChanges(workspaceId: string, projectId: string, pocId: string, input: { operationId: string; note: string }) {
-    return clientTicketApi.stageCommand(workspaceId, projectId, `poc/${pathId(pocId)}/changes`, input);
-  },
-  /** Approves exactly the POC mockup version reviewed. */
-  approvePoc(workspaceId: string, projectId: string, pocId: string, input: { operationId: string; buildHash: string; fullName: string }) {
-    return clientTicketApi.stageCommand(workspaceId, projectId, `poc/${pathId(pocId)}/approve`, { ...input, consent: true });
-  },
   /** Asks for new work outside the contract. It costs additional; the PM answers whether they will do it. */
   requestChange(workspaceId: string, projectId: string, input: { operationId: string; title: string; description: string }) {
     return clientTicketApi.stageCommand(workspaceId, projectId, 'requests', input);

@@ -6,7 +6,7 @@ import { ApiRequestError } from '@/shared/services/apiService';
 import { pmTicketApi, pmTicketDocumentsApi, type PmClientProjectConversation, type PmClientSummary } from './pmApi';
 import { ProjectConversationChat, ProjectConversationView, useConversationJump, type ConversationAbout } from './ProjectConversationView';
 import { PmSelectedTicket, usePmRequestDetail } from './PmRequestContext';
-import { PmConversationRail } from './PmConversationRail';
+import { PmConversationRail, usePmRailCollapsible } from './PmConversationRail';
 import type { TicketDocumentsReadApi } from './ticketDocuments';
 import { canToggleRequest, withUpdatedRequest, type ConversationItem, type ConversationRequest, type ProjectConversationTimeline } from './projectConversation';
 import { REQUEST_TASK_LINKED_EVENT, type LinkedRequestDraft } from './requestTaskLink';
@@ -161,9 +161,11 @@ export function PmClientConversationTab({ api = pmTicketApi, documentsApi = pmTi
   const afterStageWrite = useCallback(() => { void load(true); }, [load]);
   const stage = useProjectStage(projectId && clientId && typeof api.getProjectStage === 'function' ? loadStage : null, afterStageWrite);
   const stageSummary = stage.available && projectId && stage.summary?.clientId === clientId ? stage.summary : null;
+  // The side panel can fold away; remembered on this device. A ticket opened from elsewhere unfolds it.
+  const [panelOpen, setPanelOpen] = usePmRailCollapsible('panel', true);
 
   useEffect(() => { if (focus?.projectId) setProjectId(focus.projectId); }, [focus?.projectId]);
-  useEffect(() => { if (focus?.ticketId) setContextTicketId(focus.ticketId); }, [focus?.ticketId]);
+  useEffect(() => { if (focus?.ticketId) { setContextTicketId(focus.ticketId); setPanelOpen(true); } }, [focus?.ticketId, setPanelOpen]);
 
   useEffect(() => {
     setProjects(null); setProjectsError('');
@@ -232,8 +234,6 @@ export function PmClientConversationTab({ api = pmTicketApi, documentsApi = pmTi
     api, projectId, clientId, summary: stageSummary, busy: stage.busy, actionError: stage.actionError, run: stage.run,
   } : null;
   const stageCard = stageProps ? { ...stageCardText(stageProps.summary), content: <PmStagePanel {...stageProps} /> } : null;
-  // Only once the mockup is approved: what is left before development is signing in person.
-  const inProofOfConcept = stageSummary?.nextAction?.kind === 'start_development';
   const previewShared = client.projects.find(item => item.projectId === projectId)?.previewPublished;
   const inputId = `pm-conversation-${client.key}`;
   const refreshTicket = () => { setContextVersion(value => value + 1); void load(true); };
@@ -255,8 +255,7 @@ export function PmClientConversationTab({ api = pmTicketApi, documentsApi = pmTi
 
   const conversationHeader = <>
     {project && <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-divider px-4 py-3 sm:px-6">
-      {stageSummary && <ProjectStageTracker summary={stageSummary} role="pm" unsetPrompt={false}
-        nextActionControl={inProofOfConcept ? null : undefined} />}
+      {stageSummary && <ProjectStageTracker summary={stageSummary} role="pm" unsetPrompt={false} />}
       <div className="ml-auto min-w-0 text-right">
         <h2 className="truncate text-[14px] font-semibold text-content">{project.projectName}</h2>
         <p className="text-[12px] text-content-muted">Project conversation</p>
@@ -294,6 +293,7 @@ export function PmClientConversationTab({ api = pmTicketApi, documentsApi = pmTi
       conversationHeader={conversationHeader}
       renderRail={({ requestList, requestsTitle }) => <PmConversationRail
         projectName={project?.projectName ?? 'Project'} stage={stageCard} previewShared={previewShared}
+        collapsed={!panelOpen} onCollapsedChange={collapsed => setPanelOpen(!collapsed)}
         ticketsTitle={requestsTitle}
         tickets={requestList}
         selected={contextRequest ? <PmSelectedTicket key={contextRequest.ticketId} api={api} documentsApi={documentsApi}
@@ -308,10 +308,11 @@ export function PmClientConversationTab({ api = pmTicketApi, documentsApi = pmTi
             </Button>}
             {newTaskButton}
           </>} /> : newTaskButton} />}
+      railCollapsed={!panelOpen}
       compactComposer={{ requestingReply, sendOptions }}
       focusTicketId={focus?.ticketId ?? null}
       selectedTicketId={selectedTicketId}
-      onSelectRequest={request => setContextTicketId(request.ticketId)}
+      onSelectRequest={request => { setContextTicketId(request.ticketId); setPanelOpen(true); }}
       inputId={inputId}
     /> : <p className="px-6 py-5 text-[13px] text-content-muted">Loading conversations…</p>}
   </div>;
