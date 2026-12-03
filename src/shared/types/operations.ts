@@ -53,17 +53,18 @@ export interface OperationsTicket {
   response: OperationsTicketSlaMetric; resolution: OperationsTicketSlaMetric;
 }
 
+/** A manually entered project expense. The Operations Center no longer shows costs; kept for the retired expense API methods. */
 export interface OperationsExpense {
   id: string; projectId: string; projectName?: string; description: string; vendor: string | null; category: string;
   workspaceName?: string | null;
   amountUsd: number; recurrence: 'one_off' | 'monthly' | 'annual'; effectiveAt: string; endsAt: string | null;
   createdBy: string; createdAt: string | null;
 }
-export interface OperationsProjectCost {
-  projectId: string; projectName: string; status: string; aiRunCostUsd: number | null; reportedRunCount: number;
+/** A project's delivery date and whether it was met: the Targets view's project rows. */
+export interface OperationsProjectDelivery {
+  projectId: string; projectName: string; status: string;
   workspaceId?: string; workspaceName?: string;
-  unreportedRunCount: number; manualExpenseUsd: number; totalKnownUsd: number; budgetUsd: number | null;
-  expenses: OperationsExpense[]; targetDate: string | null; completedAt: string | null;
+  targetDate: string | null; completedAt: string | null;
   targetPerformance: 'on_track' | 'late' | 'upcoming' | 'unconfigured';
 }
 export interface OperationsMilestone {
@@ -75,10 +76,10 @@ export interface OperationsNotification {
   entityType: 'ops_incident'; entityId: string; eventType: 'opened' | 'resolved';
 }
 export interface OperationsSnapshot {
-  generatedAt: string; summary: OperationsSummary; projects: OperationsProjectCost[]; milestones: OperationsMilestone[];
+  generatedAt: string; summary: OperationsSummary; projects: OperationsProjectDelivery[]; milestones: OperationsMilestone[];
   deployments: OperationsDeployment[]; targets: OperationsTarget[]; incidents: OperationsIncident[];
   ticketPolicies: OperationsTicketPolicy[]; ticketSlaConfigured: boolean; tickets: OperationsTicket[];
-  expenses: OperationsExpense[]; notifications: OperationsNotification[]; lastDeploymentImportAt: string | null;
+  notifications: OperationsNotification[]; lastDeploymentImportAt: string | null;
   /** Every workspace the reader oversees (for the filter), and which one this snapshot covers ('all' or an id). */
   workspaces?: Array<{ id: string; name: string }>; scope?: string;
 }

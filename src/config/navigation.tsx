@@ -157,7 +157,7 @@ export const NAV_ITEMS: NavItem[] = [
   { id: 'skills', label: 'Skills', labels: { pm: 'Integrations', admin: 'Integrations' }, title: 'System Skills & MCP', subtitle: 'Tool registry, bash, browser, & MCP', group: 'configure', section: 'resources', sectionByRole: { pm: 'operations', admin: 'administration' }, icon: BookOpen },
 
   // The sidebar lists its views (features/operations/operationsViews.ts) under an "Operations Center" heading.
-  { id: 'operations', label: 'Operations Center', title: 'Operations Center', subtitle: 'Service levels, requests, uptime, and project costs', group: 'workspace', section: 'operations', icon: Activity },
+  { id: 'operations', label: 'Operations Center', title: 'Operations Center', subtitle: 'Service levels, client requests, projects and live sites', group: 'workspace', section: 'operations', icon: Activity },
 
   { id: 'settings', label: 'Settings', labels: { admin: 'Workspace Settings' }, title: 'Workspace Settings', subtitle: 'Preferences, keys, and autonomy governance', group: 'configure', section: 'settings', sectionByRole: { pm: 'workspace', admin: 'administration' }, icon: Settings }
 ];
