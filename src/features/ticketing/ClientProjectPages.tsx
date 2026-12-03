@@ -50,7 +50,7 @@ export function ClientOverviewPage({ clientName, requests, projects, requestsLoa
   const selectedProject = shownProjects.find(project => clientProjectKey(project) === selectedProjectKey) ?? shownProjects[0] ?? null;
   const latestByProject = useLatestManagerMessages(api, shownProjects, refreshToken);
   const replyIdeas = onOpenProposals ? proposalsNeedingReply : 0;
-  // Projects whose stage waits on the client: review a POC mockup, send feedback on a build, accept the final delivery.
+  // Projects whose stage waits on the client: send feedback on a build, accept the final delivery.
   const stageTurns = projects.filter(project => project.stage?.waitingOn === 'client');
   return <section className="cx-page cx-overview" aria-labelledby="client-overview-title">
     <HomeHero greeting={clientGreeting()} firstName={firstName}

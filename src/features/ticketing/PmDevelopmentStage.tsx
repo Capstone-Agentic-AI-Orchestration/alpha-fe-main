@@ -12,8 +12,8 @@ const label = 'text-[11.5px] font-medium text-content-secondary';
 const CHOICES: RevisionClassification[] = ['revision', 'fix', 'out_of_scope'];
 const CHOICE_HINT: Record<RevisionClassification, string> = {
   revision: 'A change to agreed work. Counts the round.',
-  fix: 'Doesn’t work, or doesn’t match the approved POC mockup. Never counts.',
-  out_of_scope: 'Not in the approved POC mockup: new work outside the contract. Becomes a change request for you to answer.',
+  fix: 'Doesn’t work, or doesn’t match what was agreed in the POC. Never counts.',
+  out_of_scope: 'Not in what was agreed: new work outside the contract. Becomes a change request for you to answer.',
 };
 
 /** Development on the PM side: share builds, label each round's notes, and hand over the final delivery. */

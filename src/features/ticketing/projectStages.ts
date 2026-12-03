@@ -1,9 +1,10 @@
 /**
  * A project's stages in the PM–client conversation: POC → Development →
- * Completed. The POC is a mockup preview the client approves; the development
- * contract is signed in person, outside Alpha; development includes three
- * revision rounds. The server decides every rule and whose turn it is; this
- * module reads its answer strictly and names things for both sides.
+ * Completed. The PM sets the stage, forward or back; the POC is talked through
+ * in the conversation, and the development contract is signed in person,
+ * outside Alpha. Development includes three revision rounds. The server decides
+ * every rule and whose turn it is; this module reads its answer strictly and
+ * names things for both sides.
  */
 
 import { parseProjectSla, type ProjectSla } from './projectSla';
@@ -15,7 +16,6 @@ export type RoundStatus = 'open' | 'submitted' | 'classified' | 'closed';
 export type RevisionClassification = 'revision' | 'fix' | 'out_of_scope';
 /** A change request outside the contract. Alpha takes no payments: the client is reminded it costs extra, and the PM answers. */
 export type RequestStatus = 'open' | 'will_do' | 'wont_do' | 'done';
-export type PocStatus = 'published' | 'changes_requested' | 'superseded' | 'approved';
 /**
  * A verified UAT build pinned to its deployment: exactly what the client was shown.
  * `backends`: the UAT API deployments that were live when it was pinned (empty for a
@@ -26,11 +26,6 @@ export interface PinnedBuild {
   backends: PinnedBackend[] | null;
 }
 export interface PinnedBackend { repository: string; deploymentId: string; commitSha: string; url: string }
-/** A POC mockup version. The approved one is the baseline for development. */
-export interface PocMockup {
-  id: string; number: number; status: PocStatus; note: string; build: PinnedBuild; buildHash: string;
-  publishedAt: string; clientNote: string | null; respondedAt: string | null; approvedName: string | null; approvedAt: string | null;
-}
 
 /** A feature as contracts issued before the POC became a stage marker list it in their scope. */
 export interface PocFeature { title: string; detail: string }
@@ -62,8 +57,7 @@ export interface ChangeRequest {
   requestedBy: 'pm' | 'client'; requestedAt: string; reply: string; answeredAt: string | null; doneAt: string | null;
 }
 export type NextActionKind =
-  | 'set_stage' | 'share_poc' | 'review_poc' | 'start_development'
-  | 'answer_request' | 'share_build' | 'submit_round' | 'classify_round' | 'accept_final';
+  | 'set_stage' | 'answer_request' | 'share_build' | 'submit_round' | 'classify_round' | 'accept_final';
 export interface StageNextAction { who: 'client' | 'pm'; kind: NextActionKind; label: string }
 export interface StageSummary {
   stage: ProjectStage; stageLabel: string; revisionLimit: number; revisionsUsed: number; version: number; stageChangedAt: string;
@@ -71,8 +65,6 @@ export interface StageSummary {
   contract: Contract | null; rounds: RevisionRound[]; requests: ChangeRequest[];
   /** The service levels in the signed contract (latest version); null when none was recorded. */
   sla: ProjectSla | null;
-  /** POC mockup versions, newest first. */
-  pocMockups: PocMockup[];
   final: {
     deliveredAt: string; note: string; acceptedAt: string | null; acceptedName: string | null;
     /** The delivered build and the hash the client's acceptance must send; null for older deliveries. */
@@ -93,6 +85,13 @@ export const STAGE_STEPS: ReadonlyArray<{ stage: Exclude<ProjectStage, 'unset' |
   { stage: 'development', label: 'Development', short: 'Development' },
   { stage: 'completed', label: 'Completed', short: 'Completed' },
 ];
+/** A stage the PM can put the project in. */
+export type SettableStage = (typeof STAGE_STEPS)[number]['stage'];
+/** The stage as the switcher shows it: the old in-app Contract stage reads as the POC; an unset project shows none. */
+export function shownStage(stage: ProjectStage): SettableStage | null {
+  if (stage === 'unset') return null;
+  return stage === 'contract' ? 'poc' : stage;
+}
 
 export type StepState = 'done' | 'current' | 'upcoming';
 /** Each step's state for the tracker. An unset project shows every step as upcoming. */
@@ -134,14 +133,6 @@ export function includedRounds(limit: number): string {
   return limit === 1 ? '1 included revision round is' : `${limit} included revision rounds are`;
 }
 
-/** The POC mockup in play: the newest version that is not superseded. */
-export function currentPoc(summary: Pick<StageSummary, 'pocMockups'>): PocMockup | null {
-  return summary.pocMockups.find(item => item.status !== 'superseded') ?? null;
-}
-/** The approved POC mockup, the baseline for development. */
-export function approvedPoc(summary: Pick<StageSummary, 'pocMockups'>): PocMockup | null {
-  return summary.pocMockups.find(item => item.status === 'approved') ?? null;
-}
 /** The first 7 characters of a commit, as the build's short name. */
 export const shortCommit = (sha: string) => sha.slice(0, 7);
 /** "build abc1234", plus the API build it was shared with when one was recorded: "build abc1234 with API def5678". */
@@ -175,11 +166,11 @@ export function stageEventLine(event: StageEventInfo, author: 'client' | 'pm', r
   switch (event.action) {
     case 'stage_set': return `${who} set the project’s stage to ${STAGE_STEPS.find(step => step.stage === event.stage)?.label ?? 'a new stage'}`;
     case 'development_started': return `${who} started development · The contract was signed in person`;
-    // Events from before the POC became a stage marker and the contract moved offline.
+    // Events from before the stage became a plain setting and the contract moved offline.
     case 'poc_completed': return `${who} moved the project to the contract stage`;
     case 'poc_published': return `${who} shared ${poc} for review`;
     case 'poc_changes_requested': return `${who} asked for changes to ${poc}`;
-    case 'poc_approved': return `${who} approved ${poc}${named} · Next: the contract`;
+    case 'poc_approved': return `${who} approved ${poc}${named}`;
     case 'contract_issued': return `${who} issued the contract for signing`;
     case 'contract_voided': return `${who} withdrew the contract`;
     case 'contract_signed': return `${who} signed the contract${named}`;
@@ -211,13 +202,12 @@ const oneOf = <T extends string>(values: readonly T[]) => (value: unknown): valu
 const STAGES = oneOf<ProjectStage>(['unset', 'poc', 'contract', 'development', 'completed']);
 const CONTRACT_STATUSES = oneOf<ContractStatus>(['draft', 'issued', 'client_signed', 'countersigned', 'void']);
 const ROUND_STATUSES = oneOf<RoundStatus>(['open', 'submitted', 'classified', 'closed']);
-const POC_STATUSES = oneOf<PocStatus>(['published', 'changes_requested', 'superseded', 'approved']);
 const CLASSIFICATIONS = oneOf<RevisionClassification>(['revision', 'fix', 'out_of_scope']);
 const REQUEST_STATUSES = oneOf<RequestStatus>(['open', 'will_do', 'wont_do', 'done']);
-/** Next steps an older server may still name (the written POC and the in-app contract); nothing here acts on them. */
-const LEGACY_ACTIONS = new Set(['publish_poc', 'complete_poc', 'issue_contract', 'sign_contract', 'countersign_contract']);
-const ACTIONS = oneOf<NextActionKind>(['set_stage', 'share_poc', 'review_poc', 'start_development',
-  'answer_request', 'share_build', 'submit_round', 'classify_round', 'accept_final']);
+/** Next steps an older server may still name (POC documents and mockups, the in-app contract); nothing here acts on them. */
+const LEGACY_ACTIONS = new Set(['publish_poc', 'complete_poc', 'share_poc', 'review_poc', 'start_development',
+  'issue_contract', 'sign_contract', 'countersign_contract']);
+const ACTIONS = oneOf<NextActionKind>(['set_stage', 'answer_request', 'share_build', 'submit_round', 'classify_round', 'accept_final']);
 
 function features(value: unknown): PocFeature[] {
   if (!Array.isArray(value)) invalid();
@@ -280,15 +270,6 @@ function parseBackends(value: unknown): PinnedBackend[] {
 /** Older servers send no pinned build. */
 const optionalBuild = (value: unknown): PinnedBuild | null => (value === undefined || value === null ? null : parseBuild(value));
 
-function parseMockup(value: unknown): PocMockup {
-  if (!record(value) || !nonEmpty(value.id) || !int(value.number) || !POC_STATUSES(value.status) || !str(value.note) || !nonEmpty(value.buildHash)
-    || !nonEmpty(value.publishedAt) || !strOrNull(value.clientNote) || !strOrNull(value.respondedAt) || !strOrNull(value.approvedName)
-    || !strOrNull(value.approvedAt)) invalid();
-  return { id: value.id, number: value.number, status: value.status, note: value.note, build: parseBuild(value.build), buildHash: value.buildHash,
-    publishedAt: value.publishedAt, clientNote: value.clientNote, respondedAt: value.respondedAt, approvedName: value.approvedName,
-    approvedAt: value.approvedAt };
-}
-
 function parseRound(value: unknown): RevisionRound {
   if (!record(value) || !nonEmpty(value.id) || !int(value.number) || !ROUND_STATUSES(value.status) || !str(value.buildNote)
     || !strOrNull(value.previewUrl) || !(value.counts === null || typeof value.counts === 'boolean') || typeof value.extra !== 'boolean'
@@ -321,7 +302,7 @@ function parseRequest(value: unknown): ChangeRequest {
 export function parseStageSummary(value: unknown): StageSummary {
   if (!record(value) || !STAGES(value.stage) || !str(value.stageLabel) || !int(value.revisionLimit) || !int(value.revisionsUsed)
     || !int(value.version) || !nonEmpty(value.stageChangedAt) || !Array.isArray(value.rounds)
-    || !Array.isArray(value.requests) || !(value.pocMockups === undefined || Array.isArray(value.pocMockups))) invalid();
+    || !Array.isArray(value.requests)) invalid();
   const action = record(value.nextAction) && LEGACY_ACTIONS.has(value.nextAction.kind as string) ? null : value.nextAction;
   if (action !== null && !(record(action) && (action.who === 'client' || action.who === 'pm') && ACTIONS(action.kind) && str(action.label))) invalid();
   const final = value.final;
@@ -331,7 +312,6 @@ export function parseStageSummary(value: unknown): StageSummary {
     version: value.version, stageChangedAt: value.stageChangedAt,
     nextAction: action ? { who: action.who as 'client' | 'pm', kind: action.kind as NextActionKind, label: action.label as string } : null,
     contract: parseContract(value.contract ?? null), rounds: value.rounds.map(parseRound), requests: value.requests.map(parseRequest),
-    pocMockups: Array.isArray(value.pocMockups) ? value.pocMockups.map(parseMockup) : [],
     sla: parseProjectSla(value.sla),
     final: final ? { deliveredAt: final.deliveredAt as string, note: final.note as string,
       acceptedAt: final.acceptedAt as string | null, acceptedName: final.acceptedName as string | null,

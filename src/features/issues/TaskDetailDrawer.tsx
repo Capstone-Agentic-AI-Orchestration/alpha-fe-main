@@ -140,10 +140,11 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const dependencyTasks = projectTasks.filter(task => dependencies.includes(task.id));
   const scheduleSummary = [
-    issue.dueDate && `Due ${formatDay(issue.dueDate)}`,
+    // Every task needs a due date; one created before it was required says so.
+    issue.dueDate ? `Due ${formatDay(issue.dueDate)}` : 'No due date',
     (issue.plannedStartDate || issue.plannedEndDate) && `Planned ${[issue.plannedStartDate, issue.plannedEndDate].map(day => (day ? formatDay(day) : '…')).join(' – ')}`,
     dependencyTasks.length > 0 && `Waits for ${dependencyTasks.map(task => task.identifier).join(', ')}`
-  ].filter(Boolean).join(' · ') || 'Not scheduled';
+  ].filter(Boolean).join(' · ');
   const setDate = (field: 'dueDate' | 'plannedStartDate' | 'plannedEndDate', value: string) => {
     const patch: Partial<Issue> = {};
     patch[field] = value;
@@ -356,10 +357,11 @@ export const TaskDetailDrawer: React.FC<TaskDetailDrawerProps> = ({
                 <div className="grid grid-cols-3 gap-2">
                   {([['Due', 'dueDate'], ['Planned start', 'plannedStartDate'], ['Planned finish', 'plannedEndDate']] as const).map(([label, field]) => (
                     <label key={field} className="space-y-1 text-[11.5px] text-content-muted">
-                      <span className="block">{label}</span>
+                      <span className="block">{label}{field === 'dueDate' && <span className="text-status-danger" aria-hidden="true"> *</span>}</span>
                       <DatePicker
                         value={issue[field] ?? ''}
                         disabled={!canManageIssues}
+                        required={field === 'dueDate'}
                         onChange={value => setDate(field, value)}
                         buttonClassName="h-8 w-full justify-start border-control bg-well px-2 text-[12px] text-content-secondary disabled:cursor-not-allowed disabled:opacity-60"
                         className="w-full"

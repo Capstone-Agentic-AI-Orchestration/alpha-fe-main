@@ -145,6 +145,25 @@ describe('ProjectConversationView', () => {
     expect(rail).not.toContain('pm-rail-ticket-row');
     expect(rail).not.toContain('Open details');
   });
+
+  it('folds the whole side panel to a strip that gives the conversation the width', () => {
+    const rail = (collapsed: boolean) => view({ role: 'pm', railCollapsed: collapsed,
+      renderRail: ({ requestList, requestsTitle }) => <PmConversationRail projectName="Website" previewShared
+        stage={{ title: 'Stage', content: <p>Stage switcher</p> }} collapsed={collapsed} onCollapsedChange={() => undefined}
+        ticketsTitle={requestsTitle} tickets={requestList} /> });
+    const open = rail(false);
+    expect(open).toContain('lg:grid-cols-[minmax(0,1fr)_clamp(320px,31vw,450px)]');
+    expect(open).toMatch(/aria-expanded="true"[^>]*aria-label="Hide panel"/);
+    expect(open).toContain('Stage switcher');
+    const folded = rail(true);
+    expect(folded).toContain('lg:grid-cols-[minmax(0,1fr)_48px]');
+    expect(folded).toMatch(/aria-expanded="false"[^>]*title="Show panel"/);
+    expect(folded).toContain('Show tickets and details');
+    // Shortcuts to each section; none of the panel's content.
+    for (const label of ['aria-label="Stage"', 'aria-label="Preview"']) expect(folded).toContain(label);
+    expect(folded).not.toContain('Stage switcher');
+    expect(folded).not.toContain('Hide panel');
+  });
 });
 
 describe('ProjectConversationChat', () => {

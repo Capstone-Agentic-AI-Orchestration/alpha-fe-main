@@ -64,7 +64,7 @@ const shortDate = (value: string) => new Date(value).toLocaleDateString(undefine
 /** Up to two initials for a client's avatar. */
 export const clientInitials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map(part => part[0] ?? '').join('').toUpperCase() || '?';
 
-/** The client's projects whose stage waits on the PM (share a POC mockup, review a feedback round, answer a change request…). */
+/** The client's projects whose stage waits on the PM (share a build, review a feedback round, answer a change request…). */
 export const pmStageTurns = (client: PmClientSummary) => client.projects.filter(project => project.stage?.waitingOn === 'pm');
 
 /** A client needs the PM when a request or a project stage waits on them, or a client reply is unread. */

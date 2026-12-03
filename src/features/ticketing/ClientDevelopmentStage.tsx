@@ -65,11 +65,11 @@ function OpenRound({ api, project, summary, busy, readOnly = false, run, round }
       <button type="button" className="ps-button is-primary" disabled={busy} onClick={submit}>
         Send round {summary.revisionsUsed + 1} of {summary.revisionLimit}</button>
       <p className="ps-hint">Sends every change above together. It counts as one revision round; fixes for things that don’t work or don’t match the
-        approved mockup don’t count.</p>
+        agreed concept don’t count.</p>
     </div>}
     {!readOnly && notes.length > 0 && extra && <div className="ps-limit" role="note">
       <p><strong>Your {includedRounds(summary.revisionLimit)} used.</strong> This round is extra and costs additional, billed separately from your contract.
-        {' '}Fixes for things that don’t work or don’t match the approved mockup still don’t count, and aren’t charged.</p>
+        {' '}Fixes for things that don’t work or don’t match the agreed concept still don’t count, and aren’t charged.</p>
       <label className="ps-consent">
         <input type="checkbox" checked={understood} onChange={event => setUnderstood(event.target.checked)} disabled={busy} />
         <span>I understand this extra round costs additional.</span>

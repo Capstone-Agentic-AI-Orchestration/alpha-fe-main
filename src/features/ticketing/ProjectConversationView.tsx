@@ -217,6 +217,8 @@ export interface ProjectConversationViewProps extends Omit<ProjectConversationCh
    * PM: renders the ticket picker and the selected ticket context beside the chat.
    */
   renderRail?: (parts: { requestList: ReactNode; requestsTitle: string }) => ReactNode;
+  /** PM: the side panel is folded to a slim strip; the conversation takes the width. */
+  railCollapsed?: boolean;
 }
 
 /**
@@ -225,7 +227,8 @@ export interface ProjectConversationViewProps extends Omit<ProjectConversationCh
  */
 export function ProjectConversationView(props: Readonly<ProjectConversationViewProps>) {
   const { role, projectName, requests, busy = false, writesAvailable = true, onToggleDone, onCreateRequest, conversationHeader,
-    renderRequestActions, focusTicketId = null, selectedTicketId = null, onSelectRequest, panelTabs, requestForm, initialPanelId = 'requests', renderRail } = props;
+    renderRequestActions, focusTicketId = null, selectedTicketId = null, onSelectRequest, panelTabs, requestForm, initialPanelId = 'requests', renderRail,
+    railCollapsed = false } = props;
   const [panel, setPanel] = useState(initialPanelId);
   useEffect(() => { setPanel(initialPanelId); }, [initialPanelId]);
   const tabsId = useId();
@@ -265,7 +268,8 @@ export function ProjectConversationView(props: Readonly<ProjectConversationViewP
     if (requests) requestList = requests.length > 0
       ? <ConversationTicketPicker requests={requests} selectedTicketId={selectedTicketId} focusTicketId={focusTicketId} onSelect={selectRequest} />
       : <p className="pm-rail-note">No tickets for this project yet.</p>;
-    return <div className="grid min-h-0 min-w-0 flex-none grid-cols-1 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_clamp(320px,31vw,450px)]">
+    return <div className={'grid min-h-0 min-w-0 flex-none grid-cols-1 transition-[grid-template-columns] duration-150 ease-out motion-reduce:transition-none lg:flex-1 '
+      + (railCollapsed ? 'lg:grid-cols-[minmax(0,1fr)_48px]' : 'lg:grid-cols-[minmax(0,1fr)_clamp(320px,31vw,450px)]')}>
       {chat}
       {renderRail({ requestList, requestsTitle })}
     </div>;

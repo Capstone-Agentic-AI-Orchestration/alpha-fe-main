@@ -172,7 +172,8 @@ describe('Task details', () => {
   it('folds dates and dependencies into one Schedule row', () => {
     const html = render('todo', false);
     expect(html).toContain('Schedule');
-    expect(html).toContain('Not scheduled');
+    // A task from before due dates were required says it has none.
+    expect(html).toContain('No due date');
     expect(html).not.toContain('Planned start');
     expect(html).not.toContain('Select tasks that need to finish');
   });

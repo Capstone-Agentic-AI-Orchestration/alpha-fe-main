@@ -821,7 +821,20 @@
 .pm-rail-card.is-collapsible:not(.is-open) .pm-rail-card__chevron { transform: rotate(-90deg); }
 .pm-rail-card__body { min-width: 0; }
 .pm-rail-tickets { display: grid; flex: none; gap: 10px; min-width: 0; }
-.pm-rail-tickets > h2 { padding: 2px 0 0; }
+.pm-rail-tickets__head { display: flex; min-width: 0; align-items: center; gap: 8px; }
+.pm-rail-tickets__head > h2 { flex: 1; min-width: 0; padding: 2px 0 0; }
+/* Folding the whole panel: a hide button beside Tickets; folded, one row (stacked layout) or a slim strip of shortcuts (side layout). */
+.pm-rail-toggle { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 8px; min-width: 32px; height: 32px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: rgb(var(--ui-text-secondary)); font: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer; }
+.pm-rail-toggle:hover { background: rgb(var(--ui-raised)); color: rgb(var(--ui-text-primary)); }
+.pm-rail-toggle:focus-visible { outline: 2px solid rgb(var(--ui-focus)); outline-offset: 1px; }
+.pm-rail.is-collapsed { flex-direction: row; align-items: center; gap: 8px; padding: 8px 16px; }
+.pm-rail-strip { display: none; }
+@media (min-width: 1024px) {
+  .pm-rail.is-collapsed { flex-direction: column; gap: 6px; padding: 12px 8px; }
+  .pm-rail.is-collapsed .pm-rail-toggle { width: 32px; padding: 0; }
+  .pm-rail-toggle__text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .pm-rail-strip { display: flex; flex-direction: column; gap: 4px; padding-top: 6px; border-top: 1px solid rgb(var(--ui-divider)); }
+}
 .pm-rail-card.is-nested { gap: 12px; padding: 12px 0; border: 0; border-top: 1px solid rgb(var(--ui-divider)); border-radius: 0; background: transparent; }
 .pm-rail-card.is-nested:last-child { padding-bottom: 0; }
 .pm-rail-card.is-nested .pm-rail-card__body { overflow-wrap: anywhere; }
