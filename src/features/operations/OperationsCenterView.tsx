@@ -5,7 +5,7 @@ import {
   ExternalLink, Globe2, RefreshCw, Rocket, Save, Server, ShieldCheck,
   Trash2, XCircle
 } from 'lucide-react';
-import { useApp } from '@/app/AppContext';
+import { useApp, useTabSessionState } from '@/app/AppContext';
 import { DatePicker } from '@/shared/components/ui/date-picker';
 import { apiService } from '@/shared/services/apiService';
 import { Modal } from '@/shared/components/Modal';
@@ -15,23 +15,14 @@ import { ProjectLevels } from './ProjectLevels';
 import { RequestMonitor } from './RequestMonitor';
 import { dateTime, priorityLabel, SlaMetricCell, slaSourceLabel, StatePill } from './slaCells';
 import { useOperationsData } from './useOperationsData';
+import { OPERATIONS_VIEW_KEY, OPERATIONS_VIEWS, operationsViewOf, type OperationsView } from './operationsViews';
 import type {
   KpiId, OperationsDeployment, OperationsExpense, OperationsIncident, OperationsSnapshot, OperationsTarget,
   OperationsTicket, OperationsTicketPolicy, ServiceLevelReport, TicketPriority
 } from '@/shared/types/operations';
 
-type Panel = 'overview' | 'requests' | 'projects' | 'sites' | 'improvement' | 'costs' | 'targets';
-const panels: Array<{ id: Panel; label: string }> = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'requests', label: 'Requests' },
-  { id: 'projects', label: 'Projects' },
-  { id: 'sites', label: 'Live sites & releases' },
-  { id: 'improvement', label: 'Improvement' },
-  { id: 'costs', label: 'Costs' },
-  { id: 'targets', label: 'Targets' },
-];
-/** Views sized to the window on a desktop or projector (the `fit` screen); the rest scroll. */
-const FITS = new Set<Panel>(['overview', 'requests', 'projects']);
+/** Views sized to the window on a desktop or projector (the `fit:` variant); the rest scroll. */
+const FITS = new Set<OperationsView>(['overview', 'requests', 'projects']);
 /** Metrics with records behind them, listed in their detail view. */
 const WITH_RECORDS = new Set<KpiId>(['availability', 'sla_breaches', 'at_risk_tickets', 'milestone_on_time', 'mtrs_minutes', 'change_success',
   'response_compliance', 'resolution_compliance']);
@@ -225,18 +216,20 @@ function ReportGate({ report, error, label, onRetry, children }: Readonly<{ repo
   return <LoadingRows label={label} layout="table" rows={4} />;
 }
 
-/** Title, scope, live status, workspace filter, refresh and the view tabs. */
-function OperationsHeader({ scopeName, live, workspaces, workspace, onWorkspace, refreshing, onRefresh, panel, onPanel }: Readonly<{
+/** The view's name, scope, live status, workspace filter and refresh. The views themselves are listed in the left panel. */
+function OperationsHeader({ scopeName, live, workspaces, workspace, onWorkspace, refreshing, onRefresh, panel }: Readonly<{
   scopeName: string; live: boolean; workspaces: Array<{ id: string; name: string }>; workspace: string; onWorkspace: (id: string) => void;
-  refreshing: boolean; onRefresh: () => void; panel: Panel; onPanel: (panel: Panel) => void;
+  refreshing: boolean; onRefresh: () => void; panel: OperationsView;
 }>) {
   const many = workspaces.length > 1;
+  const view = OPERATIONS_VIEWS.find(item => item.id === panel) ?? OPERATIONS_VIEWS[0];
+  const ViewIcon = view.icon;
   return (
-  <header className="shrink-0 bg-canvas px-5 pt-4 lg:px-7">
+  <header className="shrink-0 border-b border-divider bg-canvas px-5 py-3 lg:px-7">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex min-w-0 items-center gap-3">
-        <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-surface-raised text-content-secondary"><Activity className="h-4 w-4" /></span>
-        <div className="min-w-0"><div className="flex flex-wrap items-center gap-x-2 gap-y-1"><h1 className="text-base font-semibold tracking-tight text-content">Operations Center</h1><span className="rounded bg-surface-raised px-1.5 py-0.5 text-[9px] text-content-muted">ADMIN</span></div><p className="mt-0.5 truncate text-[11px] text-content-muted">{scopeName} · Service levels, client requests, live sites, releases and costs</p></div>
+        <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-surface-raised text-content-secondary"><ViewIcon className="h-4 w-4" /></span>
+        <div className="min-w-0"><div className="flex flex-wrap items-center gap-x-2 gap-y-1"><h1 className="text-base font-semibold tracking-tight text-content">{view.label}</h1><span className="rounded bg-surface-raised px-1.5 py-0.5 text-[9px] text-content-muted">ADMIN</span></div><p className="mt-0.5 truncate text-[11px] text-content-muted">Operations Center · {scopeName}</p></div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <span className={`inline-flex items-center gap-1.5 text-[11px] ${live ? 'text-status-success' : 'text-content-muted'}`} title={live ? 'Changes to requests, tasks, stages and outages appear within seconds.' : 'Refreshes every minute.'}>
@@ -251,16 +244,15 @@ function OperationsHeader({ scopeName, live, workspaces, workspace, onWorkspace,
         </button>
       </div>
     </div>
-    <nav aria-label="Operations views" className="mt-3 flex gap-1 overflow-x-auto border-b border-divider">
-      {panels.map(item => <button key={item.id} type="button" aria-current={panel === item.id ? 'page' : undefined} onClick={() => onPanel(item.id)} className={`flex-shrink-0 border-b-2 px-3 py-2 text-xs transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-focus ${panel === item.id ? 'border-action font-medium text-content' : 'border-transparent text-content-muted hover:text-content'}`}>{item.label}</button>)}
-    </nav>
   </header>
   );
 }
 
 export const OperationsCenterView: React.FC = () => {
   const { role, can, showToast } = useApp();
-  const [panel, setPanel] = useState<Panel>('overview');
+  // The left panel picks the view; the overview's "View all" links move to Requests and Projects.
+  const [storedView, setPanel] = useTabSessionState<OperationsView>(OPERATIONS_VIEW_KEY, 'overview');
+  const panel = operationsViewOf(storedView);
   // 'all' or one workspace id: the Operations Center covers every workspace its reader oversees.
   const [workspace, setWorkspace] = useState('all');
   const [saving, setSaving] = useState(false);
@@ -360,7 +352,7 @@ export const OperationsCenterView: React.FC = () => {
   return (
     <div className="flex h-full flex-col bg-canvas text-content-secondary select-none">
       <OperationsHeader scopeName={scopeName} live={live} workspaces={snapshot?.workspaces ?? []} workspace={workspace} onWorkspace={setWorkspace}
-        refreshing={refreshing} onRefresh={() => void load(true, true)} panel={panel} onPanel={setPanel} />
+        refreshing={refreshing} onRefresh={() => void load(true, true)} panel={panel} />
 
       <main className={`min-h-0 flex-1 overflow-y-auto px-5 py-4 lg:px-7 ${fits ? 'flex flex-col gap-3 fit:overflow-hidden' : 'space-y-5'}`}>
         {error && <div role="alert" className="flex items-start gap-3 rounded-lg border border-status-danger-border bg-status-danger-subtle p-3.5 text-xs text-status-danger"><AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" /><div className="min-w-0"><div className="font-semibold">Operations data could not be loaded</div><div className="mt-1 break-words">{error}</div></div><button type="button" onClick={() => void load()} className="ml-auto flex-shrink-0 rounded px-2 py-1 hover:bg-status-danger/10">Retry</button></div>}

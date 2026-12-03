@@ -78,7 +78,7 @@ export const NAV_SECTIONS: NavSection[] = [
   { id: 'documents', label: 'Documents' },
   { id: 'automation', label: 'Automation' },
   { id: 'resources', label: 'Resources' },
-  { id: 'operations', label: 'Operations' },
+  { id: 'operations', label: 'Operations', labels: { admin: 'Operations Center' } },
   { id: 'insights', label: 'Insights' },
   { id: 'workspace', label: 'Workspace' },
   { id: 'administration', label: 'Administration' },
@@ -90,7 +90,8 @@ const ROLE_SECTION_ORDER: Record<UserRole, SectionId[]> = {
   dev: ['attention', 'build', 'my_work', 'automation', 'resources', 'communication', 'insights', 'settings'],
   // The PM sees the people and projects first, with incoming inquiries and project requests grouped separately.
   pm: ['attention', 'build', 'portal', 'clients', 'projects', 'requests', 'delivery', 'collaboration', 'automation', 'resources', 'operations', 'insights', 'workspace'],
-  admin: ['attention', 'build', 'portal', 'delivery', 'collaboration', 'automation', 'resources', 'operations', 'insights', 'administration']
+  // The admin's work is the Operations Center, so its views lead the menu.
+  admin: ['operations', 'attention', 'build', 'portal', 'delivery', 'collaboration', 'automation', 'resources', 'insights', 'administration']
 };
 
 export interface NavItem {
@@ -155,7 +156,8 @@ export const NAV_ITEMS: NavItem[] = [
   { id: 'agents', label: 'Agents', labels: { dev: 'Agent Directory' }, title: 'Agent Studio', subtitle: 'Manage personas, models, and autonomy', group: 'configure', section: 'resources', icon: Bot },
   { id: 'skills', label: 'Skills', labels: { pm: 'Integrations', admin: 'Integrations' }, title: 'System Skills & MCP', subtitle: 'Tool registry, bash, browser, & MCP', group: 'configure', section: 'resources', sectionByRole: { pm: 'operations', admin: 'administration' }, icon: BookOpen },
 
-  { id: 'operations', label: 'Operations Center', title: 'Operations Center', subtitle: 'Service levels, requests, uptime, and project costs', group: 'workspace', section: 'administration', icon: Activity },
+  // The sidebar lists its views (features/operations/operationsViews.ts) under an "Operations Center" heading.
+  { id: 'operations', label: 'Operations Center', title: 'Operations Center', subtitle: 'Service levels, requests, uptime, and project costs', group: 'workspace', section: 'operations', icon: Activity },
 
   { id: 'settings', label: 'Settings', labels: { admin: 'Workspace Settings' }, title: 'Workspace Settings', subtitle: 'Preferences, keys, and autonomy governance', group: 'configure', section: 'settings', sectionByRole: { pm: 'workspace', admin: 'administration' }, icon: Settings }
 ];
