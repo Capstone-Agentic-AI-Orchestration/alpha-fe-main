@@ -84,7 +84,7 @@ function Targets({ kpis, canManage, onSaved, notify }: Readonly<{ kpis: KpiValue
   };
   return <section aria-labelledby="targets-heading">
     <h2 id="targets-heading" className="text-sm font-semibold text-content">Targets and gaps</h2>
-    <p className="mt-1 text-[11px] text-content-muted">Where each metric should be. Leave a target empty to use the agreed or default value shown.</p>
+    <p className="mt-1 text-[11px] text-content-muted">Where each metric should be, for every workspace. Leave a target empty to use the agreed or default value shown.</p>
     <div className="mt-3 overflow-x-auto">
       <table className="w-full min-w-[640px] text-left text-xs">
         <thead className="text-[10.5px] text-content-muted"><tr className="border-b border-divider">

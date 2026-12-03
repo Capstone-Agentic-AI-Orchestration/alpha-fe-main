@@ -22,7 +22,7 @@ const existing: Record<UserRole, NavigationTab[]> = {
   client: ['portal', 'intake', 'settings'],
   dev: ['issues', 'projects', 'agents', 'skills', 'chat', 'settings'],
   pm: ['clients', 'inquiries', 'projects', 'issues', 'chat', 'agents', 'skills', 'settings'],
-  admin: ['issues', 'projects', 'chat', 'agents', 'skills', 'analytics', 'operations', 'settings'],
+  admin: ['operations', 'chat', 'agents', 'skills', 'settings'],
 };
 /**
  * Existing sidebar ordering differs from ROLE_NAV; preserve it independently.
@@ -32,7 +32,7 @@ const existingVisible: Record<UserRole, NavigationTab[]> = {
   client: ['portal', 'intake', 'settings'],
   dev: ['chat', 'issues', 'projects', 'agents', 'skills', 'settings'],
   pm: ['chat', 'clients', 'issues', 'projects', 'inquiries', 'agents', 'skills', 'settings'],
-  admin: ['chat', 'issues', 'projects', 'agents', 'skills', 'analytics', 'operations', 'settings'],
+  admin: ['chat', 'agents', 'skills', 'operations', 'settings'],
 };
 /** PMs start with their clients; the project conversation owns each project's tickets. */
 const landing = (role: UserRole) => withoutHiddenChat(existing[role])[0];
@@ -43,6 +43,13 @@ describe('existing navigation compatibility', () => {
     expect(tasks?.labels).toMatchObject({ pm: 'All Tasks', admin: 'All Tasks' });
   });
   it('places the Operations Center in Administration for admins only', () => {
+    for (const desktopApp of [true, false]) {
+      // Admins oversee service levels: no task board, project list or Delivery Health, and they land on the Operations Center.
+      for (const gone of ['issues', 'projects', 'analytics'] as const) expect(roleNav(desktopApp).admin).not.toContain(gone);
+      expect(runtimeLandingTab('admin', desktopApp)).toBe('operations');
+    }
+    expect(runtimeSectionsFor('admin', false).flatMap(group => group.items.map(item => item.id))).toEqual(['operations', 'settings']);
+    for (const role of ['dev', 'pm'] as const) expect(ROLE_NAV[role]).toEqual(expect.arrayContaining(['issues', 'projects']));
     const operations = NAV_ITEMS.find(item => item.id === 'operations');
     expect(operations).toMatchObject({ id: 'operations', title: 'Operations Center', section: 'administration' });
     expect(ROLE_NAV.admin).toContain('operations');

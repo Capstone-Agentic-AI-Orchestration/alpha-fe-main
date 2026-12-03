@@ -74,9 +74,11 @@ export function gapLabel(kpi: Pick<KpiValue, 'gap' | 'unit' | 'value' | 'target'
 /** Why a metric has no value yet: the data it needs. */
 export const EMPTY_HINT: Record<string, string> = {
   availability: 'Starts once a production service is hosted and monitored.',
-  response_compliance: 'Needs SLA targets and tickets answered in the last 30 days.',
-  resolution_compliance: 'Needs SLA targets and tickets closed in the last 30 days.',
-  first_response_minutes: 'Needs tickets answered in the last 30 days.',
+  response_compliance: 'Needs client requests answered in the last 30 days.',
+  resolution_compliance: 'Needs client requests closed or marked done in the last 30 days.',
+  sla_breaches: 'Needs client requests with a priority.',
+  at_risk_tickets: 'Needs client requests with a priority.',
+  first_response_minutes: 'Needs client requests answered in the last 30 days.',
   milestone_on_time: 'Needs milestones completed in the last 30 days.',
   sla_attainment: 'Needs projects with service levels recorded in their contract.',
   csat: 'Needs clients to rate a final delivery.',
@@ -84,5 +86,6 @@ export const EMPTY_HINT: Record<string, string> = {
   change_success: 'Needs finished production deployments.',
   uat_first_pass: 'Needs a reviewed first UAT round.',
   revision_rounds: 'Needs projects in development.',
-  backlog_age_days: 'No open tickets.',
+  backlog_age_days: 'No open client requests.',
+  task_on_time: 'Needs tasks with a due date finished in the last 30 days.',
 };

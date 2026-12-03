@@ -104,7 +104,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const unifiedChat = can('manage_chat') && visibleTabs.includes('chat');
   const shortcutModifier = navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl+';
   const chatStorageKey = projectChatStorageKey(identity?.login ?? currentUser.id, activeWorkspaceId);
-  const canManageIssues = can('manage_issues');
+  // New task belongs with the Tasks board: a role without it (admins) does not create tasks from the menu.
+  const canManageIssues = can('manage_issues') && visibleTabs.includes('issues');
   const labelFor = (tab: NavigationTab) => navLabel(tab, role);
   // Navigation and RBAC share one source of truth. A newly added tab cannot
   // become an orphaned page because the sidebar is now derived from the role's
@@ -297,6 +298,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     {workspace.name.slice(0, 1).toUpperCase()}
                   </span>
                   <span className="min-w-0 flex-1 truncate">{workspace.name}</span>
+                  {/* The role here decides the menu: an admin in one workspace may be a project manager in another. */}
+                  <span className="flex-shrink-0 text-[11px] text-content-muted">{ROLE_LABEL[workspace.role]}</span>
                   {workspace.id === activeWorkspace?.id && <Check className="h-3.5 w-3.5 text-link" />}
                 </button>
               ))}

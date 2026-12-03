@@ -90,7 +90,7 @@ const ROLE_SECTION_ORDER: Record<UserRole, SectionId[]> = {
   dev: ['attention', 'build', 'my_work', 'automation', 'resources', 'communication', 'insights', 'settings'],
   // The PM sees the people and projects first, with incoming inquiries and project requests grouped separately.
   pm: ['attention', 'build', 'portal', 'clients', 'projects', 'requests', 'delivery', 'collaboration', 'automation', 'resources', 'operations', 'insights', 'workspace'],
-  admin: ['attention', 'build', 'portal', 'projects', 'delivery', 'collaboration', 'automation', 'resources', 'operations', 'insights', 'administration']
+  admin: ['attention', 'build', 'portal', 'delivery', 'collaboration', 'automation', 'resources', 'operations', 'insights', 'administration']
 };
 
 export interface NavItem {
@@ -153,11 +153,9 @@ export const NAV_ITEMS: NavItem[] = [
   { id: 'projects', label: 'Projects', labels: { dev: 'Projects', pm: 'All Projects', admin: 'All Projects' }, title: 'Projects & Milestones', subtitle: 'Project roadmap & deliverable progress', group: 'workspace', section: 'my_work', sectionByRole: { pm: 'projects', admin: 'projects' }, icon: FolderKanban },
 
   { id: 'agents', label: 'Agents', labels: { dev: 'Agent Directory' }, title: 'Agent Studio', subtitle: 'Manage personas, models, and autonomy', group: 'configure', section: 'resources', icon: Bot },
-  { id: 'skills', label: 'Skills', labels: { pm: 'Integrations', admin: 'Integrations' }, title: 'System Skills & MCP', subtitle: 'Tool registry, bash, browser, & MCP', group: 'configure', section: 'resources', sectionByRole: { pm: 'operations', admin: 'operations' }, icon: BookOpen },
+  { id: 'skills', label: 'Skills', labels: { pm: 'Integrations', admin: 'Integrations' }, title: 'System Skills & MCP', subtitle: 'Tool registry, bash, browser, & MCP', group: 'configure', section: 'resources', sectionByRole: { pm: 'operations', admin: 'administration' }, icon: BookOpen },
 
-  { id: 'analytics', label: 'Analytics', labels: { admin: 'Delivery Health' }, title: 'Operational Analytics', subtitle: 'Run health, delivery activity, and performance', group: 'workspace', section: 'insights', icon: BarChart3 },
-
-  { id: 'operations', label: 'Operations', title: 'Operations Center', subtitle: 'Deployments, uptime, SLAs, and project costs', group: 'workspace', section: 'administration', icon: Activity },
+  { id: 'operations', label: 'Operations Center', title: 'Operations Center', subtitle: 'Service levels, requests, uptime, and project costs', group: 'workspace', section: 'administration', icon: Activity },
 
   { id: 'settings', label: 'Settings', labels: { admin: 'Workspace Settings' }, title: 'Workspace Settings', subtitle: 'Preferences, keys, and autonomy governance', group: 'configure', section: 'settings', sectionByRole: { pm: 'workspace', admin: 'administration' }, icon: Settings }
 ];
@@ -172,7 +170,9 @@ export const ARCHIVED_NAV_ITEMS: NavItem[] = [
   { id: 'inbox', label: 'Inbox', title: 'Inbox', subtitle: 'Everything clients and prospects have asked for', group: 'workspace', section: 'requests', icon: Mail },
   { id: 'attention', label: 'Needs your attention', title: 'Needs your attention', subtitle: 'Everything waiting on you, across projects', group: 'primary', section: 'attention', icon: BellRing },
   { id: 'documents', label: 'Specifications', labels: { client: 'Shared Documents' }, title: 'Specifications', subtitle: 'Requirement documents & acceptance criteria', group: 'workspace', section: 'communication', sectionByRole: { client: 'documents' }, icon: FileText },
-  { id: 'deployments', label: 'CI/CD Platform', labels: { dev: 'CI/CD & Deployments', pm: 'Deployments', admin: 'Deployments' }, title: 'CI/CD Platform', subtitle: 'Release pipelines & preview builds', group: 'workspace', section: 'my_work', sectionByRole: { pm: 'operations', admin: 'operations' }, icon: Rocket }
+  { id: 'deployments', label: 'CI/CD Platform', labels: { dev: 'CI/CD & Deployments', pm: 'Deployments', admin: 'Deployments' }, title: 'CI/CD Platform', subtitle: 'Release pipelines & preview builds', group: 'workspace', section: 'my_work', sectionByRole: { pm: 'operations', admin: 'operations' }, icon: Rocket },
+  // Delivery Health (agent run statistics and AI usage): the Operations Center is the admin's view.
+  { id: 'analytics', label: 'Analytics', labels: { admin: 'Delivery Health' }, title: 'Operational Analytics', subtitle: 'Run health, delivery activity, and performance', group: 'workspace', section: 'insights', icon: BarChart3 }
 ];
 
 const BY_ID = new Map(NAV_ITEMS.map(item => [item.id, item]));
@@ -218,10 +218,8 @@ const ROLE_NAV_ALL: Record<UserRole, NavigationTab[]> = {
     'clients', 'inquiries', 'projects', 'issues',
     'chat', 'agents', 'skills', 'settings'
   ],
-  admin: [
-    'issues', 'projects',
-    'chat', 'agents', 'skills', 'analytics', 'operations', 'settings'
-  ]
+  // Admins oversee service levels across workspaces; tasks and projects are worked on by PMs and developers.
+  admin: ['operations', 'chat', 'agents', 'skills', 'settings']
 };
 
 /**

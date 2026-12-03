@@ -1,5 +1,5 @@
 import { LoadingRows, Skeleton } from '@/shared/components/ui/skeleton';
-import React, { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import React, { FormEvent, useEffect, useMemo, useState } from 'react';
 import {
   Activity, AlertTriangle, CalendarClock, CheckCircle2, Clock3, DollarSign,
   ExternalLink, Globe2, RefreshCw, Rocket, Save, Server, ShieldCheck,
@@ -11,9 +11,12 @@ import { apiService } from '@/shared/services/apiService';
 import { Modal } from '@/shared/components/Modal';
 import { ImprovementPanel } from './ImprovementPanel';
 import { ServiceLevelOverview, type DrillTarget } from './ServiceLevelOverview';
+import { RequestMonitor } from './RequestMonitor';
+import { dateTime, SlaMetricCell, slaSourceLabel, StatePill } from './slaCells';
+import { useOperationsData } from './useOperationsData';
 import type {
   OperationsDeployment, OperationsExpense, OperationsIncident, OperationsSnapshot, OperationsTarget,
-  OperationsTicket, OperationsTicketPolicy, ServiceLevelReport, TicketPriority, TicketSlaState
+  OperationsTicket, OperationsTicketPolicy, ServiceLevelReport, TicketPriority
 } from '@/shared/types/operations';
 
 type Panel = 'overview' | 'improvement' | 'deployments' | 'uptime' | 'costs';
@@ -33,47 +36,18 @@ function currency(value: number | null): string {
   return new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD', maximumFractionDigits: 2 }).format(value);
 }
 
-function dateTime(value: string | null | undefined): string {
-  if (!value) return '—';
-  const time = new Date(value);
-  return Number.isNaN(time.getTime()) ? '—' : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(time);
-}
-
 function dateOnly(value: string | null | undefined): string {
   if (!value) return 'Not set';
   const time = new Date(`${value.slice(0, 10)}T00:00:00`);
   return Number.isNaN(time.getTime()) ? value : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(time);
 }
 
-function compactDuration(minutes: number | null): string {
-  if (minutes === null) return '—';
-  if (minutes < 60) return `${minutes}m`;
-  const hours = Math.floor(minutes / 60);
-  const days = Math.floor(hours / 24);
-  return days ? `${days}d ${hours % 24}h` : `${hours}h ${minutes % 60}m`;
-}
-
-function StatePill({ state, children }: { state: string; children?: React.ReactNode }) {
-  const style = state === 'breached' || state === 'late'
-    ? 'bg-status-danger-subtle text-status-danger border-status-danger-border'
-    : state === 'at_risk'
-      ? 'bg-status-warning-subtle text-status-warning border-status-warning-border'
-      : state === 'met' || state === 'on_track'
-        ? 'bg-status-success-subtle text-status-success border-status-success-border'
-        : state === 'upcoming'
-          ? 'bg-surface-raised text-content-secondary border-divider'
-          : 'bg-surface-raised text-content-muted border-divider';
-  const label = children ?? state.replace(/_/g, ' ');
-  return <span className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[10px] font-medium capitalize ${style}`}>
-    {state === 'breached' || state === 'late' ? <XCircle className="h-3 w-3" /> : state === 'met' || state === 'on_track' ? <CheckCircle2 className="h-3 w-3" /> : null}
-    {label}
-  </span>;
-}
-
 function deploymentState(status: string): { label: string; tone: string; icon: React.ReactNode } {
   const value = status.toLowerCase();
   if (['live', 'ready', 'success', 'succeeded', 'deployed', 'completed'].includes(value)) return { label: 'Ready', tone: 'text-status-success', icon: <CheckCircle2 className="h-3.5 w-3.5" /> };
-  if (['failed', 'failure', 'canceled', 'cancelled', 'build_failed', 'deactivated'].includes(value)) return { label: 'Failed', tone: 'text-status-danger', icon: <XCircle className="h-3.5 w-3.5" /> };
+  // Vercel deactivates a deployment when a newer one replaces it: not a failure.
+  if (value === 'deactivated') return { label: 'Replaced', tone: 'text-content-muted', icon: <CheckCircle2 className="h-3.5 w-3.5" /> };
+  if (['failed', 'failure', 'canceled', 'cancelled', 'build_failed'].includes(value)) return { label: 'Failed', tone: 'text-status-danger', icon: <XCircle className="h-3.5 w-3.5" /> };
   return { label: status.replace(/_/g, ' '), tone: 'text-status-warning', icon: <Clock3 className="h-3.5 w-3.5" /> };
 }
 
@@ -91,7 +65,7 @@ function uptimeTone(value: number | null, target: number | null): string {
 
 
 const TargetRow: React.FC<{ target: OperationsTarget; targetPercent: number }> = ({ target, targetPercent }) => {
-  const recent = target.recentSamples.slice(-36);
+  const recent = (target.recentSamples ?? []).slice(-36);
   return (
     <div className="grid gap-3 border-b border-divider px-4 py-3.5 last:border-0 lg:grid-cols-[minmax(220px,1.35fr)_minmax(170px,1fr)_140px_105px] lg:items-center">
       <div className="min-w-0">
@@ -149,11 +123,11 @@ function IncidentList({ incidents }: { incidents: OperationsIncident[] }) {
   </div>;
 }
 
-const SlaMetricCell: React.FC<{ state: TicketSlaState; elapsed: number | null; target: number | null }> = ({ state, elapsed, target }) => (
-  <div className="flex flex-wrap items-center gap-2"><StatePill state={state} />
-    <span className="text-[10px] tabular-nums text-content-secondary">{compactDuration(elapsed)}{target ? ` / ${compactDuration(target)}` : ''}</span>
-  </div>
-);
+/** "Default 480" for a priority still on the default targets; "Not set" for one without any. */
+function defaultPlaceholder(policies: OperationsTicketPolicy[], priority: TicketPriority, field: 'responseMinutes' | 'resolutionMinutes'): string {
+  const policy = policies.find(item => item.priority === priority && item.isDefault);
+  return policy ? `Default ${policy[field]}` : 'Not set';
+}
 
 const TicketSlaTable: React.FC<{
   tickets: OperationsTicket[];
@@ -168,9 +142,9 @@ const TicketSlaTable: React.FC<{
     {!policies.length && <div className="border-b border-divider bg-surface-raised/60 px-4 py-3 text-xs text-content-muted">Ticket targets have not been configured. Add response and resolution targets by priority to start SLA reporting.</div>}
     {tickets.length ? tickets.map(ticket => <div key={ticket.id} className="grid gap-2 border-b border-divider px-4 py-3 last:border-0 md:grid-cols-[100px_minmax(200px,1fr)_100px_minmax(160px,1fr)_minmax(160px,1fr)] md:items-center md:gap-3">
         <span className="flex flex-col"><span className="font-mono text-[11px] text-content-secondary">{ticket.reference}</span>
-          {ticket.slaSource && ticket.slaSource !== 'none' && <span className="text-[10px] text-content-muted">
-            {ticket.slaSource === 'contract' ? `Contract SLA v${ticket.slaVersion ?? ''}` : 'Standard SLA'}</span>}</span>
-        <span className="truncate text-xs text-content">{ticket.title}</span>
+          {ticket.slaSource && <span className="text-[10px] text-content-muted">{slaSourceLabel(ticket)}</span>}</span>
+        <span className="min-w-0"><span className="block truncate text-xs text-content">{ticket.title}</span>
+          {ticket.projectName && <span className="block truncate text-[10px] text-content-muted">{ticket.projectName}{ticket.workspaceName ? ` · ${ticket.workspaceName}` : ''}</span>}</span>
         {canManage
           ? <select aria-label={`Priority for ticket ${ticket.reference}`} className={`${control} px-2 py-1.5 capitalize`} value={ticket.priority} onChange={event => onPriorityChange(ticket.id, event.target.value as TicketPriority)}>
               {priorities.map(priority => <option key={priority} value={priority}>{priority === 'none' ? 'unset' : priority}</option>)}
@@ -188,7 +162,7 @@ function DrillRecords({ target, snapshot, report }: Readonly<{ target: DrillTarg
     ? <div className="divide-y divide-divider border-y border-divider">{tickets.map(ticket => <div key={ticket.id}
       className="grid gap-2 py-2.5 text-xs md:grid-cols-[110px_minmax(0,1fr)_80px_minmax(140px,1fr)_minmax(140px,1fr)] md:items-center md:gap-3">
       <span className="flex flex-col"><span className="font-mono text-[11px] text-content-secondary">{ticket.reference}</span>
-        <span className="text-[10px] text-content-muted">{ticket.slaSource === 'contract' ? `Contract SLA v${ticket.slaVersion ?? ''}` : 'Standard SLA'}</span></span>
+        <span className="text-[10px] text-content-muted">{slaSourceLabel(ticket)}</span></span>
       <span className="truncate text-content">{ticket.title}</span>
       <span className="text-[11px] capitalize text-content-secondary">{ticket.priority === 'none' ? 'unset' : ticket.priority}</span>
       <SlaMetricCell state={ticket.response.state} elapsed={ticket.response.elapsedMinutes} target={ticket.response.targetMinutes} />
@@ -238,12 +212,10 @@ function DrillRecords({ target, snapshot, report }: Readonly<{ target: DrillTarg
 }
 
 export const OperationsCenterView: React.FC = () => {
-  const { role, activeWorkspace, can, showToast } = useApp();
+  const { role, can, showToast } = useApp();
   const [panel, setPanel] = useState<Panel>('overview');
-  const [snapshot, setSnapshot] = useState<OperationsSnapshot | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // 'all' or one workspace id: the Operations Center covers every workspace its reader oversees.
+  const [workspace, setWorkspace] = useState('all');
   const [saving, setSaving] = useState(false);
   const [targetDraft, setTargetDraft] = useState('99.9');
   const [policyDrafts, setPolicyDrafts] = useState<Record<string, { response: string; resolution: string }>>({});
@@ -256,45 +228,23 @@ export const OperationsCenterView: React.FC = () => {
   const [expenseRecurrence, setExpenseRecurrence] = useState<OperationsExpense['recurrence']>('one_off');
   const [expenseEffectiveAt, setExpenseEffectiveAt] = useState(new Date().toISOString().slice(0, 10));
   const [expenseEndsAt, setExpenseEndsAt] = useState('');
-  const [report, setReport] = useState<ServiceLevelReport | null>(null);
-  const [reportError, setReportError] = useState<string | null>(null);
   const [drill, setDrill] = useState<DrillTarget | null>(null);
 
   const canView = role === 'admin' && can('view_operations');
   const canManage = can('manage_operations');
-  const load = useCallback(async (quiet = false) => {
-    if (!canView) return;
-    if (quiet) setRefreshing(true); else setLoading(true);
-    // The service-level report loads beside the snapshot; one failing never hides the other.
-    void apiService.getServiceLevels()
-      .then(levels => { setReport(levels); setReportError(null); })
-      .catch(cause => setReportError(cause instanceof Error ? cause.message : String(cause)));
-    try {
-      const data = await apiService.getOperationsSnapshot();
-      setSnapshot(data);
-      setTargetDraft(String(data.summary.productionTargetPercent));
-      setBudgetDrafts(current => {
-        const next = { ...current };
-        data.projects.forEach(project => { if (!(project.projectId in next)) next[project.projectId] = project.budgetUsd == null ? '' : String(project.budgetUsd); });
-        return next;
-      });
-      setPolicyDrafts(current => {
-        const next = { ...current };
-        data.ticketPolicies.forEach(policy => { next[policy.priority] = { response: String(policy.responseMinutes), resolution: String(policy.resolutionMinutes) }; });
-        return next;
-      });
-      setError(null);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-    } finally { setLoading(false); setRefreshing(false); }
-  }, [canView]);
+  const { snapshot, report, loading, refreshing, error, reportError, live, reload: load } = useOperationsData(workspace, canView);
+  const showWorkspace = workspace === 'all' && (snapshot?.workspaces?.length ?? 0) > 1;
+  const scopeName = workspace === 'all' ? 'All workspaces' : snapshot?.workspaces?.find(item => item.id === workspace)?.name ?? 'Workspace';
 
-  useEffect(() => { void load(); }, [load, activeWorkspace?.id]);
+  // The forms start from what was saved: the availability target, each project's budget, and the organisation's own ticket targets.
   useEffect(() => {
-    if (!canView) return;
-    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void load(true); }, 60_000);
-    return () => window.clearInterval(timer);
-  }, [canView, load]);
+    if (!snapshot) return;
+    setTargetDraft(String(snapshot.summary.productionTargetPercent));
+    setBudgetDrafts(current => Object.fromEntries(snapshot.projects.map(project =>
+      [project.projectId, current[project.projectId] ?? (project.budgetUsd == null ? '' : String(project.budgetUsd))])));
+    setPolicyDrafts(current => ({ ...Object.fromEntries(snapshot.ticketPolicies.filter(policy => !policy.isDefault).map(policy =>
+      [policy.priority, { response: String(policy.responseMinutes), resolution: String(policy.resolutionMinutes) }])), ...current }));
+  }, [snapshot]);
 
   const deployments = useMemo(() => snapshot?.deployments ?? [], [snapshot]);
   const timeline = useMemo(() => [...(snapshot?.incidents ?? [])].sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt)), [snapshot]);
@@ -362,11 +312,20 @@ export const OperationsCenterView: React.FC = () => {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-surface-raised text-content-secondary"><Activity className="h-4 w-4" /></span>
-            <div className="min-w-0"><div className="flex flex-wrap items-center gap-x-2 gap-y-1"><h1 className="text-base font-semibold tracking-tight text-content">Operations Center</h1><span className="rounded bg-surface-raised px-1.5 py-0.5 text-[9px] text-content-muted">ADMIN</span></div><p className="mt-0.5 truncate text-[11px] text-content-muted">{activeWorkspace?.name ?? 'Active workspace'} · Deployments, availability, service levels, and spend</p></div>
+            <div className="min-w-0"><div className="flex flex-wrap items-center gap-x-2 gap-y-1"><h1 className="text-base font-semibold tracking-tight text-content">Operations Center</h1><span className="rounded bg-surface-raised px-1.5 py-0.5 text-[9px] text-content-muted">ADMIN</span></div><p className="mt-0.5 truncate text-[11px] text-content-muted">{scopeName} · Service levels, requests, availability, deployments and spend</p></div>
           </div>
-          <button type="button" onClick={() => void load(true)} disabled={refreshing} className="inline-flex items-center gap-2 rounded-lg border border-divider bg-surface px-3 py-2 text-xs font-medium text-content-secondary transition-colors hover:bg-surface-raised hover:text-content disabled:opacity-60">
-            <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />Refresh
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className={`inline-flex items-center gap-1.5 text-[11px] ${live ? 'text-status-success' : 'text-content-muted'}`} title={live ? 'Changes to requests, tasks, stages and incidents appear within seconds.' : 'Refreshes every minute.'}>
+              <span className={`h-1.5 w-1.5 rounded-full ${live ? 'bg-status-success' : 'bg-content-muted'}`} aria-hidden="true" />{live ? 'Live' : 'Every minute'}</span>
+            {(snapshot?.workspaces?.length ?? 0) > 1 && <label className="sr-only" htmlFor="ops-workspace">Workspace</label>}
+            {(snapshot?.workspaces?.length ?? 0) > 1 && <select id="ops-workspace" className={`${control} py-1.5`} value={workspace} onChange={event => setWorkspace(event.target.value)}>
+              <option value="all">All workspaces</option>
+              {snapshot!.workspaces!.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select>}
+            <button type="button" onClick={() => void load(true, true)} disabled={refreshing} className="inline-flex items-center gap-2 rounded-lg border border-divider bg-surface px-3 py-2 text-xs font-medium text-content-secondary transition-colors hover:bg-surface-raised hover:text-content disabled:opacity-60">
+              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />Refresh
+            </button>
+          </div>
         </div>
         <nav aria-label="Operations views" className="mt-4 flex gap-1 overflow-x-auto">
           {panels.map(item => <button key={item.id} type="button" onClick={() => setPanel(item.id)} className={`-mb-px flex-shrink-0 border-b-2 px-3 py-2 text-xs transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-focus ${panel === item.id ? 'border-action font-medium text-content' : 'border-transparent text-content-muted hover:text-content'}`}>{item.label}</button>)}
@@ -381,7 +340,9 @@ export const OperationsCenterView: React.FC = () => {
         {panel === 'overview' && <>
           {reportError && !report && <div role="alert" className="flex items-start gap-3 rounded-lg border border-status-danger-border bg-status-danger-subtle p-3.5 text-xs text-status-danger"><AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" /><div className="min-w-0"><div className="font-semibold">Service levels could not be measured</div><div className="mt-1 break-words">{reportError}</div></div><button type="button" onClick={() => void load(true)} className="ml-auto flex-shrink-0 rounded px-2 py-1 hover:bg-status-danger/10">Retry</button></div>}
           {!report && !reportError && <LoadingRows label="Measuring service levels" layout="table" rows={4} />}
-          {report && <ServiceLevelOverview report={report} onDrill={setDrill} />}
+          {report && <ServiceLevelOverview report={report} onDrill={setDrill} showWorkspace={showWorkspace}
+            requests={snapshot && <RequestMonitor tickets={snapshot.tickets} showWorkspace={showWorkspace} canManage={canManage}
+              onPriorityChange={(ticketId, priority) => void runSave(() => apiService.setOperationsTicketPriority(ticketId, priority), 'Request priority saved')} />} />}
         </>}
 
         {panel === 'improvement' && <>
@@ -417,10 +378,10 @@ export const OperationsCenterView: React.FC = () => {
               {snapshot.targets.length ? snapshot.targets.map(target => <TargetRow key={target.id} target={target} targetPercent={snapshot.summary.productionTargetPercent} />) : <div className="px-5 py-10 text-center text-xs text-content-muted">No provider targets are configured for active projects.</div>}</div>
           </section>
           <section><div className="mb-2.5"><h2 className="text-sm font-semibold text-content">Incident history</h2><p className="mt-1 text-[11px] text-content-muted">Last 90 days · repeated probes for an open incident are deduplicated</p></div><IncidentList incidents={timeline} /></section>
-          <section><div className="mb-2.5"><h2 className="text-sm font-semibold text-content">Ticket response and resolution SLAs</h2><p className="mt-1 text-[11px] text-content-muted">Elapsed time pauses while Alpha is waiting on the client or the ticket is on hold.</p></div>
+          <section><div className="mb-2.5"><h2 className="text-sm font-semibold text-content">Request response and resolution targets</h2><p className="mt-1 text-[11px] text-content-muted">One set for the organisation; a project's contract SLA overrides it. A blank priority uses the default shown. Elapsed time pauses while waiting on the client or on hold.</p></div>
             <div className={`${surface} mb-3 overflow-hidden`}>
               <div className="grid grid-cols-[100px_minmax(0,1fr)_minmax(0,1fr)] gap-3 border-b border-divider bg-surface-raised px-4 py-2.5 text-[10px] font-medium uppercase tracking-wide text-content-muted"><span>Priority</span><span>First response · min</span><span>Resolution · min</span></div>
-              {priorities.map(priority => <div key={priority} className="grid grid-cols-[100px_minmax(0,1fr)_minmax(0,1fr)] items-center gap-3 border-b border-divider px-4 py-2 last:border-0"><span className="text-xs capitalize text-content-secondary">{priority}</span><input aria-label={`${priority} first response target in minutes`} className={control} type="number" min="1" placeholder="Unconfigured" value={policyDrafts[priority]?.response ?? ''} onChange={event => setPolicyDrafts(current => ({ ...current, [priority]: { response: event.target.value, resolution: current[priority]?.resolution ?? '' } }))} disabled={!canManage} /><input aria-label={`${priority} resolution target in minutes`} className={control} type="number" min="1" placeholder="Unconfigured" value={policyDrafts[priority]?.resolution ?? ''} onChange={event => setPolicyDrafts(current => ({ ...current, [priority]: { response: current[priority]?.response ?? '', resolution: event.target.value } }))} disabled={!canManage} /></div>)}
+              {priorities.map(priority => <div key={priority} className="grid grid-cols-[100px_minmax(0,1fr)_minmax(0,1fr)] items-center gap-3 border-b border-divider px-4 py-2 last:border-0"><span className="text-xs capitalize text-content-secondary">{priority}</span><input aria-label={`${priority} first response target in minutes`} className={control} type="number" min="1" placeholder={defaultPlaceholder(snapshot.ticketPolicies, priority, 'responseMinutes')} value={policyDrafts[priority]?.response ?? ''} onChange={event => setPolicyDrafts(current => ({ ...current, [priority]: { response: event.target.value, resolution: current[priority]?.resolution ?? '' } }))} disabled={!canManage} /><input aria-label={`${priority} resolution target in minutes`} className={control} type="number" min="1" placeholder={defaultPlaceholder(snapshot.ticketPolicies, priority, 'resolutionMinutes')} value={policyDrafts[priority]?.resolution ?? ''} onChange={event => setPolicyDrafts(current => ({ ...current, [priority]: { response: current[priority]?.response ?? '', resolution: event.target.value } }))} disabled={!canManage} /></div>)}
               {canManage && <div className="flex justify-end border-t border-divider p-3"><button type="button" onClick={savePolicies} disabled={saving} className="inline-flex items-center gap-1.5 rounded-lg bg-action px-3 py-2 text-xs font-medium text-action-content hover:bg-action-hover disabled:opacity-60"><Save className="h-3.5 w-3.5" />Save configured priorities</button></div>}
             </div>
             <TicketSlaTable tickets={snapshot.tickets} policies={snapshot.ticketPolicies} canManage={canManage}
@@ -477,7 +438,7 @@ export const OperationsCenterView: React.FC = () => {
           </section>
         </>}
 
-        {snapshot && <div className="flex flex-wrap items-center justify-between gap-2 border-t border-divider pt-3 text-[10px] text-content-muted"><span>Data is scoped to {activeWorkspace?.name ?? 'the active workspace'} and is refreshed every minute while this view is open.</span><span>Snapshot {dateTime(snapshot.generatedAt)}</span></div>}
+        {snapshot && <div className="flex flex-wrap items-center justify-between gap-2 border-t border-divider pt-3 text-[10px] text-content-muted"><span>Covers {scopeName.toLowerCase() === 'all workspaces' ? 'every workspace you oversee' : scopeName}. {live ? 'Updates live as requests, tasks and incidents change.' : 'Refreshes every minute while this view is open.'}</span><span>Snapshot {dateTime(snapshot.generatedAt)}</span></div>}
       </main>
     </div>
   );
