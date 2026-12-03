@@ -206,7 +206,7 @@ function Register({ report, canManage, onSaved, notify }: Readonly<Props>) {
       <div className="grid gap-3 md:grid-cols-2">
         <label className="grid gap-1.5 text-[11px] text-content-secondary">Title
           <input required maxLength={200} value={title} onChange={event => setTitle(event.target.value)} className={control}
-            placeholder="e.g. Reply to urgent tickets from the phone app" /></label>
+            placeholder="e.g. Reply to urgent requests from the phone app" /></label>
         <label className="grid gap-1.5 text-[11px] text-content-secondary">Owner
           <input required maxLength={200} value={owner} onChange={event => setOwner(event.target.value)} className={control} placeholder="Who leads it" /></label>
         <label className="grid gap-1.5 text-[11px] text-content-secondary">Metric it should move

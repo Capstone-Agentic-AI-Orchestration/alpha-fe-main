@@ -153,5 +153,10 @@ export default {
       }
     },
   },
-  plugins: [],
+  plugins: [
+    // `fit:` — a desktop or projector window tall enough for the Operations Center to fit without
+    // scrolling (FIT_QUERY in features/operations/fitRows.tsx). A variant rather than a screen, so the
+    // min-*/max-* screen variants keep working.
+    ({ addVariant }) => addVariant('fit', '@media (min-width: 1024px) and (min-height: 700px)'),
+  ],
 }
