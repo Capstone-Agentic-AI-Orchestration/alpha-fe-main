@@ -81,10 +81,21 @@ const tickets = [
 describe('service level dashboard', () => {
   const overview = () => renderToStaticMarkup(<ServiceLevelOverview report={report} tickets={tickets} onDrill={vi.fn()} onOpen={vi.fn()} showWorkspace />);
 
-  it('shows each service level as a card with its value, target and status in plain words', () => {
+  it('leads with contracts met, and keeps the ITIL codes out of the way until asked for', () => {
+    const contracts = { ...report, kpis: [...report.kpis, kpi({ id: 'sla_attainment', code: 'M8', label: 'Contracts met', value: 66.7, sampleSize: 3, target: 100, gap: 33.3, change: null, series: null })] };
+    const html = renderToStaticMarkup(<ServiceLevelOverview report={contracts} tickets={tickets} onDrill={vi.fn()} onOpen={vi.fn()} />);
+    expect(html).toContain('Contracts met');
+    expect(html).toContain('2 of 3');
+    // Grouped by subject; the codes and their legend only show once the reader turns them on.
+    expect(html).toContain('aria-label="Client requests"');
+    expect(html).not.toContain('>M2<');
+    expect(html).not.toContain('M1–M9 measure service levels');
+  });
+
+  it('shows each service level with its value, target and status in plain words', () => {
     const html = overview();
-    for (const shown of ['Response SLA compliance', '92.5%', '≥ 95%', '+3 points', 'Target missed', 'Not measured yet', 'Service levels met: 0 of 2',
-      '1 not measured yet', 'M and S codes', 'Supporting indicators']) expect(html).toContain(shown);
+    for (const shown of ['Response SLA compliance', '92.5%', '≥ 95%', '+3 points', 'Target missed', 'Not measured yet', 'Service levels met', '0 of 2',
+      '1 not measured yet', 'Show ITIL codes', 'Supporting indicators']) expect(html).toContain(shown);
     // The plain sentence and the empty hint are on the card for hover, and in full in its detail view.
     expect(html).toContain('title="Client requests that got a first reply within their target time."');
     expect(html).not.toContain('pts');

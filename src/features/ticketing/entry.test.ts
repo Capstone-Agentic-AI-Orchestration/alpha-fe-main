@@ -49,4 +49,11 @@ describe('isolated ticket application entry', () => {
   it.each(['#alpha_error=oauth_failed', '#/clientele', '#/projects'])('does not intercept an existing/internal fragment: %s', hash => {
     expect(selectAppEntry({ ...location, hash }, false)).toBe('internal');
   });
+
+  it('opens the Operations Center preview only in development on this machine', () => {
+    const local = { pathname: '/', search: '?operations-preview', hostname: 'localhost', protocol: 'http:', hash: '' };
+    expect(selectAppEntry(local, true)).toBe('preview-operations');
+    expect(selectAppEntry(local, false)).toBe('internal');
+    expect(selectAppEntry({ ...local, hostname: 'alpha.example.com' }, true)).toBe('internal');
+  });
 });

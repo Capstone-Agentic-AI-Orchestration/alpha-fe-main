@@ -1,5 +1,5 @@
 export type AppEntry = 'internal' | 'landing' | 'client-recovery' | 'client-portal' | 'client-activation' | 'public-inquiry-unavailable'
-  | 'inquiry-confirm' | 'preview-client' | 'preview-pm';
+  | 'inquiry-confirm' | 'preview-client' | 'preview-pm' | 'preview-operations';
 
 function isRoute(path: string, base: string): boolean {
   return path === base || path.startsWith(`${base}/`);
@@ -37,6 +37,8 @@ export function selectAppEntry(
     if (options[0] === 'client') return 'preview-client';
     if (options[0] === 'pm') return 'preview-pm';
   }
+  // The admin's Operations Center with sample data (features/operations/OperationsPreview.tsx).
+  if (development && loopback && browser && new URLSearchParams(location.search).has('operations-preview')) return 'preview-operations';
   // Canonical web entry uses /#/client so the existing relative asset base
   // and component-state hosting remain compatible with Electron and Vercel.
   // No new hosting rewrite or global base change is needed for client links.
@@ -47,6 +49,7 @@ export function selectAppEntry(
   // historical internal routes, and OAuth callback fragments on the staff entry.
   if (browser && location.pathname === '/' && (!location.hash || hashPath === '/' || hashPath === '/home')
     && !new URLSearchParams(location.search).has('ticketing-preview')
+    && !new URLSearchParams(location.search).has('operations-preview')
     && !new URLSearchParams(location.search).has('code')) return 'landing';
   return 'internal';
 }

@@ -19,7 +19,7 @@ function ApplicationRoot() {
     };
   }, []);
 
-  return <ThemeProvider enabled={['internal','client-portal','preview-client','preview-pm'].includes(entry)}>
+  return <ThemeProvider enabled={['internal','client-portal','preview-client','preview-pm','preview-operations'].includes(entry)}>
     <TooltipProvider delayDuration={350} skipDelayDuration={100}>
       <ErrorBoundary key={entry} internal={entry === 'internal'}><AppEntry entry={entry} /></ErrorBoundary>
     </TooltipProvider>
