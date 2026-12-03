@@ -1,7 +1,7 @@
-import { FormEvent, useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, CircleDashed, XCircle } from 'lucide-react';
+import { FormEvent, useMemo, useState } from 'react';
 import { DatePicker } from '@/shared/components/ui/date-picker';
-import { apiService } from '@/shared/services/apiService';
+import { useOperationsApi } from './operationsApi';
+import { headRow, linkButton, primaryButton, quietButton, row, SectionTitle, StatusText, table, th } from './ui';
 import type { Improvement, ImprovementStatus, KpiId, KpiValue, ServiceLevelReport } from '@/shared/types/operations';
 import { KpiTrendChart } from './KpiCharts';
 import { changeTone, formatDifference, formatKpiValue, formatTarget, gapLabel } from './serviceLevelFormat';
@@ -12,7 +12,7 @@ import { changeTone, formatDifference, formatKpiValue, formatTarget, gapLabel } 
  * improvement register — each initiative's metric before and after.
  */
 
-const control = 'rounded-lg border border-divider bg-canvas px-3 py-2 text-xs text-content outline-none transition-colors focus:border-focus focus:ring-2 focus:ring-focus/20';
+const control = 'rounded-md border border-divider bg-canvas px-2.5 py-1.5 text-xs text-content outline-none transition-colors focus:border-focus focus:ring-2 focus:ring-focus/20';
 const STATUS_TEXT: Record<ImprovementStatus, string> = { proposed: 'Proposed', in_progress: 'In progress', completed: 'Completed', abandoned: 'Abandoned' };
 
 interface Props {
@@ -20,6 +20,8 @@ interface Props {
   canManage: boolean;
   onSaved: () => Promise<void> | void;
   notify: (message: string, detail?: string, tone?: 'success' | 'error') => void;
+  /** Opens the Targets view, where every target is edited. */
+  onEditTargets?: () => void;
 }
 
 function Trends({ kpis }: Readonly<{ kpis: KpiValue[] }>) {
@@ -32,15 +34,15 @@ function Trends({ kpis }: Readonly<{ kpis: KpiValue[] }>) {
         <h2 id="trends-heading" className="text-sm font-semibold text-content">Trends</h2>
         <p className="mt-1 text-[11px] text-content-muted">Each metric by week, with its target. The change compares the latest week with the one before.</p>
       </div>
-      <button type="button" className="text-[11px] text-link hover:underline" onClick={() => setAsTable(value => !value)} aria-pressed={asTable}>
+      <button type="button" className={linkButton} onClick={() => setAsTable(value => !value)} aria-pressed={asTable}>
         {asTable ? 'Show as charts' : 'Show as table'}</button>
     </div>
     {asTable ? <div className="mt-3 overflow-x-auto">
       <table className="w-full min-w-[760px] text-left text-xs">
-        <thead className="text-[10.5px] text-content-muted"><tr className="border-b border-divider">
-          <th className="py-2 pr-3 font-medium">Metric</th>
-          {weeks.map(week => <th key={week.from} className="py-2 pr-3 font-medium">{new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(new Date(week.from))}</th>)}
-          <th className="py-2 font-medium">Target</th>
+        <thead><tr className={headRow}>
+          <th className={th}>Metric</th>
+          {weeks.map(week => <th key={week.from} className={th}>{new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(new Date(week.from))}</th>)}
+          <th className={th}>Target</th>
         </tr></thead>
         <tbody>{charted.map(kpi => <tr key={kpi.id} className="border-b border-divider last:border-0">
           <td className="py-2 pr-3 text-content">{kpi.code} {kpi.label}</td>
@@ -51,14 +53,14 @@ function Trends({ kpis }: Readonly<{ kpis: KpiValue[] }>) {
     </div> : <div className="mt-4 grid grid-cols-1 gap-x-8 gap-y-7 md:grid-cols-2 xl:grid-cols-3">
       {charted.map(kpi => <figure key={kpi.id} className="m-0 space-y-1.5">
         <figcaption className="flex items-baseline justify-between gap-2">
-          <span className="text-[12px] font-medium text-content">{kpi.label} <span className="font-mono text-[10px] text-content-muted">{kpi.code}</span></span>
+          <span className="text-xs font-medium text-content">{kpi.label} <span className="font-mono text-[11px] text-content-muted">{kpi.code}</span></span>
           <span className="text-[11px] tabular-nums">
             <span className="text-content">{formatKpiValue(kpi.series![kpi.series!.length - 1]?.value ?? null, kpi.unit)}</span>
             {kpi.change !== null && <span className={`ml-1.5 ${changeTone(kpi.change, kpi.direction)}`}>{formatDifference(kpi.change, kpi.unit)}</span>}
           </span>
         </figcaption>
         <KpiTrendChart points={kpi.series!} unit={kpi.unit} target={kpi.target} label={kpi.label} />
-        {kpi.target !== null && <p className="flex items-center gap-1.5 text-[10.5px] text-content-muted">
+        {kpi.target !== null && <p className="flex items-center gap-1.5 text-[11px] text-content-muted">
           <svg width="16" height="4" aria-hidden="true"><line x1="0" x2="16" y1="2" y2="2" stroke="rgb(var(--ui-text-muted))" strokeDasharray="4 3" /></svg>
           Target {formatTarget(kpi)}</p>}
       </figure>)}
@@ -66,59 +68,32 @@ function Trends({ kpis }: Readonly<{ kpis: KpiValue[] }>) {
   </section>;
 }
 
-function Targets({ kpis, canManage, onSaved, notify }: Readonly<{ kpis: KpiValue[] } & Pick<Props, 'canManage' | 'onSaved' | 'notify'>>) {
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const [saving, setSaving] = useState(false);
-  useEffect(() => {
-    setDrafts(Object.fromEntries(kpis.map(kpi => [kpi.id, kpi.targetSource === 'set' && kpi.target !== null ? String(kpi.target) : ''])));
-  }, [kpis]);
-  const changed = kpis.filter(kpi => (drafts[kpi.id] ?? '') !== (kpi.targetSource === 'set' && kpi.target !== null ? String(kpi.target) : ''));
-  const save = async () => {
-    setSaving(true);
-    try {
-      await apiService.setKpiTargets(changed.map(kpi => ({ kpi: kpi.id, value: drafts[kpi.id]?.trim() ? Number(drafts[kpi.id]) : null })));
-      await onSaved();
-      notify('Targets saved', undefined, 'success');
-    } catch (cause) { notify('Targets were not saved', cause instanceof Error ? cause.message : String(cause), 'error'); }
-    finally { setSaving(false); }
-  };
-  return <section aria-labelledby="targets-heading">
-    <h2 id="targets-heading" className="text-sm font-semibold text-content">Targets and gaps</h2>
-    <p className="mt-1 text-[11px] text-content-muted">Where each metric should be, for every workspace. Leave a target empty to use the agreed or default value shown.</p>
-    <div className="mt-3 overflow-x-auto">
-      <table className="w-full min-w-[640px] text-left text-xs">
-        <thead className="text-[10.5px] text-content-muted"><tr className="border-b border-divider">
-          <th className="py-2 pr-3 font-medium">Metric</th><th className="py-2 pr-3 font-medium">Last 30 days</th>
-          <th className="py-2 pr-3 font-medium">Target in use</th><th className="py-2 pr-3 font-medium">Gap</th><th className="py-2 font-medium">Set a target</th>
-        </tr></thead>
-        <tbody>{kpis.map(kpi => <tr key={kpi.id} className="border-b border-divider last:border-0">
-          <td className="py-2 pr-3 text-content">{kpi.code} {kpi.label}</td>
-          <td className="py-2 pr-3 tabular-nums text-content-secondary">{formatKpiValue(kpi.value, kpi.unit)}</td>
-          <td className="py-2 pr-3 text-content-secondary">{formatTarget(kpi)}{kpi.targetSource && kpi.targetSource !== 'set' ? ` (${kpi.targetSource})` : ''}</td>
-          <td className={`py-2 pr-3 ${kpi.gap === null ? 'text-content-muted' : kpi.gap <= 0 ? 'text-status-success' : 'text-status-danger'}`}>
-            {kpi.gap === null ? '—' : gapLabel(kpi)}</td>
-          <td className="py-2">
-            <input type="number" min={0} step="any" inputMode="decimal" value={drafts[kpi.id] ?? ''} disabled={!canManage || saving}
-              aria-label={`Target for ${kpi.label}`} placeholder={kpi.target === null ? 'None' : String(kpi.target)}
-              onChange={event => setDrafts(current => ({ ...current, [kpi.id]: event.target.value }))} className={`${control} w-28 py-1.5`} />
-          </td>
+/** Where each metric stands against its target. Targets are edited on the Targets view. */
+function Gaps({ kpis, onEditTargets }: Readonly<{ kpis: KpiValue[]; onEditTargets?: () => void }>) {
+  return <section aria-labelledby="gaps-heading">
+    <SectionTitle id="gaps-heading" title="Targets and gaps" description="Where each metric is against where it should be, last 30 days."
+      actions={onEditTargets && <button type="button" className={linkButton} onClick={onEditTargets}>Edit targets</button>} />
+    <div className="mt-2 overflow-x-auto">
+      <table className={`${table} min-w-[560px]`}>
+        <thead><tr className={headRow}><th className={th}>Metric</th><th className={th}>Last 30 days</th><th className={th}>Target</th><th className={th}>Gap</th></tr></thead>
+        <tbody>{kpis.map(kpi => <tr key={kpi.id} className={`${row} h-10`}>
+          <td className="pr-4"><span className="text-content">{kpi.label}</span> <span className="font-mono text-[11px] text-content-muted">{kpi.code}</span></td>
+          <td className="pr-4 tabular-nums text-content-secondary">{formatKpiValue(kpi.value, kpi.unit)}</td>
+          <td className="pr-4 text-content-secondary">{formatTarget(kpi)}{kpi.targetSource && kpi.targetSource !== 'set' ? <span className="text-[11px] text-content-muted"> · {kpi.targetSource}</span> : null}</td>
+          <td className={kpi.gap === null ? 'text-content-muted' : kpi.gap <= 0 ? 'text-content-secondary' : 'text-status-danger'}>{kpi.gap === null ? '—' : gapLabel(kpi)}</td>
         </tr>)}</tbody>
       </table>
     </div>
-    {canManage && <button type="button" onClick={() => void save()} disabled={saving || !changed.length}
-      className="mt-3 rounded-lg bg-action px-3 py-2 text-xs font-medium text-white hover:bg-action-hover disabled:opacity-50">
-      {saving ? 'Saving…' : `Save ${changed.length || ''} target${changed.length === 1 ? '' : 's'}`.replace('  ', ' ')}</button>}
   </section>;
 }
 
 function Achieved({ value }: Readonly<{ value: boolean | null }>) {
-  if (value === null) return <span className="inline-flex items-center gap-1 text-content-muted"><CircleDashed className="h-3.5 w-3.5" />Not measured</span>;
-  return value
-    ? <span className="inline-flex items-center gap-1 text-status-success"><CheckCircle2 className="h-3.5 w-3.5" />Target reached</span>
-    : <span className="inline-flex items-center gap-1 text-status-danger"><XCircle className="h-3.5 w-3.5" />Not yet</span>;
+  if (value === null) return <StatusText tone="muted">Not measured</StatusText>;
+  return value ? <StatusText tone="success">Target reached</StatusText> : <StatusText tone="danger">Not yet</StatusText>;
 }
 
 function Register({ report, canManage, onSaved, notify }: Readonly<Props>) {
+  const api = useOperationsApi();
   const kpis = report.kpis;
   const byId = useMemo(() => new Map(kpis.map(kpi => [kpi.id, kpi])), [kpis]);
   const [title, setTitle] = useState('');
@@ -138,7 +113,7 @@ function Register({ report, canManage, onSaved, notify }: Readonly<Props>) {
   const add = (event: FormEvent) => {
     event.preventDefault();
     void run(async () => {
-      await apiService.createImprovement({ title: title.trim(), description: description.trim(), kpi, targetValue: Number(target), owner: owner.trim(), reviewDate: reviewDate || null });
+      await api.createImprovement({ title: title.trim(), description: description.trim(), kpi, targetValue: Number(target), owner: owner.trim(), reviewDate: reviewDate || null });
       setTitle(''); setDescription(''); setTarget(''); setOwner(''); setReviewDate('');
     }, 'Improvement logged with its baseline');
   };
@@ -188,12 +163,12 @@ function Register({ report, canManage, onSaved, notify }: Readonly<Props>) {
                 <div className="mt-0.5"><Achieved value={item.achieved} /></div>
               </div>
               {canManage && (item.status === 'proposed' || item.status === 'in_progress') ? <div className="flex flex-wrap gap-1.5">
-                {item.status === 'proposed' && <button type="button" disabled={saving} className={`${control} py-1.5`}
-                  onClick={() => void run(() => apiService.updateImprovement(item.id, { status: 'in_progress' }), 'Improvement started')}>Start</button>}
-                <button type="button" disabled={saving} className={`${control} py-1.5`}
-                  onClick={() => void run(() => apiService.updateImprovement(item.id, { status: 'completed' }), 'Improvement completed; outcome recorded')}>Complete</button>
-                <button type="button" disabled={saving} className={`${control} py-1.5 text-content-muted`}
-                  onClick={() => void run(() => apiService.updateImprovement(item.id, { status: 'abandoned' }), 'Improvement abandoned')}>Abandon</button>
+                {item.status === 'proposed' && <button type="button" disabled={saving} className={quietButton}
+                  onClick={() => void run(() => api.updateImprovement(item.id, { status: 'in_progress' }), 'Improvement started')}>Start</button>}
+                <button type="button" disabled={saving} className={quietButton}
+                  onClick={() => void run(() => api.updateImprovement(item.id, { status: 'completed' }), 'Improvement completed; outcome recorded')}>Complete</button>
+                <button type="button" disabled={saving} className={`${quietButton} text-content-muted`}
+                  onClick={() => void run(() => api.updateImprovement(item.id, { status: 'abandoned' }), 'Improvement abandoned')}>Abandon</button>
               </div> : <span />}
             </li>;
           })}
@@ -221,7 +196,7 @@ function Register({ report, canManage, onSaved, notify }: Readonly<Props>) {
           <DatePicker aria-label="Review date" className="w-full" buttonClassName={`${control} h-9 w-full justify-start text-left font-normal`}
             value={reviewDate} onChange={setReviewDate} /></label>
       </div>
-      <button type="submit" disabled={saving || !valid} className="rounded-lg bg-action px-3 py-2 text-xs font-medium text-white hover:bg-action-hover disabled:opacity-50">
+      <button type="submit" disabled={saving || !valid} className={primaryButton}>
         {saving ? 'Saving…' : 'Log initiative'}</button>
     </form>}
   </section>;
@@ -230,7 +205,7 @@ function Register({ report, canManage, onSaved, notify }: Readonly<Props>) {
 export function ImprovementPanel(props: Readonly<Props>) {
   return <div className="space-y-10">
     <Trends kpis={props.report.kpis} />
-    <Targets kpis={props.report.kpis} canManage={props.canManage} onSaved={props.onSaved} notify={props.notify} />
+    <Gaps kpis={props.report.kpis} onEditTargets={props.onEditTargets} />
     <Register {...props} />
   </div>;
 }

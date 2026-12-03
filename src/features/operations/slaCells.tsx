@@ -1,6 +1,6 @@
 import React from 'react';
-import { CheckCircle2, XCircle } from 'lucide-react';
 import type { OperationsTicket, OperationsTicketSlaMetric, TicketPriority, TicketSlaState } from '@/shared/types/operations';
+import { StatusText, type Tone } from './ui';
 
 /** Shared pieces of the Operations Center's request tables, in everyday words. */
 
@@ -8,6 +8,13 @@ export function dateTime(value: string | null | undefined): string {
   if (!value) return '—';
   const time = new Date(value);
   return Number.isNaN(time.getTime()) ? '—' : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(time);
+}
+
+/** A calendar date ("Dec 4, 2026"), read in local time so a due date never shifts a day. */
+export function dateOnly(value: string | null | undefined): string {
+  if (!value) return 'Not set';
+  const time = new Date(`${value.slice(0, 10)}T00:00:00`);
+  return Number.isNaN(time.getTime()) ? value : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(time);
 }
 
 export function compactDuration(minutes: number | null): string {
@@ -18,14 +25,10 @@ export function compactDuration(minutes: number | null): string {
   return days ? `${days}d ${hours % 24}h` : `${hours}h ${minutes % 60}m`;
 }
 
-const PILL_STYLE: Record<string, string> = {
-  breached: 'bg-status-danger-subtle text-status-danger border-status-danger-border',
-  late: 'bg-status-danger-subtle text-status-danger border-status-danger-border',
-  at_risk: 'bg-status-warning-subtle text-status-warning border-status-warning-border',
-  met: 'bg-status-success-subtle text-status-success border-status-success-border',
-  on_track: 'bg-status-success-subtle text-status-success border-status-success-border',
-  upcoming: 'bg-surface-raised text-content-secondary border-divider',
+const STATE_TONE: Record<string, Tone> = {
+  breached: 'danger', late: 'danger', at_risk: 'warning', met: 'success', on_track: 'success', upcoming: 'muted', unconfigured: 'muted',
 };
+export const stateTone = (state: string): Tone => STATE_TONE[state] ?? 'muted';
 
 /**
  * The states in plain words. "Late" is what ITIL calls an SLA breach; "Due soon"
@@ -35,23 +38,16 @@ const STATE_LABEL: Record<string, string> = {
   breached: 'Late', late: 'Late', at_risk: 'Due soon', met: 'On time', on_track: 'On track', upcoming: 'Upcoming', unconfigured: 'No target',
 };
 
-/** A state as a small coloured label: late in red, due soon in amber, on time and on track in green. */
+/** A state as a dot and a word: late in red, due soon in amber, on time and on track green. */
 export function StatePill({ state, children }: { state: string; children?: React.ReactNode }) {
-  const style = PILL_STYLE[state] ?? 'bg-surface-raised text-content-muted border-divider';
-  const label = children ?? STATE_LABEL[state] ?? state.replace(/_/g, ' ');
-  const bad = state === 'breached' || state === 'late';
-  const good = state === 'met' || state === 'on_track';
-  return <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border px-2 py-1 text-[10px] font-medium ${style}`}>
-    {bad && <XCircle className="h-3 w-3" />}{good && <CheckCircle2 className="h-3 w-3" />}
-    {label}
-  </span>;
+  return <StatusText tone={stateTone(state)}>{children ?? STATE_LABEL[state] ?? state.replace(/_/g, ' ')}</StatusText>;
 }
 
 /** One request clock: its state, and the time used against the target ("2h 10m / 8h"). Past its target it is Overdue while it runs, Late once stopped. */
 export const SlaMetricCell: React.FC<{ metric: OperationsTicketSlaMetric }> = ({ metric }) => (
-  <div className="flex flex-wrap items-center gap-2">
+  <div className="flex flex-col gap-0.5">
     <StatePill state={metric.state}>{metric.state === 'breached' && metric.stoppedAt === null ? 'Overdue' : undefined}</StatePill>
-    <span className="text-[10px] tabular-nums text-content-secondary">{compactDuration(metric.elapsedMinutes)}{metric.targetMinutes ? ` / ${compactDuration(metric.targetMinutes)}` : ''}</span>
+    <span className="pl-3 text-[11px] tabular-nums text-content-muted">{compactDuration(metric.elapsedMinutes)}{metric.targetMinutes ? ` / ${compactDuration(metric.targetMinutes)}` : ''}</span>
   </div>
 );
 
