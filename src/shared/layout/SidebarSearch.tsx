@@ -3,6 +3,7 @@ import { CheckSquare, FolderKanban, MessageSquare } from 'lucide-react';
 import { useApp } from '@/app/AppContext';
 import { NAV_ITEMS, listedInMenus, navIcon, navLabel } from '@/config/navigation';
 import { byChatActivity, chatMatches } from '@/features/chat/chatDirectory';
+import { OPERATIONS_VIEW_KEY, OPERATIONS_VIEWS } from '@/features/operations/operationsViews';
 import { sidebarRow } from '@/features/chat/ProjectChatSidebar';
 import { fitEntries, LABEL_HEIGHT, ROW_HEIGHT, useFitHeight } from './useFitHeight';
 
@@ -35,6 +36,12 @@ export function useSidebarSearch(query: string, chatInSidebar: boolean): Sidebar
       && includesAll(navLabel(item.id, role) + ' ' + item.title, query))
       .map((item): SidebarSearchResult => ({ id: 'page:' + item.id, group: 'Pages', label: navLabel(item.id, role),
         icon: navIcon(item.id, 'h-3.5 w-3.5'), run: () => open(item.id) }));
+    // The Operations Center's views are pages of their own in the left panel.
+    const operationsViews = visibleTabs.includes('operations')
+      ? OPERATIONS_VIEWS.filter(view => includesAll(view.label + ' operations center', query))
+        .map((view): SidebarSearchResult => ({ id: 'page:operations:' + view.id, group: 'Pages', label: view.label, detail: 'Operations Center',
+          icon: <view.icon className="h-3.5 w-3.5" />, run: () => open('operations', { [OPERATIONS_VIEW_KEY]: view.id }) }))
+      : [];
     const chats = chatInSidebar && can('manage_chat')
       ? chatThreads.filter(thread => chatMatches(thread, projectsById.get(thread.projectId ?? ''), query)).sort(byChatActivity)
         .map((thread): SidebarSearchResult => ({ id: 'chat:' + thread.id, group: 'Chats', label: thread.title,
@@ -53,7 +60,7 @@ export function useSidebarSearch(query: string, chatInSidebar: boolean): Sidebar
           detail: project.key, icon: <FolderKanban className="h-3.5 w-3.5" />,
           run: () => open('projects', { 'projects.selectedProject': project.id }) }))
       : [];
-    return [...pages, ...chats, ...tasks, ...projectResults];
+    return [...pages, ...operationsViews, ...chats, ...tasks, ...projectResults];
   }, [query, chatInSidebar, role, visibleTabs, chatThreads, projects, issues, activeTabId, setActiveTab, setTabSessionState,
     openChatThread, can, workspaceLoading, workspaceSwitching]);
 }

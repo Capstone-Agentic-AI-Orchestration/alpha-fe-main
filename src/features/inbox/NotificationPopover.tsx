@@ -20,6 +20,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useApp } from '@/app/AppContext';
+import { OPERATIONS_VIEW_KEY } from '@/features/operations/operationsViews';
 import { CLIENTS_CONVERSATION_FOCUS_KEY } from '@/features/ticketing/TaskClientRequest';
 import type { InboxNotification } from '@/shared/types';
 
@@ -515,6 +516,8 @@ export const NotificationPopover: React.FC = () => {
                         type="button"
                         onClick={() => {
                           setNotificationPanelOpen(false);
+                          // An outage is on the Live sites & releases view.
+                          setTabSessionState(activeTabId, OPERATIONS_VIEW_KEY, 'sites');
                           setActiveTab('operations');
                         }}
                         className="mt-4 inline-flex w-fit items-center gap-2 text-xs font-semibold text-link transition hover:text-link-hover focus:outline-none focus:ring-2 focus:ring-focus"

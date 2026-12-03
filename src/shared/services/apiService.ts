@@ -471,6 +471,14 @@ export interface CodeFolderSetting {
   defaultCodeFolder: string;
 }
 
+/** The Operations Center's read options as a query string. */
+function operationsQuery(options: { workspace: string; history?: boolean; fresh: boolean }): string {
+  const query = new URLSearchParams({ workspace: options.workspace });
+  if (options.history) query.set('history', '1');
+  if (options.fresh) query.set('fresh', '1');
+  return query.toString();
+}
+
 export const apiService = {
   reviseIssueBuildPlan: (projectId: string, runId: string, expectedRevision: number, instruction: string) =>
     fetchJson(`/projects/${projectId}/orchestrations/${runId}/revise-plan`, { method: 'POST', body: JSON.stringify({ expectedRevision, instruction }) }),
@@ -1055,8 +1063,11 @@ export const apiService = {
   getRuns: (view?: 'summary') => fetchJson<PrototypeRun[]>(view === 'summary' ? '/runs?view=summary' : '/runs'),
   getRun: (id: string) => fetchJson<PrototypeRun>(`/runs/${encodeURIComponent(id)}`),
   getAnalytics: () => fetchJson<AnalyticsData>('/analytics'),
-  getOperationsSnapshot: () => fetchJson<OperationsSnapshot>('/operations', { cache: 'no-store' }),
-  getServiceLevels: () => fetchJson<ServiceLevelReport>('/operations/service-levels', { cache: 'no-store' }),
+  /** `workspace`: 'all' or one workspace id. `history`: include each site's recent checks. `fresh`: skip the server's one-minute cache. */
+  getOperationsSnapshot: (options: { workspace: string; history: boolean; fresh: boolean }) =>
+    fetchJson<OperationsSnapshot>(`/operations?${operationsQuery(options)}`, { cache: 'no-store' }),
+  getServiceLevels: (options: { workspace: string; fresh: boolean }) =>
+    fetchJson<ServiceLevelReport>(`/operations/service-levels?${operationsQuery(options)}`, { cache: 'no-store' }),
   setKpiTargets: (targets: Array<{ kpi: KpiId; value: number | null }>) => fetchJson<{ success: boolean }>('/operations/kpi-targets', { method: 'PUT', body: JSON.stringify({ targets }) }),
   createImprovement: (input: { title: string; description: string; kpi: KpiId; targetValue: number; owner: string; reviewDate: string | null }) => fetchJson<{ id: string; baselineValue: number | null }>('/operations/improvements', { method: 'POST', body: JSON.stringify(input) }),
   updateImprovement: (id: string, input: Partial<{ title: string; description: string; owner: string; targetValue: number; status: ImprovementStatus; reviewDate: string | null }>) => fetchJson<{ success: boolean; outcomeValue: number | null }>(`/operations/improvements/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(input) }),

@@ -22,7 +22,7 @@ const existing: Record<UserRole, NavigationTab[]> = {
   client: ['portal', 'intake', 'settings'],
   dev: ['issues', 'projects', 'agents', 'skills', 'chat', 'settings'],
   pm: ['clients', 'inquiries', 'projects', 'issues', 'chat', 'agents', 'skills', 'settings'],
-  admin: ['issues', 'projects', 'chat', 'agents', 'skills', 'analytics', 'operations', 'settings'],
+  admin: ['operations', 'chat', 'agents', 'skills', 'settings'],
 };
 /**
  * Existing sidebar ordering differs from ROLE_NAV; preserve it independently.
@@ -32,7 +32,8 @@ const existingVisible: Record<UserRole, NavigationTab[]> = {
   client: ['portal', 'intake', 'settings'],
   dev: ['chat', 'issues', 'projects', 'agents', 'skills', 'settings'],
   pm: ['chat', 'clients', 'issues', 'projects', 'inquiries', 'agents', 'skills', 'settings'],
-  admin: ['chat', 'issues', 'projects', 'agents', 'skills', 'analytics', 'operations', 'settings'],
+  // The Operations Center leads the admin menu (its views are listed under it).
+  admin: ['operations', 'chat', 'agents', 'skills', 'settings'],
 };
 /** PMs start with their clients; the project conversation owns each project's tickets. */
 const landing = (role: UserRole) => withoutHiddenChat(existing[role])[0];
@@ -42,11 +43,20 @@ describe('existing navigation compatibility', () => {
     expect(tasks).toMatchObject({ id: 'issues', label: 'Tasks', title: 'Tasks' });
     expect(tasks?.labels).toMatchObject({ pm: 'All Tasks', admin: 'All Tasks' });
   });
-  it('places the Operations Center in Administration for admins only', () => {
+  it('leads the admin menu with the Operations Center, for admins only', () => {
+    for (const desktopApp of [true, false]) {
+      // Admins oversee service levels: no task board, project list or Delivery Health, and they land on the Operations Center.
+      for (const gone of ['issues', 'projects', 'analytics'] as const) expect(roleNav(desktopApp).admin).not.toContain(gone);
+      expect(runtimeLandingTab('admin', desktopApp)).toBe('operations');
+    }
+    expect(runtimeSectionsFor('admin', false).flatMap(group => group.items.map(item => item.id))).toEqual(['operations', 'settings']);
+    for (const role of ['dev', 'pm'] as const) expect(ROLE_NAV[role]).toEqual(expect.arrayContaining(['issues', 'projects']));
     const operations = NAV_ITEMS.find(item => item.id === 'operations');
-    expect(operations).toMatchObject({ id: 'operations', title: 'Operations Center', section: 'administration' });
+    expect(operations).toMatchObject({ id: 'operations', title: 'Operations Center', section: 'operations' });
     expect(ROLE_NAV.admin).toContain('operations');
-    expect(sectionsFor('admin').find(group => group.section.id === 'administration')?.items.map(item => item.id)).toContain('operations');
+    // The first section, headed "Operations Center": the sidebar lists its views there.
+    expect(sectionsFor('admin')[0]).toMatchObject({ section: { id: 'operations', label: 'Operations Center' } });
+    expect(sectionsFor('admin')[0].items.map(item => item.id)).toEqual(['operations']);
     for (const role of ['client', 'dev', 'pm'] as const) expect(ROLE_NAV[role]).not.toContain('operations');
   });
   it.each(Object.keys(existing) as UserRole[])('preserves every existing %s destination and landing page', role => {
@@ -92,10 +102,10 @@ describe('existing navigation compatibility', () => {
       vi.resetModules();
     }
   });
-  it('places the Operations Center in Administration for workspace admins only', () => {
-    expect(NAV_ITEMS.find(item => item.id === 'operations')).toMatchObject({ title: 'Operations Center', section: 'administration' });
-    expect(sectionsFor('admin').find(group => group.section.id === 'administration')?.items.map(item => item.id)).toContain('operations');
+  it('keeps the Operations Center out of every other role', () => {
     for (const role of ['client', 'dev', 'pm'] as const) expect(ROLE_NAV[role]).not.toContain('operations');
+    // A project manager's Operations section still holds Integrations, under its own name.
+    expect(sectionsFor('pm').find(group => group.section.id === 'operations')?.section.label).toBe('Operations');
   });
   it('has no squads page; the Orchestrator assigns agents per task', () => {
     expect(NAV_ITEMS.some(item => (item.id as string) === 'squads')).toBe(false);
@@ -155,7 +165,9 @@ describe('AI tooling for project managers and admins is desktop-only', () => {
     const sections = runtimeSectionsFor(role, false).map(group => group.section.id);
     expect(sections).not.toContain('build');
     expect(sections).not.toContain('resources');
-    expect(sections).not.toContain('operations');
+    // The admin's Operations Center is not AI tooling; a PM's Operations section (Integrations) is.
+    if (role === 'pm') expect(sections).not.toContain('operations');
+    else expect(runtimeSectionsFor(role, false).find(group => group.section.id === 'operations')?.items.map(item => item.id)).toEqual(['operations']);
     // Everything else they work with stays, and they land on the same page.
     expect(web[role]).toEqual(desktopNav[role].filter(tab => !AI_NAV_TABS.includes(tab)));
     expect(web[role].length).toBeGreaterThan(0);

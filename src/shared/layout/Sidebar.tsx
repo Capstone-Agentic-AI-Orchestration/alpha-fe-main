@@ -15,6 +15,7 @@ import { SidebarSearchResults, useSidebarSearch, type SidebarSearchResult } from
 import { sidebarRow } from '@/features/chat/ProjectChatSidebar';
 import { loadFromStorage, saveToStorage } from '@/shared/lib/storage';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/components/ui/tooltip';
+import { OPERATIONS_VIEW_KEY, OPERATIONS_VIEWS, operationsViewOf } from '@/features/operations/operationsViews';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from '@/shared/components/ui/dropdown-menu';
 import {
   ChevronDown,
@@ -75,6 +76,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     switchWorkspace,
     visibleTabs,
     tabs,
+    activeTabId,
     setActiveTabId,
     openNewTab,
     setTabSessionState,
@@ -104,7 +106,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const unifiedChat = can('manage_chat') && visibleTabs.includes('chat');
   const shortcutModifier = navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl+';
   const chatStorageKey = projectChatStorageKey(identity?.login ?? currentUser.id, activeWorkspaceId);
-  const canManageIssues = can('manage_issues');
+  // New task belongs with the Tasks board: a role without it (admins) does not create tasks from the menu.
+  const canManageIssues = can('manage_issues') && visibleTabs.includes('issues');
   const labelFor = (tab: NavigationTab) => navLabel(tab, role);
   // Navigation and RBAC share one source of truth. A newly added tab cannot
   // become an orphaned page because the sidebar is now derived from the role's
@@ -135,11 +138,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
     const items = group.items.filter(item => item.id !== 'settings' && !(unifiedChat && item.id === 'chat'));
     if (!items.length) return null;
     const label = group.section.label;
-    // A one-item section such as Settings already names itself.
-    const showLabel = !compact && group.section.id !== 'my_work' && !(items.length === 1 && labelFor(items[0].id) === label);
+    // The Operations Center lists its views; a one-item section such as Settings already names itself.
+    const operations = items.some(item => item.id === 'operations');
+    const showLabel = !compact && group.section.id !== 'my_work' && (operations || !(items.length === 1 && labelFor(items[0].id) === label));
     return <div key={group.section.id} className={compact ? 'flex flex-col items-center gap-0.5' : 'pt-2 first:pt-0'}>
       {showLabel && <h3 className="flex h-7 items-end px-2 pb-1 text-[11px] font-medium text-content-muted">{label}</h3>}
-      {items.map(item => navButton(item.id, compact, close))}
+      {items.map(item => item.id === 'operations' ? OPERATIONS_VIEWS.map(view => operationsButton(view, compact, close)) : navButton(item.id, compact, close))}
     </div>;
   };
 
@@ -173,6 +177,25 @@ export const Sidebar: React.FC<SidebarProps> = ({
     setWorkspaceMenuOpen(false);
     // Return focus to the page rather than leaving it on a menu item that is about to disappear.
     if (collapsed) event?.currentTarget.blur();
+  };
+
+  /** One Operations Center view: opens the Operations Center in this tab at that view. */
+  const activeOperationsView = activeTab === 'operations'
+    ? operationsViewOf(tabs.find(tab => tab.id === activeTabId)?.sessionState?.[OPERATIONS_VIEW_KEY]) : null;
+  const operationsButton = (view: (typeof OPERATIONS_VIEWS)[number], compact: boolean, closeIfFloating: () => void) => {
+    const active = activeOperationsView === view.id;
+    const Icon = view.icon;
+    const button = (
+      <button key={'operations-' + view.id} type="button" aria-label={view.label} aria-current={active ? 'page' : undefined}
+        onClick={() => { setTabSessionState(activeTabId, OPERATIONS_VIEW_KEY, view.id); setActiveTab('operations'); closeIfFloating(); }}
+        className={(compact ? 'relative grid h-9 w-9 place-items-center rounded-lg transition-colors ' : sidebarRow + ' w-full gap-2.5 ')
+          + (active ? 'bg-selected font-medium text-selected-content hover:bg-selected' : 'text-content-secondary hover:bg-surface-high hover:text-content')}>
+        <span className={active ? 'text-link' : 'text-content-muted'}><Icon className="h-4 w-4" /></span>
+        {!compact && <span className="truncate">{view.label}</span>}
+      </button>
+    );
+    if (!compact) return button;
+    return <Tooltip key={'operations-' + view.id}><TooltipTrigger asChild>{button}</TooltipTrigger><TooltipContent side="right">{view.label}</TooltipContent></Tooltip>;
   };
 
   const navButton = (tab: NavigationTab, compact: boolean, closeIfFloating: () => void) => {
@@ -297,6 +320,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     {workspace.name.slice(0, 1).toUpperCase()}
                   </span>
                   <span className="min-w-0 flex-1 truncate">{workspace.name}</span>
+                  {/* The role here decides the menu: an admin in one workspace may be a project manager in another. */}
+                  <span className="flex-shrink-0 text-[11px] text-content-muted">{ROLE_LABEL[workspace.role]}</span>
                   {workspace.id === activeWorkspace?.id && <Check className="h-3.5 w-3.5 text-link" />}
                 </button>
               ))}

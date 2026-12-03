@@ -1,4 +1,4 @@
-import type { KpiUnit, KpiValue } from '@/shared/types/operations';
+import type { KpiId, KpiUnit, KpiValue } from '@/shared/types/operations';
 
 /** How a measured value reads, in its unit. */
 export function formatKpiValue(value: number | null, unit: KpiUnit): string {
@@ -24,12 +24,12 @@ function trim(value: number, digits: number): string {
   return Number(value.toFixed(digits)).toLocaleString(undefined, { maximumFractionDigits: digits });
 }
 
-/** A difference in the KPI's unit: percentage points for rates. */
+/** A difference in the KPI's unit: points (percentage points) for rates. */
 export function formatDifference(value: number, unit: KpiUnit): string {
   const sign = value > 0 ? '+' : value < 0 ? '−' : '±';
   const size = Math.abs(value);
   switch (unit) {
-    case '%': return `${sign}${trim(size, 1)} ${size === 1 ? 'pt' : 'pts'}`;
+    case '%': return `${sign}${trim(size, 1)} ${size === 1 ? 'point' : 'points'}`;
     case 'minutes': return `${sign}${formatDuration(size)}`;
     case 'score': return `${sign}${trim(size, 2)}`;
     case 'count': return `${sign}${Math.round(size)}`;
@@ -62,7 +62,7 @@ export function changeTone(change: number | null, direction: 'higher' | 'lower')
   return (change > 0) === (direction === 'higher') ? 'text-status-success' : 'text-status-danger';
 }
 
-/** The gap to target, in words: "2.5 pts short" (higher is better), "4 over target" (lower is better). */
+/** The gap to target, in words: "2.5 points short" (higher is better), "4 over target" (lower is better). */
 export function gapLabel(kpi: Pick<KpiValue, 'gap' | 'unit' | 'value' | 'target' | 'direction'>): string {
   if (kpi.gap === null) return '';
   if (kpi.gap === 0) return 'on target';
@@ -73,16 +73,32 @@ export function gapLabel(kpi: Pick<KpiValue, 'gap' | 'unit' | 'value' | 'target'
 
 /** Why a metric has no value yet: the data it needs. */
 export const EMPTY_HINT: Record<string, string> = {
-  availability: 'Starts once a production service is hosted and monitored.',
-  response_compliance: 'Needs SLA targets and tickets answered in the last 30 days.',
-  resolution_compliance: 'Needs SLA targets and tickets closed in the last 30 days.',
-  first_response_minutes: 'Needs tickets answered in the last 30 days.',
+  availability: 'Starts once a live site is hosted and checked.',
+  response_compliance: 'Needs client requests answered in the last 30 days.',
+  resolution_compliance: 'Needs client requests closed or marked done in the last 30 days.',
+  sla_breaches: 'Needs client requests with a priority.',
+  at_risk_tickets: 'Needs client requests with a priority.',
+  first_response_minutes: 'Needs client requests answered in the last 30 days.',
   milestone_on_time: 'Needs milestones completed in the last 30 days.',
   sla_attainment: 'Needs projects with service levels recorded in their contract.',
   csat: 'Needs clients to rate a final delivery.',
-  mtrs_minutes: 'Needs a restored production incident.',
-  change_success: 'Needs finished production deployments.',
-  uat_first_pass: 'Needs a reviewed first UAT round.',
+  mtrs_minutes: 'Needs an outage on a live site that was fixed.',
+  change_success: 'Needs finished releases to a live site.',
+  uat_first_pass: 'Needs a reviewed first client test round.',
   revision_rounds: 'Needs projects in development.',
-  backlog_age_days: 'No open tickets.',
+  backlog_age_days: 'No open client requests.',
+  task_on_time: 'Needs tasks with a due date finished in the last 30 days.',
 };
+
+/** What a metric counts, so its sample reads "12 requests" rather than "n = 12". */
+const SAMPLE_NOUN: Record<KpiId, string> = {
+  availability: 'health check', response_compliance: 'request', resolution_compliance: 'request', sla_breaches: 'request',
+  at_risk_tickets: 'request', first_response_minutes: 'request', milestone_on_time: 'milestone', sla_attainment: 'project',
+  csat: 'rating', mtrs_minutes: 'outage', change_success: 'release', uat_first_pass: 'project', revision_rounds: 'project',
+  backlog_age_days: 'request', task_on_time: 'task',
+};
+export function sampleLabel(kpi: Pick<KpiValue, 'id' | 'sampleSize'>): string {
+  if (kpi.sampleSize === null) return '';
+  const noun = SAMPLE_NOUN[kpi.id] ?? 'record';
+  return `${kpi.sampleSize.toLocaleString()} ${noun}${kpi.sampleSize === 1 ? '' : 's'}`;
+}
