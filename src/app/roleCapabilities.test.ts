@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { roleCapabilities, type Capability } from './AppContext';
+import { roleCapabilities, workspaceRoleFor, type Capability } from './AppContext';
 
 /** Everything that exists only to work with agents. */
 const AI: Capability[] = [
@@ -8,6 +8,15 @@ const AI: Capability[] = [
 ];
 
 describe('what each role may do, per runtime', () => {
+  it('makes an organisation admin an admin in every workspace, whatever the membership says', () => {
+    expect(workspaceRoleFor('pm', 'admin')).toBe('admin');
+    expect(workspaceRoleFor(undefined, 'admin')).toBe('admin');
+    // Everyone else works each workspace at the role they hold there.
+    expect(workspaceRoleFor('dev', 'pm')).toBe('dev');
+    expect(workspaceRoleFor(undefined, 'pm')).toBe('pm');
+    expect(workspaceRoleFor('owner', undefined)).toBe('pm');
+  });
+
   it.each(['pm', 'admin'] as const)('gives a %s chat, builds and agent configuration in the desktop app', role => {
     const desktop = roleCapabilities(role, true);
     for (const capability of ['manage_chat', 'run_builds', 'run_agents', 'manage_agents', 'manage_runtimes'] as const) {

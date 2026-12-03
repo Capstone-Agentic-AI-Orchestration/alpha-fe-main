@@ -320,8 +320,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     {workspace.name.slice(0, 1).toUpperCase()}
                   </span>
                   <span className="min-w-0 flex-1 truncate">{workspace.name}</span>
-                  {/* The role here decides the menu: an admin in one workspace may be a project manager in another. */}
-                  <span className="flex-shrink-0 text-[11px] text-content-muted">{ROLE_LABEL[workspace.role]}</span>
                   {workspace.id === activeWorkspace?.id && <Check className="h-3.5 w-3.5 text-link" />}
                 </button>
               ))}
