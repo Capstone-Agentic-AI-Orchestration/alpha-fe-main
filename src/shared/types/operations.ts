@@ -53,6 +53,13 @@ export interface OperationsTicket {
   response: OperationsTicketSlaMetric; resolution: OperationsTicketSlaMetric;
 }
 
+/** A manually entered project expense. The Operations Center no longer shows costs; kept for the retired expense API methods. */
+export interface OperationsExpense {
+  id: string; projectId: string; projectName?: string; description: string; vendor: string | null; category: string;
+  workspaceName?: string | null;
+  amountUsd: number; recurrence: 'one_off' | 'monthly' | 'annual'; effectiveAt: string; endsAt: string | null;
+  createdBy: string; createdAt: string | null;
+}
 /** A project's delivery date and whether it was met: the Targets view's project rows. */
 export interface OperationsProjectDelivery {
   projectId: string; projectName: string; status: string;

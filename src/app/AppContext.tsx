@@ -388,16 +388,6 @@ export type Capability =
 
 const KNOWN_ROLES: UserRole[] = ['client', 'dev', 'pm', 'admin'];
 
-/**
- * The role someone works a workspace as. An organisation admin (the GitHub admin team) is an admin
- * in every workspace, whatever their membership there says; the server applies the same rule.
- * Anything unrecognised falls back to 'pm' (see the note at `role` below).
- */
-export function workspaceRoleFor(workspaceRole: string | undefined, teamRole: string | undefined): UserRole {
-  const raw = teamRole === 'admin' ? 'admin' : workspaceRole ?? teamRole;
-  return KNOWN_ROLES.includes(raw as UserRole) ? (raw as UserRole) : 'pm';
-}
-
 const ROLE_CAPABILITIES_ALL: Record<UserRole, Capability[]> = {
   client: ['view_identity', 'view_projects', 'approve_scope', 'submit_intake'],
   dev: [
@@ -672,7 +662,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
    * component to index one, so an unrecognised role is funnelled into the same
    * 'pm' fallback an absent one already used.
    */
-  const role: UserRole = workspaceRoleFor(activeWorkspace?.role, identity?.role);
+  const rawRole = activeWorkspace?.role ?? identity?.role;
+  const role: UserRole = KNOWN_ROLES.includes(rawRole as UserRole) ? (rawRole as UserRole) : 'pm';
   const roleTabs = ROLE_TABS[role];
 
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
@@ -1662,8 +1653,7 @@ ${e.detail}`;
     setActiveThreadId(null);
     setChatTypingByThread({});
     const nextTabId = createTabId();
-    const targetRole = workspaceRoleFor(target.role, identity?.role);
-    const nextView = isDesktop && ROLE_TABS[targetRole].includes('chat') ? 'chat' : ROLE_TABS[targetRole][0];
+    const nextView = isDesktop && ROLE_TABS[target.role].includes('chat') ? 'chat' : ROLE_TABS[target.role][0];
     setTabs([{ id: nextTabId, view: nextView, sessionState: {} }]);
     setActiveTabId(nextTabId);
     // The next workspace may have thread IDs loaded earlier in this session.
@@ -1687,7 +1677,7 @@ ${e.detail}`;
     setAnalytics(normalizeAnalytics(loadFromStorage<AnalyticsData>(`analytics_v2:${workspaceId}`, emptyAnalytics)));
 
     try {
-      const result = await fetchServerSnapshot(workspaceId, { includeChat: ROLE_CAPABILITIES[targetRole].includes('manage_chat') });
+      const result = await fetchServerSnapshot(workspaceId, { includeChat: ROLE_CAPABILITIES[target.role].includes('manage_chat') });
       // Another switch started while this one loaded; its result wins.
       if (superseded()) return;
       setProjects(result.board.state.projects);
@@ -1696,7 +1686,7 @@ ${e.detail}`;
       const snapshot = result.snapshot;
       if (snapshot.skills) setSkills(snapshot.skills as Skill[]);
       if (snapshot.runtimes) setRuntimes(snapshot.runtimes as RuntimeEngine[]);
-      if (!ROLE_CAPABILITIES[targetRole].includes('manage_chat')) {
+      if (!ROLE_CAPABILITIES[target.role].includes('manage_chat')) {
         setChatThreadsLoadState('idle');
         setChatThreadsError(null);
       } else if (hydrationGeneration === chatLoadGenerationRef.current && snapshot.chatThreads) {

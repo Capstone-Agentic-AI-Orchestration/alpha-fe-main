@@ -1,7 +1,7 @@
 import type { ChatUsageSnapshot } from '@/features/chat/ChatUsage';
 import type { LocalPreview } from '@/shared/types/localPreview';
 import type { BoardRun, StartBoardRunBody } from '@/shared/types/boardRun';
-import type { ImprovementStatus, KpiId, OperationsNotification, OperationsSnapshot, ServiceLevelReport, TicketPriority } from '@/shared/types/operations';
+import type { ImprovementStatus, KpiId, OperationsNotification, OperationsSnapshot, OperationsExpense, ServiceLevelReport, TicketPriority } from '@/shared/types/operations';
 
 /** An organization the signed-in person belongs to, as `GET /github/orgs` lists it. */
 export interface GitHubOrgMembership {
@@ -1077,6 +1077,9 @@ export const apiService = {
   markAllOperationsNotificationsRead: () => fetchJson<{ success: boolean }>('/operations/notifications/read-all', { method: 'PATCH' }),
   setOperationsUptimeTarget: (targetPercent: number) => fetchJson<{ targetPercent: number }>('/operations/uptime-target', { method: 'PATCH', body: JSON.stringify({ targetPercent }) }),
   setOperationsTicketPolicies: (policies: Array<{ priority: TicketPriority; responseMinutes: number; resolutionMinutes: number }>, removePriorities: TicketPriority[] = []) => fetchJson<{ success: boolean }>('/operations/ticket-policies', { method: 'PUT', body: JSON.stringify({ policies, removePriorities }) }),
+  setProjectBudget: (projectId: string, amountUsd: number | null) => fetchJson<{ budgetUsd: number | null }>(`/operations/projects/${encodeURIComponent(projectId)}/budget`, { method: 'PUT', body: JSON.stringify({ amountUsd }) }),
+  createProjectExpense: (projectId: string, expense: Omit<OperationsExpense, 'id' | 'projectId' | 'projectName' | 'createdBy' | 'createdAt'>) => fetchJson<OperationsExpense>(`/operations/projects/${encodeURIComponent(projectId)}/expenses`, { method: 'POST', body: JSON.stringify(expense) }),
+  deleteProjectExpense: (projectId: string, expenseId: string) => fetchJson<{ success: boolean }>(`/operations/projects/${encodeURIComponent(projectId)}/expenses/${encodeURIComponent(expenseId)}`, { method: 'DELETE' }),
   setOperationsTicketPriority: (ticketId: string, priority: TicketPriority) => fetchJson<{ success: boolean }>(`/operations/tickets/${encodeURIComponent(ticketId)}/priority`, { method: 'PATCH', body: JSON.stringify({ priority }) }),
   startRun: (payload: { issueId: string; agentId: string; plan?: string[]; scenario?: string }) =>
     fetchJson<PrototypeRun>('/runs/start', { method: 'POST', body: JSON.stringify(payload) }),
