@@ -76,9 +76,9 @@ export function priorityLabel(priority: TicketPriority): string {
 /** Which targets a request is measured against, in words. */
 export function slaSourceLabel(ticket: Pick<OperationsTicket, 'slaSource' | 'slaVersion'>): string {
   switch (ticket.slaSource) {
-    case 'contract': return 'Contract';
+    case 'contract': return ticket.slaVersion ? `Contract v${ticket.slaVersion}` : 'Contract';
     case 'default': return 'Built-in default';
-    case 'none': return 'No targets';
+    case 'none': return 'No priority';
     default: return 'Company standard';
   }
 }

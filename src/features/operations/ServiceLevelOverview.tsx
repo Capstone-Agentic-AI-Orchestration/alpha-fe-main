@@ -8,7 +8,7 @@ import { AgreementMark, byAttention, stageLine } from './ProjectLevels';
 import { useFitRows } from './fitRows';
 import { isDueSoon, isLate, SlaMetricCell, worstClock } from './slaCells';
 import {
-  changeTone, EMPTY_HINT, formatDifference, formatKpiValue, formatTarget, gapLabel, kpiStatus, sampleLabel, STATUS_LABEL, STATUS_TONE, type KpiStatus,
+  changeTone, EMPTY_HINT, targetSourceLabel, formatDifference, formatKpiValue, formatTarget, gapLabel, kpiStatus, sampleLabel, STATUS_LABEL, STATUS_TONE, type KpiStatus,
 } from './serviceLevelFormat';
 import { Dot, linkButton, type Tone } from './ui';
 
@@ -20,7 +20,6 @@ import { Dot, linkButton, type Tone } from './ui';
  */
 
 const STATUS_DOT: Record<KpiStatus, Tone> = { met: 'success', missed: 'danger', unmeasured: 'muted', no_target: 'muted' };
-const TARGET_SOURCE: Record<string, string> = { agreed: ' (agreed in contracts)', default: ' (built-in default)' };
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
 const CODES_KEY = 'operations.showCodes';
 
@@ -58,7 +57,8 @@ function Stat({ kpi, onOpen, showCode, compact = false }: Readonly<{ kpi: KpiVal
 
 /** What a metric means, where it stands and how it moved: the top of its detail view. */
 export function KpiDetail({ kpi }: Readonly<{ kpi: KpiValue }>) {
-  const source = TARGET_SOURCE[kpi.targetSource ?? ''] ?? '';
+  const sourceLabel = targetSourceLabel(kpi.targetSource);
+  const source = sourceLabel ? ` (${sourceLabel.toLowerCase()})` : '';
   const status = kpiStatus(kpi);
   return <div className="space-y-3">
     {kpi.summary && <p className="text-xs text-content-secondary">{kpi.summary}</p>}
@@ -76,9 +76,9 @@ export function KpiDetail({ kpi }: Readonly<{ kpi: KpiValue }>) {
   </div>;
 }
 
-/** "Service levels met 4 of 6" over the service-level metrics that have a value and a target. */
+/** "Service levels met 4 of 6" over the service-level metrics that have a value and a target. Contracts met is its own headline, so it is not counted again. */
 function levelsMet(kpis: KpiValue[]) {
-  const statuses = kpis.map(kpiStatus);
+  const statuses = kpis.filter(kpi => kpi.id !== HEADLINE).map(kpiStatus);
   const met = statuses.filter(status => status === 'met').length;
   const measured = met + statuses.filter(status => status === 'missed').length;
   return { met, measured, unmeasured: statuses.length - measured };

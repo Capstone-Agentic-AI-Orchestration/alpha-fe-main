@@ -106,7 +106,7 @@ function DrillRecords({ target, snapshot, report, showWorkspace }: Readonly<{ ta
 /** What the view covers: every workspace the reader oversees, or the one picked. */
 function scopeLabel(workspace: string, workspaces: Array<{ id: string; name: string }>): string {
   if (workspace !== 'all') return workspaces.find(item => item.id === workspace)?.name ?? 'Workspace';
-  return workspaces.length > 1 ? 'All workspaces' : workspaces[0]?.name ?? 'Workspace';
+  return workspaces.length > 1 ? 'All workspaces you oversee' : workspaces[0]?.name ?? 'Workspace';
 }
 
 export function OperationsCenter({ panel, onPanel, workspace, onWorkspace, data, reload, canManage, notify }: Readonly<{

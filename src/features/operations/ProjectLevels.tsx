@@ -76,7 +76,7 @@ function LevelsTable({ projects, kpis, showWorkspace }: Readonly<{ projects: Pro
         </tr></thead>
         <tbody>{shown.visible.map(project => <tr key={project.projectId} className={`${row} h-[52px]`}>
           <td className="max-w-[240px] pr-4"><div className="truncate font-medium text-content">{project.projectName}</div>
-            <div className="truncate text-[11px] text-content-muted">{[stageLine(project, showWorkspace), project.slaSource === 'contract' ? 'Contract' : 'Company standard'].filter(Boolean).join(' · ')}</div></td>
+            <div className="truncate text-[11px] text-content-muted">{[stageLine(project, showWorkspace), project.slaSource === 'contract' ? (project.slaVersion ? `Contract v${project.slaVersion}` : 'Contract') : 'Company standard'].filter(Boolean).join(' · ')}</div></td>
           <td className="pr-4">{rate(project.availability, project.agreed.availabilityTarget)}<span className="text-[11px] text-content-muted"> of {project.agreed.availabilityTarget}%</span></td>
           <td className="pr-4">{rate(project.responseCompliance, responseTarget)}
             {project.firstResponseMinutes !== null && <div className="text-[11px] text-content-muted">first reply avg {formatDuration(project.firstResponseMinutes)}</div>}</td>

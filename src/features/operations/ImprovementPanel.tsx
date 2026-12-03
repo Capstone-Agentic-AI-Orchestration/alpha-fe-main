@@ -4,7 +4,7 @@ import { useOperationsApi } from './operationsApi';
 import { headRow, linkButton, primaryButton, quietButton, row, SectionTitle, StatusText, table, th } from './ui';
 import type { Improvement, ImprovementStatus, KpiId, KpiValue, ServiceLevelReport } from '@/shared/types/operations';
 import { KpiTrendChart } from './KpiCharts';
-import { changeTone, formatDifference, formatKpiValue, formatTarget, gapLabel } from './serviceLevelFormat';
+import { changeTone, formatDifference, formatKpiValue, formatTarget, gapLabel, targetSourceLabel } from './serviceLevelFormat';
 
 /**
  * Continual Improvement: where each service level is heading (trend and change
@@ -79,7 +79,7 @@ function Gaps({ kpis, onEditTargets }: Readonly<{ kpis: KpiValue[]; onEditTarget
         <tbody>{kpis.map(kpi => <tr key={kpi.id} className={`${row} h-10`}>
           <td className="pr-4"><span className="text-content">{kpi.label}</span> <span className="font-mono text-[11px] text-content-muted">{kpi.code}</span></td>
           <td className="pr-4 tabular-nums text-content-secondary">{formatKpiValue(kpi.value, kpi.unit)}</td>
-          <td className="pr-4 text-content-secondary">{formatTarget(kpi)}{kpi.targetSource && kpi.targetSource !== 'set' ? <span className="text-[11px] text-content-muted"> · {kpi.targetSource}</span> : null}</td>
+          <td className="pr-4 text-content-secondary">{formatTarget(kpi)}{targetSourceLabel(kpi.targetSource) ? <span className="text-[11px] text-content-muted"> · {targetSourceLabel(kpi.targetSource)}</span> : null}</td>
           <td className={kpi.gap === null ? 'text-content-muted' : kpi.gap <= 0 ? 'text-content-secondary' : 'text-status-danger'}>{kpi.gap === null ? '—' : gapLabel(kpi)}</td>
         </tr>)}</tbody>
       </table>

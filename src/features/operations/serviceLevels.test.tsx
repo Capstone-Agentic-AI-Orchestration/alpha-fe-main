@@ -2,12 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { KpiValue, ServiceLevelReport } from '@/shared/types/operations';
 import type { OperationsTicket } from '@/shared/types/operations';
-import { changeTone, formatDifference, formatKpiValue, formatTarget, gapLabel, kpiStatus } from './serviceLevelFormat';
+import { changeTone, formatDifference, formatKpiValue, formatTarget, gapLabel, kpiStatus, targetSourceLabel } from './serviceLevelFormat';
 import { ServiceLevelOverview } from './ServiceLevelOverview';
 import { KpiDetail } from './ServiceLevelOverview';
 import { ProjectLevels } from './ProjectLevels';
 import { ImprovementPanel } from './ImprovementPanel';
-import { RequestMonitor } from './RequestMonitor';
+import { priorityLocked, RequestMonitor } from './RequestMonitor';
 
 const weeks = (values: Array<number | null>) => values.map((value, index) => ({
   from: new Date(Date.UTC(2026, 9, 7 + index * 7)).toISOString(), to: new Date(Date.UTC(2026, 9, 14 + index * 7)).toISOString(), value,
@@ -147,5 +147,32 @@ describe('request monitor', () => {
     expect(html).toMatch(/Late <span[^>]*>2<\/span>/);
     expect(html).toMatch(/Finished <span[^>]*>1<\/span>/);
     expect(html).toMatch(/Waiting on client <span[^>]*>1<\/span>/);
+  });
+});
+
+describe('recorded results stay as they were', () => {
+  it('offers a priority change only on an open request that has not missed a target', () => {
+    expect(priorityLocked(tickets[0])).toBeNull();
+    expect(priorityLocked(tickets[1])).toMatch(/missed a target/);
+    expect(priorityLocked(tickets[2])).toMatch(/Finished/);
+    const html = renderToStaticMarkup(<RequestMonitor tickets={tickets} showWorkspace canManage onPriorityChange={vi.fn()} />);
+    expect(html).toContain('aria-label="Priority for TKT-1"');
+    expect(html).not.toContain('aria-label="Priority for TKT-2"');
+  });
+
+  it('does not count Contracts met again inside Service levels met', () => {
+    const met = kpi({ id: 'sla_attainment', code: 'M8', label: 'Contracts met', value: 100, sampleSize: 2, target: 100, gap: 0, change: null, series: null });
+    const html = renderToStaticMarkup(<ServiceLevelOverview report={{ ...report, kpis: [...report.kpis, met] }} tickets={tickets} onDrill={vi.fn()} onOpen={vi.fn()} />);
+    // Response compliance (missed) and at-risk (missed) are measured; Contracts met is its own headline.
+    expect(html).toContain('0 of 2');
+    expect(html).toContain('2 of 2');
+  });
+
+  it('names where a target comes from in the same words everywhere', () => {
+    expect(targetSourceLabel('agreed')).toBe('Contract');
+    expect(targetSourceLabel('standard')).toBe('Company standard');
+    expect(targetSourceLabel('set')).toBe('Company standard');
+    expect(targetSourceLabel('default')).toBe('Built-in default');
+    expect(targetSourceLabel(null)).toBeNull();
   });
 });

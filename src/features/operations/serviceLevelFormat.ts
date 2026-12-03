@@ -43,6 +43,16 @@ export function formatTarget(kpi: Pick<KpiValue, 'target' | 'unit' | 'direction'
   return `${kpi.direction === 'higher' ? '≥' : '≤'} ${formatKpiValue(kpi.target, kpi.unit)}`;
 }
 
+/** Where a metric's target comes from, in the same words everywhere: a contract, the company standard, or the built-in default. */
+export function targetSourceLabel(source: KpiValue['targetSource']): string | null {
+  switch (source) {
+    case 'agreed': return 'Contract';
+    case 'set': case 'standard': return 'Company standard';
+    case 'default': return 'Built-in default';
+    default: return null;
+  }
+}
+
 export type KpiStatus = 'met' | 'missed' | 'unmeasured' | 'no_target';
 export function kpiStatus(kpi: Pick<KpiValue, 'value' | 'target' | 'gap'>): KpiStatus {
   if (kpi.value === null) return 'unmeasured';
