@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { NavigationTab } from '@/shared/types';
 import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
@@ -94,7 +95,10 @@ export const NotificationPopover: React.FC = () => {
     can,
     activeTabId,
     setTabSessionState,
+    visibleTabs,
   } = useApp();
+  // A button only leads where this reader's role can go; otherwise it would land on their first view instead.
+  const canOpen = (tab: NavigationTab) => visibleTabs.includes(tab);
 
   const [showArchived, setShowArchived] = useState(false);
   const [selectedNotificationId, setSelectedNotificationId] = useState<string | null>(null);
@@ -448,7 +452,7 @@ export const NotificationPopover: React.FC = () => {
                         {selectedNotification.audience === 'client' ? (
                           <div className="flex items-center justify-between gap-3 border-t border-divider pt-3 text-[11px]">
                             <span className="text-content-secondary">Scope review is ready</span>
-                            <button
+                            {canOpen('portal') && <button
                               type="button"
                               onClick={() => {
                                 setNotificationPanelOpen(false);
@@ -457,7 +461,7 @@ export const NotificationPopover: React.FC = () => {
                               className="font-medium text-link hover:text-link-hover focus:outline-none focus:ring-2 focus:ring-focus"
                             >
                               Review request
-                            </button>
+                            </button>}
                           </div>
                         ) : canApprove && (!selectedNotification.approvalStatus || selectedNotification.approvalStatus === 'pending') ? (
                           <div className="flex flex-wrap items-center justify-end gap-2 border-t border-divider pt-3">
@@ -486,7 +490,7 @@ export const NotificationPopover: React.FC = () => {
                             <span className={selectedNotification.approvalStatus === 'approved' ? 'text-status-success' : 'text-status-warning'}>
                               {selectedNotification.approvalStatus === 'approved' ? 'Approved · Preview validation started' : 'Changes requested'}
                             </span>
-                            <button
+                            {canOpen(selectedNotification.approvalStatus === 'approved' ? 'deployments' : 'issues') && <button
                               type="button"
                               onClick={() => {
                                 setNotificationPanelOpen(false);
@@ -495,13 +499,13 @@ export const NotificationPopover: React.FC = () => {
                               className="font-medium text-link hover:text-link-hover focus:outline-none focus:ring-2 focus:ring-focus"
                             >
                               {selectedNotification.approvalStatus === 'approved' ? 'Open CI/CD' : 'Open related task'}
-                            </button>
+                            </button>}
                           </div>
                         )}
                       </div>
                     )}
 
-                    {selectedNotification.entityType === 'issue' && selectedNotification.type !== 'agent_approval' && selectedNotification.audience !== 'client' && (
+                    {selectedNotification.entityType === 'issue' && selectedNotification.type !== 'agent_approval' && selectedNotification.audience !== 'client' && canOpen('issues') && (
                       <button
                         type="button"
                         onClick={openRelatedTask}
@@ -526,7 +530,7 @@ export const NotificationPopover: React.FC = () => {
                       </button>
                     )}
 
-                    {selectedNotification.entityType === 'client' && (
+                    {selectedNotification.entityType === 'client' && canOpen('clients') && (
                       <button
                         type="button"
                         onClick={() => openClient(selectedNotification.entityId, selectedNotification.meta?.projectId)}

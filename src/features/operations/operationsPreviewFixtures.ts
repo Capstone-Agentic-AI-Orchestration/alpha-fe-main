@@ -33,7 +33,7 @@ const SLM = 'Service level management';
 const kpis: KpiValue[] = [
   kpi({ id: 'availability', code: 'M1', label: 'Live sites up', unit: '%', direction: 'higher', group: 'slm', practice: SLM,
     formula: 'Availability: passed health checks ÷ all health checks × 100 (live sites)', summary: 'How much of the time the live sites answered their health checks.',
-    value: 99.86, sampleSize: 172_800, target: 99.9, targetSource: 'agreed', change: -0.06, series: weeks([99.97, 99.95, 99.99, 99.93, 99.96, 99.98, 99.92, 99.86]) }),
+    value: 99.86, sampleSize: 172_800, target: 99.9, targetSource: 'standard', change: -0.06, series: weeks([99.97, 99.95, 99.99, 99.93, 99.96, 99.98, 99.92, 99.86]) }),
   kpi({ id: 'response_compliance', code: 'M2', label: 'Replied on time', unit: '%', direction: 'higher', group: 'slm', practice: SLM,
     formula: 'Response SLA compliance: requests answered within target ÷ requests answered × 100', summary: 'Client requests that got a first reply within their target time.',
     value: 92.3, sampleSize: 26, target: 95, targetSource: 'set', change: 3.1, series: weeks([84, 86, null, 88, 90, 87, 89.2, 92.3]) }),

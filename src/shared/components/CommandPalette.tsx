@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useApp } from '@/app/AppContext';
 import { NAV_ITEMS, navIcon } from '@/config/navigation';
-import { Search, Bot, FolderKanban, CheckSquare, Cpu, Rocket, ArrowRight, Sparkles, MessageSquare } from 'lucide-react';
+import { Search, Bot, FolderKanban, CheckSquare, Cpu, ArrowRight, Sparkles, MessageSquare } from 'lucide-react';
 import { byChatActivity, chatMatches } from '@/features/chat/chatDirectory';
 import { NavigationTab } from '@/shared/types';
 
@@ -18,7 +18,6 @@ export const CommandPalette: React.FC = () => {
     openChatThread,
     openChatHistory,
     scanLocalRuntimes,
-    triggerDeployment,
     visibleTabs,
     workspaceLoading, workspaceSwitching,
     can
@@ -160,23 +159,8 @@ export const CommandPalette: React.FC = () => {
       });
     }
 
-    if (can('approve_production') && 'deploy staging pipeline release build'.includes(q)) {
-      results.push({
-        id: 'action-deploy-staging',
-        title: 'Action: Trigger Staging CI/CD Deployment',
-        subtitle: 'Start automated test, lint, and canary rollout',
-        icon: <Rocket className="w-4 h-4 text-pink-400" />,
-        type: 'Quick Action',
-        action: () => {
-          setActiveTab('deployments');
-          setCommandPaletteOpen(false);
-          if (projects[0]) triggerDeployment(projects[0].id, 'Staging');
-        }
-      });
-    }
-
     return results;
-  }, [workspaceLoading, workspaceSwitching, query, navigationItems, visibleTabs, issues, agents, projects, role, chatThreads, openChatThread, openChatHistory, setActiveTab, setCommandPaletteOpen, scanLocalRuntimes, triggerDeployment, can]);
+  }, [workspaceLoading, workspaceSwitching, query, navigationItems, visibleTabs, issues, agents, projects, role, chatThreads, openChatThread, openChatHistory, setActiveTab, setCommandPaletteOpen, scanLocalRuntimes, can]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {

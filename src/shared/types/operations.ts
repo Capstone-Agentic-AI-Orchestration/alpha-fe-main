@@ -99,7 +99,7 @@ export interface KpiValue {
   /** What the metric means, in one plain sentence. Older servers leave it out. */
   summary?: string;
   value: number | null; sampleSize: number | null;
-  target: number | null; targetSource: 'set' | 'agreed' | 'default' | null;
+  target: number | null; targetSource: 'set' | 'agreed' | 'standard' | 'default' | null;
   gap: number | null; change: number | null;
   /** Null for metrics that describe "now" (no weekly history). */
   series: KpiPoint[] | null;

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { KpiValue, OperationsSnapshot, OperationsTicketPolicy, TicketPriority } from '@/shared/types/operations';
 import { useOperationsApi } from './operationsApi';
-import { formatKpiValue, formatTarget } from './serviceLevelFormat';
+import { formatKpiValue, formatTarget, targetSourceLabel } from './serviceLevelFormat';
 import { priorityLabel } from './slaCells';
 import { control, headRow, primaryButton, quietButton, row, table, th } from './ui';
 
@@ -19,7 +19,6 @@ const savedPolicies = (policies: OperationsTicketPolicy[]): PolicyDrafts => Obje
   const policy = policies.find(item => item.priority === priority && !item.isDefault);
   return [priority, { response: policy ? String(policy.responseMinutes) : '', resolution: policy ? String(policy.resolutionMinutes) : '' }];
 }));
-const TARGET_SOURCE: Record<string, string> = { agreed: 'agreed in contracts', default: 'built-in default', set: 'set here' };
 
 /** "Default 480" for a priority still on the built-in targets; "Not set" for one without any. */
 function placeholder(policies: OperationsTicketPolicy[], priority: TicketPriority, field: 'responseMinutes' | 'resolutionMinutes'): string {
@@ -54,13 +53,15 @@ export function TargetsView({ snapshot, kpis, canManage, onSaved, notify }: Read
   const saved = useMemo(() => savedPolicies(snapshot.ticketPolicies), [snapshot.ticketPolicies]);
   const uptimeChanged = uptime.trim() !== savedUptime;
   const policiesChanged = PRIORITIES.filter(priority => policies[priority]?.response !== saved[priority]?.response || policies[priority]?.resolution !== saved[priority]?.resolution);
-  const kpisChanged = (kpis ?? []).filter(kpi => (kpiDrafts[kpi.id] ?? '') !== savedKpiTarget(kpi));
+  // Availability's target is the live site uptime target above; it has no second target here.
+  const metricKpis = (kpis ?? []).filter(kpi => kpi.id !== 'availability');
+  const kpisChanged = metricKpis.filter(kpi => (kpiDrafts[kpi.id] ?? '') !== savedKpiTarget(kpi));
   const changes = (uptimeChanged ? 1 : 0) + policiesChanged.length + kpisChanged.length;
 
   const discard = () => {
     setUptime(savedUptime);
     setPolicies(saved);
-    if (kpis) setKpiDrafts(Object.fromEntries(kpis.map(kpi => [kpi.id, savedKpiTarget(kpi)])));
+    setKpiDrafts(Object.fromEntries(metricKpis.map(kpi => [kpi.id, savedKpiTarget(kpi)])));
   };
 
   const save = async () => {
@@ -125,14 +126,14 @@ export function TargetsView({ snapshot, kpis, canManage, onSaved, notify }: Read
       <p className="mt-3 text-[11px] text-content-muted">Each request's priority is set on the Requests view.</p>
     </FormRow>
 
-    <FormRow title="Metric targets" description="What each service level and supporting indicator should reach, for every workspace. Leave one empty to use the agreed or default value shown.">
+    <FormRow title="Metric targets" description="What each service level and supporting indicator should reach, for every workspace. Leave one empty to use the built-in default shown. Live sites up uses the uptime target above.">
       {!kpis ? <p className="text-xs text-content-muted">Measuring service levels…</p> : <div className="overflow-x-auto">
         <table className={`${table} min-w-[560px]`}>
           <thead><tr className={headRow}><th className={th}>Metric</th><th className={th}>Last 30 days</th><th className={th}>Target in use</th><th className={th}>Your target</th></tr></thead>
-          <tbody>{kpis.map(kpi => <tr key={kpi.id} className={`${row} h-11`}>
+          <tbody>{metricKpis.map(kpi => <tr key={kpi.id} className={`${row} h-11`}>
             <td className="pr-4"><span className="text-content">{kpi.label}</span> <span className="font-mono text-[11px] text-content-muted">{kpi.code}</span></td>
             <td className="pr-4 tabular-nums text-content-secondary">{formatKpiValue(kpi.value, kpi.unit)}</td>
-            <td className="pr-4 text-content-secondary">{formatTarget(kpi)}{kpi.targetSource ? <span className="text-[11px] text-content-muted"> · {TARGET_SOURCE[kpi.targetSource]}</span> : null}</td>
+            <td className="pr-4 text-content-secondary">{formatTarget(kpi)}{targetSourceLabel(kpi.targetSource) ? <span className="text-[11px] text-content-muted"> · {targetSourceLabel(kpi.targetSource)}</span> : null}</td>
             <td><input type="number" min={0} step="any" inputMode="decimal" aria-label={`Target for ${kpi.label}`} disabled={disabled}
               placeholder={kpi.target === null ? 'No target' : `Uses ${kpi.target}`} value={kpiDrafts[kpi.id] ?? ''}
               onChange={event => setKpiDrafts(current => ({ ...current, [kpi.id]: event.target.value }))} className={`${control} w-32 tabular-nums`} /></td>

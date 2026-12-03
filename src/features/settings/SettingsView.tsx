@@ -26,7 +26,7 @@ import { ProvidersPanel } from './ProvidersPanel';
 type SettingsSection = 'general' | 'appearance' | 'members' | 'project_access' | 'integrations' | 'keys' | 'providers' | 'runtimes' | 'autonomy';
 
 export const SettingsView: React.FC<{ defaultSection?: SettingsSection }> = ({ defaultSection = 'general' }) => {
-  const { settings, updateSettings, role, can, activeWorkspaceId } = useApp();
+  const { settings, updateSettings, role, can, activeWorkspaceId, activeWorkspace } = useApp();
   const canManageSettings = can('manage_settings');
   const canManageAutonomySettings = can('manage_agents');
   const canManageMcp = can('manage_mcp');
@@ -131,7 +131,8 @@ export const SettingsView: React.FC<{ defaultSection?: SettingsSection }> = ({ d
       {/* Settings Navigation Sidebar */}
       <div className="w-full md:w-64 bg-surface/50 border-r border-divider p-4 space-y-1 flex-shrink-0">
         <div className="text-xs font-bold uppercase tracking-wider text-content px-3 py-2 mb-2">
-          Settings & Config
+          {/* Settings belong to the workspace picked in the sidebar, not to every workspace the Operations Center covers. */}
+          {activeWorkspace ? `Settings · ${activeWorkspace.name}` : 'Settings'}
         </div>
         {tabs.map((tab) => (
           <button

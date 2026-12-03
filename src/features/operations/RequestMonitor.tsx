@@ -24,6 +24,16 @@ const PRIORITIES: TicketPriority[] = ['urgent', 'high', 'medium', 'low', 'none']
 const prioritySelect = 'h-7 rounded-md border border-transparent bg-transparent px-1.5 -ml-1.5 text-xs text-content outline-none transition-colors hover:border-divider focus:border-focus focus:ring-2 focus:ring-focus/20';
 const ROW = 56;
 
+/**
+ * Why a request's priority is fixed, or null when it can change. Its targets come from its priority, so a
+ * finished request, or one that already missed a target, keeps the priority it was measured with.
+ */
+export function priorityLocked(ticket: OperationsTicket): string | null {
+  if (ticket.closedAt || ticket.done) return 'Finished, so its priority stays as it was measured.';
+  if (ticket.response.state === 'breached' || ticket.resolution.state === 'breached') return 'Already missed a target, so its priority stays as it was measured.';
+  return null;
+}
+
 /** "Received Dec 2 · First reply Dec 2 · Marked done Dec 3" */
 function timeline(ticket: OperationsTicket): string {
   const steps = [`Received ${dateTime(ticket.startedAt)}`];
@@ -64,12 +74,12 @@ export function RequestMonitor({ tickets, showWorkspace, canManage, onPriorityCh
             <td className="max-w-[200px] pr-4 text-content-secondary"><div className="truncate">{ticket.projectName ?? '—'}</div>
               {showWorkspace && ticket.workspaceName && <div className="truncate text-[11px] text-content-muted">{ticket.workspaceName}</div>}</td>
             <td className="pr-4">
-              {canManage
+              {canManage && !priorityLocked(ticket)
                 ? <select aria-label={`Priority for ${ticket.reference}`} className={prioritySelect} value={ticket.priority}
                   onChange={event => onPriorityChange(ticket.id, event.target.value as TicketPriority)}>
                   {PRIORITIES.map(priority => <option key={priority} value={priority}>{priorityLabel(priority)}</option>)}
                 </select>
-                : <span className="text-content">{priorityLabel(ticket.priority)}</span>}
+                : <span className="text-content" title={canManage ? priorityLocked(ticket) ?? undefined : undefined}>{priorityLabel(ticket.priority)}</span>}
               <div className="text-[11px] text-content-muted">Targets: {slaSourceLabel(ticket)}</div>
             </td>
             <td className="pr-4 text-content-secondary">{waitingLabel(ticket)}</td>
