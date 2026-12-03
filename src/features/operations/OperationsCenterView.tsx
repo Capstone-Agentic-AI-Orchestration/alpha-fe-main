@@ -1,12 +1,10 @@
 import { LoadingRows, Skeleton } from '@/shared/components/ui/skeleton';
-import React, { FormEvent, useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Activity, AlertTriangle, CalendarClock, CheckCircle2, Clock3, DollarSign,
-  ExternalLink, Globe2, RefreshCw, Rocket, Save, Server, ShieldCheck,
-  Trash2, XCircle
+  Activity, AlertTriangle, CalendarClock, CheckCircle2, Clock3,
+  ExternalLink, Globe2, RefreshCw, Rocket, Save, Server, ShieldCheck, XCircle
 } from 'lucide-react';
 import { useApp, useTabSessionState } from '@/app/AppContext';
-import { DatePicker } from '@/shared/components/ui/date-picker';
 import { apiService } from '@/shared/services/apiService';
 import { Modal } from '@/shared/components/Modal';
 import { ImprovementPanel } from './ImprovementPanel';
@@ -17,7 +15,7 @@ import { dateTime, priorityLabel, SlaMetricCell, slaSourceLabel, StatePill } fro
 import { useOperationsData } from './useOperationsData';
 import { OPERATIONS_VIEW_KEY, OPERATIONS_VIEWS, operationsViewOf, type OperationsView } from './operationsViews';
 import type {
-  KpiId, OperationsDeployment, OperationsExpense, OperationsIncident, OperationsSnapshot, OperationsTarget,
+  KpiId, OperationsDeployment, OperationsIncident, OperationsSnapshot, OperationsTarget,
   OperationsTicket, OperationsTicketPolicy, ServiceLevelReport, TicketPriority
 } from '@/shared/types/operations';
 
@@ -29,11 +27,6 @@ const WITH_RECORDS = new Set<KpiId>(['availability', 'sla_breaches', 'at_risk_ti
 const priorities: TicketPriority[] = ['urgent', 'high', 'medium', 'low', 'none'];
 const surface = 'rounded-xl border border-divider bg-surface';
 const control = 'rounded-lg border border-divider bg-canvas px-3 py-2 text-xs text-content outline-none transition-colors focus:border-focus focus:ring-2 focus:ring-focus/20';
-
-function currency(value: number | null): string {
-  if (value === null || !Number.isFinite(value)) return 'Unknown';
-  return new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD', maximumFractionDigits: 2 }).format(value);
-}
 
 function dateOnly(value: string | null | undefined): string {
   if (!value) return 'Not set';
@@ -258,15 +251,6 @@ export const OperationsCenterView: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [targetDraft, setTargetDraft] = useState('99.9');
   const [policyDrafts, setPolicyDrafts] = useState<Record<string, { response: string; resolution: string }>>({});
-  const [budgetDrafts, setBudgetDrafts] = useState<Record<string, string>>({});
-  const [expenseProjectId, setExpenseProjectId] = useState('');
-  const [expenseDescription, setExpenseDescription] = useState('');
-  const [expenseVendor, setExpenseVendor] = useState('');
-  const [expenseCategory, setExpenseCategory] = useState('Infrastructure');
-  const [expenseAmount, setExpenseAmount] = useState('');
-  const [expenseRecurrence, setExpenseRecurrence] = useState<OperationsExpense['recurrence']>('one_off');
-  const [expenseEffectiveAt, setExpenseEffectiveAt] = useState(new Date().toISOString().slice(0, 10));
-  const [expenseEndsAt, setExpenseEndsAt] = useState('');
   const [drill, setDrill] = useState<KpiId | null>(null);
 
   const canView = role === 'admin' && can('view_operations');
@@ -275,12 +259,10 @@ export const OperationsCenterView: React.FC = () => {
   const showWorkspace = workspace === 'all' && (snapshot?.workspaces?.length ?? 0) > 1;
   const scopeName = workspace === 'all' ? 'All workspaces' : snapshot?.workspaces?.find(item => item.id === workspace)?.name ?? 'Workspace';
 
-  // The forms start from what was saved: the availability target, each project's budget, and the organisation's own ticket targets.
+  // The forms start from what was saved: the availability target and the organisation's own ticket targets.
   useEffect(() => {
     if (!snapshot) return;
     setTargetDraft(String(snapshot.summary.productionTargetPercent));
-    setBudgetDrafts(current => Object.fromEntries(snapshot.projects.map(project =>
-      [project.projectId, current[project.projectId] ?? (project.budgetUsd == null ? '' : String(project.budgetUsd))])));
     setPolicyDrafts(current => ({ ...Object.fromEntries(snapshot.ticketPolicies.filter(policy => !policy.isDefault).map(policy =>
       [policy.priority, { response: String(policy.responseMinutes), resolution: String(policy.resolutionMinutes) }])), ...current }));
   }, [snapshot]);
@@ -320,29 +302,6 @@ export const OperationsCenterView: React.FC = () => {
         return next;
       });
     });
-  };
-
-  const addExpense = (event: FormEvent) => {
-    event.preventDefault();
-    if (!expenseProjectId) return showToast('Choose a project', 'Select the project this cost belongs to.', 'error');
-    void runSave(() => apiService.createProjectExpense(expenseProjectId, {
-      description: expenseDescription, vendor: expenseVendor || null, category: expenseCategory,
-      amountUsd: Number(expenseAmount), recurrence: expenseRecurrence, effectiveAt: expenseEffectiveAt,
-      endsAt: expenseEndsAt || null
-    }), 'Expense recorded').then(() => {
-      setExpenseDescription(''); setExpenseVendor(''); setExpenseAmount(''); setExpenseEndsAt('');
-    });
-  };
-
-  const deleteExpense = (expense: OperationsExpense) => {
-    void runSave(() => apiService.deleteProjectExpense(expense.projectId, expense.id), 'Expense removed');
-  };
-
-  const saveBudget = (projectId: string) => {
-    const raw = budgetDrafts[projectId]?.trim() ?? '';
-    const amount = raw ? Number(raw) : null;
-    if (amount !== null && (!Number.isFinite(amount) || amount < 0)) return showToast('Invalid budget', 'Enter a non-negative USD amount or leave it blank.', 'error');
-    void runSave(() => apiService.setProjectBudget(projectId, amount), 'Project budget saved');
   };
 
   const fits = FITS.has(panel);
@@ -406,47 +365,6 @@ export const OperationsCenterView: React.FC = () => {
         </>}
 
 
-        {snapshot && panel === 'costs' && <>
-          <section className={`${surface} p-4`}><div className="flex items-start gap-3"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-surface-raised text-content-secondary"><DollarSign className="h-4 w-4" /></span><div><h2 className="text-sm font-semibold text-content">Workspace project costs</h2><p className="mt-1 text-[11px] text-content-muted">Reported AI run usage plus manually entered one-off, monthly, and annual expenses. Budgets and entries use USD.</p></div></div></section>
-          <div className={`${surface} overflow-hidden`}>
-            <div className="hidden grid-cols-[minmax(190px,1fr)_130px_130px_130px_minmax(170px,0.8fr)] gap-4 border-b border-divider bg-surface-raised px-4 py-2.5 text-[10px] font-medium uppercase tracking-wide text-content-muted lg:grid"><span>Project</span><span>AI run costs</span><span>Expenses to date</span><span>Known total</span><span>Budget · USD</span></div>
-            {snapshot.projects.length ? snapshot.projects.map(project => {
-              const progress = project.budgetUsd == null || project.budgetUsd <= 0 ? null : Math.min(100, project.totalKnownUsd / project.budgetUsd * 100);
-              return <div key={project.projectId} className="grid gap-2 border-b border-divider px-4 py-3.5 last:border-0 lg:grid-cols-[minmax(190px,1fr)_130px_130px_130px_minmax(170px,0.8fr)] lg:items-center lg:gap-4">
-                <div className="min-w-0"><div className="truncate text-xs font-medium text-content">{project.projectName}</div><div className="mt-1 text-[10px] text-content-muted">{project.unreportedRunCount ? `${project.unreportedRunCount} run cost${project.unreportedRunCount === 1 ? '' : 's'} unreported` : `${project.reportedRunCount} reported run costs`}</div></div>
-                <div className="text-xs tabular-nums text-content-secondary">{currency(project.aiRunCostUsd)}</div><div className="text-xs tabular-nums text-content-secondary">{currency(project.manualExpenseUsd)}</div>
-                <div className="text-xs font-semibold tabular-nums text-content">{currency(project.totalKnownUsd)}<span className="ml-1 text-[9px] font-normal text-content-muted">known</span></div>
-                <div className="flex items-center gap-2"><label className="sr-only" htmlFor={`budget-${project.projectId}`}>Project budget in USD</label><input id={`budget-${project.projectId}`} className={`${control} min-w-0 flex-1 tabular-nums`} type="number" min="0" step="0.01" placeholder="No budget" value={budgetDrafts[project.projectId] ?? ''} onChange={event => setBudgetDrafts(current => ({ ...current, [project.projectId]: event.target.value }))} disabled={!canManage} /><button type="button" title="Save project budget" onClick={() => saveBudget(project.projectId)} disabled={!canManage || saving} className="rounded-lg border border-divider p-2 text-content-secondary hover:bg-surface-raised disabled:opacity-50"><Save className="h-3.5 w-3.5" /></button></div>
-                {progress !== null && <div className="col-span-full -mt-0.5 space-y-1"><div className="h-1.5 overflow-hidden rounded-full bg-surface-raised"><div className={`h-full rounded-full ${progress >= 100 ? 'bg-status-danger' : 'bg-action'}`} style={{ width: `${progress}%` }} /></div><p className="text-[9px] text-content-muted">{project.unreportedRunCount ? 'Known cost floor against budget' : 'Known total against budget'} · {progress.toFixed(1)}%</p></div>}
-              </div>;
-            }) : <div className="px-5 py-10 text-center text-xs text-content-muted">No projects are available in this workspace.</div>}
-          </div>
-
-          {canManage && <section><div className="mb-2.5"><h2 className="text-sm font-semibold text-content">Record an expense</h2><p className="mt-1 text-[11px] text-content-muted">Enter a vendor invoice, service subscription, or other project expense.</p></div>
-            <form onSubmit={addExpense} className={`${surface} grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-4`}>
-              <label className="grid gap-1.5 text-[10px] text-content-secondary">Project<select className={control} required value={expenseProjectId} onChange={event => setExpenseProjectId(event.target.value)}><option value="">Choose project</option>{snapshot.projects.map(project => <option key={project.projectId} value={project.projectId}>{project.projectName}</option>)}</select></label>
-              <label className="grid gap-1.5 text-[10px] text-content-secondary">Description<input className={control} required maxLength={240} value={expenseDescription} onChange={event => setExpenseDescription(event.target.value)} placeholder="Production database" /></label>
-              <label className="grid gap-1.5 text-[10px] text-content-secondary">Vendor<input className={control} maxLength={120} value={expenseVendor} onChange={event => setExpenseVendor(event.target.value)} placeholder="Provider name" /></label>
-              <label className="grid gap-1.5 text-[10px] text-content-secondary">Category<input className={control} required maxLength={80} value={expenseCategory} onChange={event => setExpenseCategory(event.target.value)} /></label>
-              <label className="grid gap-1.5 text-[10px] text-content-secondary">Amount · USD<input className={control} required type="number" min="0" step="0.01" value={expenseAmount} onChange={event => setExpenseAmount(event.target.value)} placeholder="0.00" /></label>
-              <label className="grid gap-1.5 text-[10px] text-content-secondary">Recurrence<select className={control} value={expenseRecurrence} onChange={event => setExpenseRecurrence(event.target.value as OperationsExpense['recurrence'])}><option value="one_off">One-off</option><option value="monthly">Monthly</option><option value="annual">Annual</option></select></label>
-              <label className="grid gap-1.5 text-[10px] text-content-secondary">Effective from<DatePicker required aria-label="Effective from date" className="w-full" buttonClassName={`${control} h-9 w-full justify-start text-left`} value={expenseEffectiveAt} onChange={setExpenseEffectiveAt} /></label>
-              <label className="grid gap-1.5 text-[10px] text-content-secondary">Ends on · optional<DatePicker aria-label="Expense end date" className="w-full" buttonClassName={`${control} h-9 w-full justify-start text-left`} min={expenseEffectiveAt} value={expenseEndsAt} onChange={setExpenseEndsAt} /></label>
-              <div className="flex justify-end sm:col-span-2 xl:col-span-4"><button type="submit" disabled={saving} className="rounded-lg bg-action px-4 py-2 text-xs font-medium text-action-content hover:bg-action-hover disabled:opacity-60">Add expense</button></div>
-            </form>
-          </section>}
-
-          <section><div className="mb-2.5"><h2 className="text-sm font-semibold text-content">Expense ledger</h2><p className="mt-1 text-[11px] text-content-muted">Recurring entries are counted from their effective date through today or their end date.</p></div>
-            <div className={`${surface} overflow-hidden`}>
-              <div className="hidden grid-cols-[minmax(190px,1.3fr)_minmax(150px,1fr)_110px_110px_115px_44px] gap-3 border-b border-divider bg-surface-raised px-4 py-2.5 text-[10px] font-medium uppercase tracking-wide text-content-muted lg:grid"><span>Expense</span><span>Project</span><span>Amount</span><span>Recurrence</span><span>Effective</span><span /></div>
-              {snapshot.expenses.length ? snapshot.expenses.map(expense => <div key={expense.id} className="grid gap-1.5 border-b border-divider px-4 py-3 last:border-0 lg:grid-cols-[minmax(190px,1.3fr)_minmax(150px,1fr)_110px_110px_115px_44px] lg:items-center lg:gap-3">
-                <div className="min-w-0"><div className="truncate text-xs font-medium text-content">{expense.description}</div><div className="truncate text-[10px] text-content-muted">{expense.vendor || expense.category}</div></div>
-                <span className="truncate text-[11px] text-content-secondary">{expense.projectName ?? 'Project'}</span><span className="text-xs tabular-nums text-content-secondary">{currency(expense.amountUsd)}</span><span className="text-[10px] capitalize text-content-secondary">{expense.recurrence.replace('_', ' ')}</span><span className="text-[10px] text-content-secondary">{dateOnly(expense.effectiveAt)}</span>
-                <button type="button" disabled={!canManage || saving} onClick={() => deleteExpense(expense)} title={`Remove ${expense.description}`} className="w-fit rounded-lg p-2 text-content-muted hover:bg-status-danger-subtle hover:text-status-danger disabled:opacity-40"><Trash2 className="h-3.5 w-3.5" /></button>
-              </div>) : <div className="px-5 py-9 text-center text-xs text-content-muted">No manually entered expenses yet.</div>}
-            </div>
-          </section>
-        </>}
 
         {snapshot && <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-divider pt-2 text-[10px] text-content-muted"><span>Covers {scopeName.toLowerCase() === 'all workspaces' ? 'every workspace you oversee' : scopeName}. {live ? 'Updates live as requests, tasks and outages change.' : 'Refreshes every minute while this view is open.'}</span><span>Updated {dateTime(snapshot.generatedAt)}</span></div>}
       </main>

@@ -1,12 +1,12 @@
 import type { LucideIcon } from 'lucide-react';
-import { DollarSign, FolderKanban, Globe2, Inbox, LayoutDashboard, Target, TrendingUp } from 'lucide-react';
+import { FolderKanban, Globe2, Inbox, LayoutDashboard, Target, TrendingUp } from 'lucide-react';
 
 /**
  * The Operations Center's views. They are listed in the left panel, under
  * "Operations Center", and each Operations Center tab remembers which one it
  * shows in its session state.
  */
-export type OperationsView = 'overview' | 'requests' | 'projects' | 'sites' | 'improvement' | 'costs' | 'targets';
+export type OperationsView = 'overview' | 'requests' | 'projects' | 'sites' | 'improvement' | 'targets';
 
 /** The tab session key holding the view. */
 export const OPERATIONS_VIEW_KEY = 'operations.view';
@@ -17,7 +17,6 @@ export const OPERATIONS_VIEWS: ReadonlyArray<{ id: OperationsView; label: string
   { id: 'projects', label: 'Projects', icon: FolderKanban },
   { id: 'sites', label: 'Live sites & releases', icon: Globe2 },
   { id: 'improvement', label: 'Improvement', icon: TrendingUp },
-  { id: 'costs', label: 'Costs', icon: DollarSign },
   { id: 'targets', label: 'Targets', icon: Target },
 ];
 
