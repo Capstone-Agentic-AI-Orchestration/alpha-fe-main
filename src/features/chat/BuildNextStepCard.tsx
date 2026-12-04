@@ -1,11 +1,14 @@
-import React from 'react';
-import { ExternalLink, GitMerge, Loader2, RotateCw } from 'lucide-react';
+import React, { useState } from 'react';
+import { AlertTriangle, CheckCircle2, ExternalLink, GitMerge, Loader2, RotateCw } from 'lucide-react';
 
 import type { ProjectBuildOrchestration } from '@/shared/types';
+import type { OrchestrationDelivery } from '@/shared/types/delivery';
 import { buildChangesCode, buildPublications, buildReviewSummary, type BuildReviewSummary } from './ChatBuildBodies';
+import { deliveryStatusLine, mergedIntoDev, type DeliveryTone } from './deliveryStatus';
 import { ResolvedWithoutYouSummary } from './ResolvedWithoutYou';
 import { useBuildApproval } from './useBuildApproval';
 import { useDevMerge } from './useDevMerge';
+import { useOrchestrationDelivery } from './useOrchestrationDelivery';
 
 export interface BuildNextStepCardProps {
   projectId: string;
@@ -120,33 +123,81 @@ function PublishingNextStep({ projectId, orchestration, canApprove, onApproved }
     </section>;
 }
 
-/** A finished build: what it opened, and the next step, which is to merge it into dev. */
+const toneClass: Record<DeliveryTone, string> = {
+  running: 'text-content-secondary', idle: 'text-content-secondary',
+  success: 'text-status-success', warning: 'text-status-warning', danger: 'text-status-danger'
+};
+
+/** One line on where delivery stands (checks, merged, dev CI, UAT), with links to the runs it waits on. */
+export function DeliveryStatus({ delivery, onRefresh, refreshing = false }: { delivery: OrchestrationDelivery; onRefresh?: () => void; refreshing?: boolean }) {
+  const line = deliveryStatusLine(delivery);
+  let icon: React.ReactNode = null;
+  if (line.tone === 'running') icon = <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />;
+  if (line.tone === 'success') icon = <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />;
+  if (line.tone === 'warning' || line.tone === 'danger') icon = <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />;
+  return <div className={'flex flex-wrap items-center gap-x-2 gap-y-1 text-xs ' + toneClass[line.tone]}>
+    {icon}
+    <span role="status" aria-live="polite">{line.text}</span>
+    {line.links.map(link => <a key={link.href} href={link.href} target="_blank" rel="noopener noreferrer" className="underline hover:text-content">{link.label}</a>)}
+    {onRefresh && <button type="button" onClick={onRefresh} disabled={refreshing} className="text-content-muted hover:text-content disabled:opacity-50">{refreshing ? 'Checking…' : 'Refresh'}</button>}
+  </div>;
+}
+
+/** A finished build: what it opened, where delivery stands, and merging into dev when that is the next step. */
 function CompletedNextStep({ projectId, orchestration, publications }: {
   projectId: string;
   orchestration: ProjectBuildOrchestration;
   publications: ReturnType<typeof buildPublications>;
 }) {
-  const { merge, busy, outcome: mergeResult } = useDevMerge(projectId, orchestration.run.id);
+  const changesCode = buildChangesCode(orchestration);
+  const live = useOrchestrationDelivery(projectId, orchestration.run.id, Boolean(changesCode) && publications.length > 0);
+  const { merge, busy, outcome: mergeResult } = useDevMerge(projectId, orchestration.run.id, live.refresh);
+  const [refreshing, setRefreshing] = useState(false);
 
-  if (!buildChangesCode(orchestration)) {
+  if (!changesCode) {
     return <p aria-label="Next step" className="mt-3 text-sm text-content">
       The investigation is done. No code changed, so no pull request is needed. The reports are in the full build report.
     </p>;
   }
 
+  const delivery = live.state.status === 'ready' ? live.state.response.delivery : null;
+  const merged = delivery ? mergedIntoDev(delivery) : false;
+  const many = publications.length > 1;
+  const automatic = Boolean(delivery?.authorization && !delivery.authorization.paused);
   let opened = 'The build is done.';
-  if (publications.length) opened = publications.length === 1 ? 'The pull request is open.' : `${publications.length} pull requests are open.`;
+  if (publications.length) {
+    const state = merged ? 'merged into dev' : 'open';
+    opened = many ? `${publications.length} pull requests are ${state}.` : `The pull request is ${state}.`;
+  }
+  let next = '';
+  if (publications.length && !merged) {
+    const [them, their] = many ? ['them', 'their'] : ['it', 'its'];
+    next = automatic
+      ? `Alpha merges ${them} into dev once ${their} checks pass. `
+      : 'Merge it into dev once its checks pass, here or by saying "merge it". ';
+  }
+  // While delivery loads the button waits, so a build Alpha already merged never flashes it. Without
+  // delivery (the web app, or no record) it stays available, and the server still checks every merge.
+  const offerMerge = publications.length > 0 && !mergeResult?.merged &&
+    (delivery ? delivery.stage === 'dev_approval' : live.state.status !== 'loading');
+  const mergedRepository = (url: string) => Boolean(delivery?.repositories.find(repo => repo.prUrl === url)?.devHead);
+  const refresh = async () => {
+    setRefreshing(true);
+    try { await live.refresh(); } finally { setRefreshing(false); }
+  };
   return <section aria-label="Next step" className="mt-3 space-y-3 text-left text-sm text-content">
-    <p>{opened} {publications.length > 0 && 'Merge it into dev once its checks pass, here or by saying "merge it". Open the web preview to see the result.'}</p>
+    <p>{opened} {publications.length > 0 && `${next}Open the web preview to see the result.`}</p>
     <div className="flex flex-wrap items-center gap-2">
-      {publications.length > 0 && !mergeResult?.merged && <button type="button" onClick={() => void merge()} disabled={busy} className={primary}>
+      {offerMerge && <button type="button" onClick={() => void merge()} disabled={busy} className={primary}>
         {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <GitMerge className="h-3.5 w-3.5" aria-hidden="true" />}{busy ? 'Merging…' : 'Merge into dev'}
       </button>}
       {publications.map(publication => <a key={publication.pullRequestUrl} href={publication.pullRequestUrl} target="_blank" rel="noopener noreferrer" className={secondary}>
         <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />{publications.length > 1 ? `${publication.repository ?? 'Repository'} pull request` : 'Open the pull request'}
+        {mergedRepository(publication.pullRequestUrl) && <span className="text-content-muted">· merged</span>}
       </a>)}
     </div>
-    {/* The result, or the server's reason it did not merge, stays next to the button. */}
-    {mergeResult && <p role={mergeResult.merged ? 'status' : 'alert'} className={'text-xs ' + (mergeResult.merged ? 'text-status-success' : 'text-status-danger')}>{mergeResult.message}</p>}
+    {delivery && <DeliveryStatus delivery={delivery} onRefresh={() => void refresh()} refreshing={refreshing} />}
+    {/* A refusal stays next to the button. A merge is shown by the delivery line once it loads. */}
+    {mergeResult && !(mergeResult.merged && delivery) && <p role={mergeResult.merged ? 'status' : 'alert'} className={'text-xs ' + (mergeResult.merged ? 'text-status-success' : 'text-status-danger')}>{mergeResult.message}</p>}
   </section>;
 }

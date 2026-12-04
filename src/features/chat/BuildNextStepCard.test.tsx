@@ -1,7 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 
+import type { DeliveryState } from './useOrchestrationDelivery';
+
+// The live delivery a card shows. Unavailable (the web app) keeps the card as it was before delivery loads.
+let deliveryState: DeliveryState = { status: 'unavailable' };
+vi.mock('./useOrchestrationDelivery', () => ({ useOrchestrationDelivery: () => ({ state: deliveryState, refresh: vi.fn(async () => undefined) }) }));
+
 import { BuildNextStepCard, findingsToPolish, polishRequest } from './BuildNextStepCard';
+import { deliveryStatusLine } from './deliveryStatus';
 import { approvalBlocker } from './useBuildApproval';
 import { mergeIntoDev } from './useDevMerge';
 import type { ProjectBuildOrchestration } from '@/shared/types';
@@ -131,7 +138,15 @@ describe('merging a finished build into dev', () => {
 
   it('says why it did not merge, and sends nothing, when the delivery is not ready', async () => {
     const fake = api({ delivery: delivery('pr_checks'), canControl: true, canPromote: true });
-    expect(await mergeIntoDev('p', 'run-1', 'k', fake)).toEqual({ merged: false, message: 'Not ready to merge into dev: Waiting for the required checks.' });
+    expect(await mergeIntoDev('p', 'run-1', 'k', fake)).toEqual({ merged: false, message: "Can't merge into dev yet: Waiting for the required checks." });
+    expect(fake.orchestrationDeliveryAction).not.toHaveBeenCalled();
+  });
+
+  it('says it is already in dev, instead of "not ready", once Alpha merged it', async () => {
+    const merged = delivery('uat_prepare', { reason: 'Dev CI passed. Delivery can prepare the dev → uat promotion PRs.',
+      repositories: [{ repository: 'acme/web-fe', head: 'h', devHead: 'd', prUrl: 'https://github.com/acme/web-fe/pull/4', requiredChecks: [], checks: [] }] });
+    const fake = api({ delivery: merged, canControl: true, canPromote: true });
+    expect(await mergeIntoDev('p', 'run-1', 'k', fake)).toEqual({ merged: true, message: 'Already merged into dev. Dev CI passed. Delivery can prepare the dev → uat promotion PRs.' });
     expect(fake.orchestrationDeliveryAction).not.toHaveBeenCalled();
   });
 
@@ -143,5 +158,85 @@ describe('merging a finished build into dev', () => {
   it('turns a server refusal into the reason shown next to the button', async () => {
     const fake = api({ delivery: delivery('dev_approval'), canControl: true, canPromote: true }, vi.fn(async () => { throw new Error('The pull request head changed since review.'); }));
     expect(await mergeIntoDev('p', 'run-1', 'k', fake)).toEqual({ merged: false, message: 'Not merged: The pull request head changed since review.' });
+  });
+});
+
+/** After the pull requests open, the card follows delivery: checks, merged into dev, dev CI, UAT. */
+describe('delivery under a published build', () => {
+  const fe = 'https://github.com/acme/web-fe/pull/4';
+  const be = 'https://github.com/acme/web-be/pull/5';
+  const published = orchestration('completed', { run: { id: 'run-1', status: 'completed', revision: 13, publications: [
+    { repository: 'acme/web-fe', pullRequestUrl: fe }, { repository: 'acme/web-be', pullRequestUrl: be }] } });
+  type Check = { name: string; state: 'passed' | 'skipped' | 'pending' | 'failed'; url?: string };
+  const repo = (repository: string, prUrl: string, checks: Check[], over: Record<string, unknown> = {}) =>
+    ({ repository, head: 'h', prUrl, requiredChecks: ['CI / Verify'], checks, ...over });
+  const live = (stage: string, repositories: unknown[], over: Record<string, unknown> = {}) => {
+    deliveryState = { status: 'ready', response: { canControl: true, canPromote: true, delivery: {
+      runId: 'run-1', projectId: 'p', revision: 9, stage, reason: 'Saved reason.', repairAttempts: 0, history: [], repositories, ...over } as never } };
+    const html = render(published);
+    deliveryState = { status: 'unavailable' };
+    return html;
+  };
+  const mergeButton = /<button[^>]*>(?:(?!<\/button>).)*Merge into dev<\/button>/;
+
+  it('says both pull requests are in dev and dev CI passed, with no Merge button', () => {
+    const html = live('uat_prepare', [repo('acme/web-fe', fe, [], { devHead: 'a' }), repo('acme/web-be', be, [], { devHead: 'b' })],
+      { authorization: { actorId: 'lloyd', grantedAt: '', paused: false, scope: 'dev' } });
+    expect(html).toContain('2 pull requests are merged into dev.');
+    expect(html).toContain('Merged into dev, and dev CI passed. Promotion to UAT is next, from the Delivery panel.');
+    expect(html).toContain('· merged');
+    expect(html).not.toMatch(mergeButton);
+    expect(html).not.toContain('Not ready');
+  });
+
+  it('shows dev CI running, how far it got, and a link to the run', () => {
+    const html = live('dev_checks', [
+      repo('acme/web-fe', fe, [{ name: 'CI / Verify', state: 'passed', url: 'https://github.com/acme/web-fe/actions/runs/1/job/2' }], { devHead: 'a' }),
+      repo('acme/web-be', be, [{ name: 'CI / Verify', state: 'pending', url: 'https://github.com/acme/web-be/actions/runs/3/job/4' }], { devHead: 'b' })]);
+    expect(html).toContain('Merged into dev. Dev CI is running (1 of 2 checks passed).');
+    expect(html).toContain('animate-spin');
+    expect(html).toContain('href="https://github.com/acme/web-be/actions/runs/3/job/4"');
+    expect(html).toContain('View the web-be run');
+    expect(html).toContain('>Refresh</button>');
+    expect(html).not.toMatch(mergeButton);
+  });
+
+  it('offers Merge into dev only when the checks passed and it is not merged yet', () => {
+    expect(live('dev_approval', [repo('acme/web-fe', fe, [{ name: 'CI / Verify', state: 'passed' }]), repo('acme/web-be', be, [])])).toMatch(mergeButton);
+    expect(live('pr_checks', [repo('acme/web-fe', fe, [{ name: 'CI / Verify', state: 'pending' }]), repo('acme/web-be', be, [])])).not.toMatch(mergeButton);
+    deliveryState = { status: 'loading' };
+    expect(render(published)).not.toMatch(mergeButton);
+    deliveryState = { status: 'unavailable' };
+  });
+
+  it('says Alpha merges it when approving the build allowed that', () => {
+    const html = live('pr_checks', [repo('acme/web-fe', fe, [{ name: 'CI / Verify', state: 'pending' }]), repo('acme/web-be', be, [])],
+      { authorization: { actorId: 'lloyd', grantedAt: '', paused: false, scope: 'dev' } });
+    expect(html).toContain('Alpha merges them into dev once their checks pass.');
+    expect(html).toContain('Waiting for checks on the pull requests (0 of 1 checks passed).');
+  });
+
+  it('names a failed check with a link to its run', () => {
+    const html = live('repair_required', [repo('acme/web-fe', fe, [{ name: 'CI / Verify', state: 'failed', url: 'https://github.com/acme/web-fe/actions/runs/7/job/8' }], { devHead: 'a' }),
+      repo('acme/web-be', be, [], { devHead: 'b' })], { reason: 'CI failed: CI / Verify (web-fe).' });
+    expect(html).toContain('CI failed: CI / Verify (web-fe).');
+    expect(html).toContain('text-status-danger');
+    expect(html).toContain('href="https://github.com/acme/web-fe/actions/runs/7/job/8"');
+  });
+});
+
+describe('the delivery status line', () => {
+  const line = (checks: Array<{ name: string; state: 'passed' | 'skipped' | 'pending' | 'failed'; url?: string }>, required = ['Unit tests']) => deliveryStatusLine({
+    runId: 'r', projectId: 'p', revision: 1, stage: 'dev_checks', reason: '', repairAttempts: 0, history: [],
+    repositories: [{ repository: 'acme/shop', head: 'h', devHead: 'd', prUrl: '', requiredChecks: required, checks }] });
+
+  it('leaves skipped jobs out of the count', () => {
+    expect(line([{ name: 'Unit tests', state: 'passed' }, { name: 'Docker', state: 'skipped' }, { name: 'Lint', state: 'pending' }]).text)
+      .toBe('Merged into dev. Dev CI is running (1 of 2 checks passed).');
+  });
+
+  it('links only to GitHub', () => {
+    expect(line([{ name: 'Lint', state: 'pending', url: 'javascript:alert(1)' }]).links).toEqual([]);
+    expect(line([{ name: 'Lint', state: 'pending', url: 'https://ci.example.com/run/1' }]).links).toEqual([]);
   });
 });

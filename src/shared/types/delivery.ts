@@ -8,7 +8,8 @@ export interface OrchestrationDelivery {
   repositories: Array<{
     repository: string; head: string; devBase?: string; devHead?: string; uatBase?: string; uatHead?: string;
     prUrl: string; uatPrUrl?: string; requiredChecks: string[];
-    checks: Array<{ name: string; state: 'passed' | 'pending' | 'failed'; url?: string }>;
+    /** skipped: the job did not run (a conditional job, or a neutral result). */
+    checks: Array<{ name: string; state: 'passed' | 'skipped' | 'pending' | 'failed'; url?: string }>;
     deployment?: { sha: string; url: string; status: string; verifiedAt?: string };
   }>;
   history: Array<{ at: string; actorId: string; action: string; detail: string }>;
