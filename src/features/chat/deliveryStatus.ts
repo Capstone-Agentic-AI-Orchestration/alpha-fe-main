@@ -64,7 +64,7 @@ export function deliveryStatusLine(delivery: OrchestrationDelivery): DeliverySta
     case 'dev_checks': return running(`Merged into dev. Dev CI is running${progress(count)}.`);
     case 'uat_prepare': return { tone: 'success', links: [], text: automatic && grant?.scope !== 'dev'
       ? 'Merged into dev, and dev CI passed. Preparing the promotion to UAT.'
-      : 'Merged into dev, and dev CI passed. Promotion to UAT is next, from the Delivery panel.' };
+      : 'Merged into dev, and dev CI passed. Promotion to UAT is next: ask in the chat, or use Deliver to UAT in the Delivery panel.' };
     case 'uat_checks': return running(`Promoting to UAT. Checks are running on the promotion${progress(count)}.`);
     case 'uat_approval': return { text: automatic ? 'UAT promotion checks passed. Alpha is promoting to UAT.' : 'UAT promotion checks passed. Ready to promote to UAT.', tone: 'idle', links: [] };
     case 'uat_deploying': return running('Promoted to UAT. Waiting for UAT CI and the deployment check.');
