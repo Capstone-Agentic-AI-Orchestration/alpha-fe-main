@@ -1,11 +1,12 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { Plus, Sparkles, X } from 'lucide-react';
+import { addDays, endOfMonth, format } from 'date-fns';
+import { ChevronDown, Sparkles, X } from 'lucide-react';
 import { useApp, useTabSessionState } from '@/app/AppContext';
 import type { IssuePriority, IssueStatus, SystemProposal } from '@/shared/types';
 import { apiService } from '@/shared/services/apiService';
 import { isDesktop } from '@/shared/desktop';
 import { Modal } from '@/shared/components/Modal';
-import { TASK_PRIORITIES, TASK_STATUSES } from './taskFlow';
+import { TASK_PRIORITIES, TASK_STATUSES, visibleLabels } from './taskFlow';
 import { assigneeOptions, assignsOthers } from './assignment';
 import { DatePicker } from '@/shared/components/ui/date-picker';
 import { pmTicketApi, type PmOpenRequest } from '@/features/ticketing/pmApi';
@@ -28,8 +29,17 @@ interface DraftSubtask {
   keep: boolean;
 }
 
-const AVAILABLE_LABELS = ['frontend', 'backend', 'UI/UX', 'bug', 'feature', 'performance', 'core', 'runtime'];
+/** Offered after the labels the workspace already uses on its tasks. */
+const DEFAULT_LABELS = ['frontend', 'backend', 'UI/UX', 'bug', 'feature', 'performance', 'core', 'runtime'];
 const MAX_STEP_SUGGESTION_CHARS = 4_000;
+
+/** One-click due dates beside the calendar, each counted from today. */
+const DUE_DATE_SHORTCUTS: Array<{ label: string; date: () => Date }> = [
+  { label: 'Today', date: () => new Date() },
+  { label: 'Tomorrow', date: () => addDays(new Date(), 1) },
+  { label: 'Next week', date: () => addDays(new Date(), 7) },
+  { label: 'Month end', date: () => endOfMonth(new Date()) }
+];
 
 /** Why the task can't be created yet, or how to create it. A due date is required so the timeline and calendar can place it. */
 function submitHintFor(hasProject: boolean, title: string, dueDate: string): string {
@@ -39,8 +49,13 @@ function submitHintFor(hasProject: boolean, title: string, dueDate: string): str
   return 'Create task (Ctrl or Cmd + Enter)';
 }
 const fieldClass = 'h-9 w-full rounded-md border border-control bg-well px-2.5 text-[13px] text-content focus:outline-none focus-visible:ring-2 focus-visible:ring-focus';
+const labelClass = 'block text-[12px] font-medium text-content-secondary';
+const requiredMark = <span className="font-normal text-status-danger" aria-hidden="true">*</span>;
+const chipClass = (on: boolean) =>
+  `h-7 rounded-md border border-divider px-2.5 text-xs font-medium transition-colors ${on ? 'bg-selected text-selected-content' : 'text-content-secondary hover:bg-surface-high hover:text-content'}`;
+const countOf = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`;
 
-/** One form: the name and outcome first, then status, priority, assignee, labels and checklist, all shown. */
+/** One form: the name, outcome and due date first, then status, priority and assignee; labels and checklist open on request. */
 export const CreateIssueModal: React.FC<CreateIssueModalProps> = ({
   isOpen,
   onClose,
@@ -49,7 +64,7 @@ export const CreateIssueModal: React.FC<CreateIssueModalProps> = ({
   initialTitle,
   initialDescription
 }) => {
-  const { createIssue, projects, identity, can, visibleTabs, showToast, role, users } = useApp();
+  const { createIssue, projects, issues, identity, can, visibleTabs, showToast, role, users } = useApp();
   const ids = useId();
   const canRunBuilds = can('run_builds');
   const canSuggestSteps = isDesktop && canRunBuilds && can('manage_chat');
@@ -62,8 +77,10 @@ export const CreateIssueModal: React.FC<CreateIssueModalProps> = ({
   const [priority, setPriority] = useTabSessionState<IssuePriority>('issueModal.priority', 'medium');
   const [assignee, setAssignee] = useTabSessionState<string>('issueModal.assignee', '');
   const [labels, setLabels] = useTabSessionState<string[]>('issueModal.labels', []);
+  const [newLabel, setNewLabel] = useState('');
   const [subtasks, setSubtasks] = useTabSessionState<DraftSubtask[]>('issueModal.subtasks', []);
   const [newSubtask, setNewSubtask] = useTabSessionState<string>('issueModal.newSubtask', '');
+  const [showExtras, setShowExtras] = useTabSessionState<boolean>('issueModal.showExtras', false);
   // The client request this task is for, chosen here or set by "Create task" in a client conversation.
   const [linkedRequest, setLinkedRequest] = useTabSessionState<LinkedRequestDraft | null>(LINKED_REQUEST_KEY, null);
   // Opened from a project's conversation: the project is fixed, and a request from there fixes the link too.
@@ -130,6 +147,13 @@ export const CreateIssueModal: React.FC<CreateIssueModalProps> = ({
   // Every task gets a due date, so the timeline and calendar can place it.
   const canSubmit = Boolean(title.trim() && activeProject && dueDate);
   const submitHint = submitHintFor(Boolean(activeProject), title, dueDate);
+  // The workspace's own labels come first, then the defaults, then any typed here.
+  const labelChoices = [...new Set([...issues.flatMap(issue => visibleLabels(issue.labels)), ...DEFAULT_LABELS, ...labels])];
+  // Collapsed, the toggle still says what is chosen inside, so nothing is picked out of sight.
+  const extrasSummary = [
+    labels.length > 0 && countOf(labels.length, 'label'),
+    subtasks.length > 0 && countOf(subtasks.length, 'checklist item')
+  ].filter(Boolean).join(' · ');
 
   const reset = () => {
     setLinkedRequest(null);
@@ -142,6 +166,8 @@ export const CreateIssueModal: React.FC<CreateIssueModalProps> = ({
     setSubtasks([]);
     setNewSubtask('');
     setLabels([]);
+    setNewLabel('');
+    setShowExtras(false);
     setAssignee('');
     setStepProposal(null);
     setSelectedSteps(new Set());
@@ -185,6 +211,13 @@ export const CreateIssueModal: React.FC<CreateIssueModalProps> = ({
 
   const toggleLabel = (label: string) =>
     setLabels(prev => (prev.includes(label) ? prev.filter(item => item !== label) : [...prev, label]));
+
+  const addLabel = () => {
+    const label = newLabel.trim();
+    if (!label) return;
+    setLabels(prev => (prev.includes(label) ? prev : [...prev, label]));
+    setNewLabel('');
+  };
 
   const handleSubmit = () => {
     if (!canSubmit || !activeProject || suggestingSteps) return;
@@ -259,7 +292,7 @@ export const CreateIssueModal: React.FC<CreateIssueModalProps> = ({
           disabled={!canSubmit || suggestingSteps}
           title={submitHint}
           aria-describedby={!canSubmit ? `${ids}-submit-hint` : undefined}
-          className="inline-flex h-9 items-center rounded-md bg-action px-3.5 text-[13px] font-semibold text-on-action hover:bg-action-hover disabled:cursor-default disabled:opacity-40"
+          className="inline-flex h-9 items-center rounded-md bg-action px-3.5 text-[13px] font-semibold text-on-action hover:bg-action-hover disabled:cursor-default disabled:bg-surface-high disabled:text-content-muted"
         >
           Create task
         </button>
@@ -279,7 +312,7 @@ export const CreateIssueModal: React.FC<CreateIssueModalProps> = ({
       <div className="space-y-5" onKeyDown={onKeyDown}>
         <div className="space-y-4">
           <label htmlFor={`${ids}-title`} className="block">
-            <span className="mb-2 block text-[12px] font-medium text-content-secondary">Task name</span>
+            <span className={`mb-2 ${labelClass}`}>Task name {requiredMark}</span>
             <input
               id={`${ids}-title`}
               aria-label="Task title"
@@ -297,7 +330,7 @@ export const CreateIssueModal: React.FC<CreateIssueModalProps> = ({
 
           <div>
           <div className="mb-2 flex items-baseline justify-between gap-3">
-            <label htmlFor={`${ids}-description`} className="block text-[12px] font-medium text-content-secondary">What should be true when this is finished? <span className="font-normal text-content-muted">Optional</span></label>
+            <label htmlFor={`${ids}-description`} className={labelClass}>What should be true when this is finished? <span className="font-normal text-content-muted">Optional</span></label>
             {clientWording && description.trim() !== clientWording && <button type="button" disabled={suggestingSteps}
               onClick={() => { setDescription(clientWording); setStepProposal(null); setSelectedSteps(new Set()); setStepSuggestionError(''); }}
               className="shrink-0 text-[11.5px] font-medium text-link hover:text-link-hover disabled:opacity-50">
@@ -317,26 +350,35 @@ export const CreateIssueModal: React.FC<CreateIssueModalProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-          {showProjectSelect && (
-            <label className="min-w-0 flex-1 space-y-1.5">
-              <span className="block text-[11.5px] font-medium text-content-secondary">Project</span>
-              <select value={activeProject?.id ?? ''} disabled={suggestingSteps} onChange={event => { setSelectedProjectId(event.target.value); setLinkedRequest(null); setStepProposal(null); setSelectedSteps(new Set()); setStepSuggestionError(''); }} className={fieldClass}>
-                {projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
-              </select>
-            </label>
-          )}
-          <label className="space-y-1.5 sm:w-48">
-            <span className="block text-[11.5px] font-medium text-content-secondary">Due date <span className="font-normal text-status-danger" aria-hidden="true">*</span></span>
+        {showProjectSelect && (
+          <label className="block space-y-1.5">
+            <span className={labelClass}>Project</span>
+            <select value={activeProject?.id ?? ''} disabled={suggestingSteps} onChange={event => { setSelectedProjectId(event.target.value); setLinkedRequest(null); setStepProposal(null); setSelectedSteps(new Set()); setStepSuggestionError(''); }} className={fieldClass}>
+              {projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
+            </select>
+          </label>
+        )}
+
+        <div className="space-y-1.5">
+          <span className={labelClass}>Due date {requiredMark}</span>
+          <div className="flex flex-wrap items-center gap-1">
             <DatePicker
               value={dueDate}
               onChange={setDueDate}
               required
               buttonClassName={`${fieldClass} h-9 text-xs`}
-              className="w-full"
+              className="w-full sm:w-48"
               aria-label="Task due date"
             />
-          </label>
+            {DUE_DATE_SHORTCUTS.map(shortcut => {
+              const value = format(shortcut.date(), 'yyyy-MM-dd');
+              return (
+                <button key={shortcut.label} type="button" aria-pressed={dueDate === value} onClick={() => setDueDate(value)} className={chipClass(dueDate === value)}>
+                  {shortcut.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {canSuggestSteps && (
@@ -389,19 +431,19 @@ export const CreateIssueModal: React.FC<CreateIssueModalProps> = ({
           <div className="space-y-4">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <label className="space-y-1.5">
-                <span className="block text-[11.5px] text-content-muted">Status</span>
+                <span className={labelClass}>Status</span>
                 <select value={safeStatus} onChange={event => setStatus(event.target.value as IssueStatus)} className={fieldClass}>
                   {TASK_STATUSES.filter(item => item.id !== 'agent_running').map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
                 </select>
               </label>
               <label className="space-y-1.5">
-                <span className="block text-[11.5px] text-content-muted">Priority</span>
+                <span className={labelClass}>Priority</span>
                 <select value={priority} onChange={event => setPriority(event.target.value as IssuePriority)} className={fieldClass}>
                   {TASK_PRIORITIES.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
                 </select>
               </label>
               <label className="space-y-1.5">
-                <span className="block text-[11.5px] text-content-muted">Assignee</span>
+                <span className={labelClass}>Assignee</span>
                 <select value={assignee} onChange={event => setAssignee(event.target.value)} className={fieldClass}>
                   <option value="">Unassigned</option>
                   {assignsOthers(role)
@@ -413,7 +455,7 @@ export const CreateIssueModal: React.FC<CreateIssueModalProps> = ({
             </div>
 
             {canLinkRequests && requestFixed && linkedRequest && <div className="space-y-1">
-              <span className="block text-[11.5px] text-content-muted">Client request</span>
+              <span className={labelClass}>Client request</span>
               <p className="truncate text-[13px] text-content">
                 {linkedRequest.reference && <span className="mr-1.5 font-mono text-[12px] text-content-secondary">{linkedRequest.reference}</span>}
                 {linkedRequest.title}
@@ -422,7 +464,7 @@ export const CreateIssueModal: React.FC<CreateIssueModalProps> = ({
             </div>}
 
             {canLinkRequests && !requestFixed && (linkedRequest || (openRequests && openRequests.length > 0)) && <label className="block space-y-1.5">
-              <span className="block text-[11.5px] text-content-muted">Client request <span className="text-content-muted">Optional</span></span>
+              <span className={labelClass}>Client request <span className="font-normal text-content-muted">Optional</span></span>
               <select value={linkedRequest?.ticketId ?? ''} className={fieldClass}
                 onChange={event => {
                   const picked = openRequests?.find(item => item.ticketId === event.target.value);
@@ -438,73 +480,96 @@ export const CreateIssueModal: React.FC<CreateIssueModalProps> = ({
               <span className="block text-[11.5px] text-content-muted">Link it when the client asked for this work: they follow the task’s progress on their request.</span>
             </label>}
 
-            <fieldset>
-              <legend className="mb-1.5 text-[11.5px] text-content-muted">Labels</legend>
-              <div className="flex flex-wrap gap-1.5">
-                {AVAILABLE_LABELS.map(label => {
-                  const on = labels.includes(label);
-                  return (
-                    <button
-                      key={label}
-                      type="button"
-                      aria-pressed={on}
-                      onClick={() => toggleLabel(label)}
-                      className={`h-7 rounded-md border px-2.5 text-xs font-medium transition-colors ${on ? 'border-divider bg-selected text-selected-content' : 'border-divider text-content-secondary hover:bg-surface-high hover:text-content'}`}
-                    >
+            <button
+              type="button"
+              aria-expanded={showExtras}
+              aria-controls={`${ids}-extras`}
+              onClick={() => setShowExtras(!showExtras)}
+              className="flex items-center gap-1.5 text-[12px] font-medium text-content-secondary hover:text-content"
+            >
+              <ChevronDown aria-hidden="true" className={`h-3.5 w-3.5 transition-transform ${showExtras ? '' : '-rotate-90'}`} />
+              Labels and checklist
+              {extrasSummary && <span className="font-normal text-content-muted">· {extrasSummary}</span>}
+            </button>
+
+            {showExtras && <div id={`${ids}-extras`} className="space-y-4">
+              <fieldset>
+                <legend className={`mb-1.5 ${labelClass}`}>Labels</legend>
+                <div className="flex flex-wrap gap-1.5">
+                  {labelChoices.map(label => (
+                    <button key={label} type="button" aria-pressed={labels.includes(label)} onClick={() => toggleLabel(label)} className={chipClass(labels.includes(label))}>
                       {label}
                     </button>
-                  );
-                })}
-              </div>
-            </fieldset>
-
-            <section aria-labelledby={`${ids}-subtasks`} className="space-y-2">
-              <div className="flex items-center gap-2">
-                <h4 id={`${ids}-subtasks`} className="text-[12px] font-semibold text-content-secondary">Checklist items</h4>
-                {subtasks.length > 0 && <span className="text-xs tabular-nums text-content-muted">{kept.length} of {subtasks.length} kept</span>}
-              </div>
-              {subtasks.length > 0 && (
-                <ul className="space-y-0.5">
-                  {subtasks.map(subtask => (
-                    <li key={subtask.key} className="flex min-h-8 items-center gap-2.5 rounded-md px-2 hover:bg-surface-high">
-                      <input
-                        id={`${ids}-${subtask.key}`}
-                        type="checkbox"
-                        checked={subtask.keep}
-                        onChange={() => setSubtasks(prev => prev.map(item => (item.key === subtask.key ? { ...item, keep: !item.keep } : item)))}
-                        className="h-3.5 w-3.5 accent-brand-500"
-                      />
-                      <label htmlFor={`${ids}-${subtask.key}`} className={`flex-1 cursor-pointer text-[13px] ${subtask.keep ? 'text-content' : 'text-content-muted line-through'}`}>
-                        {subtask.title}
-                      </label>
-                      <button type="button" aria-label={`Remove ${subtask.title}`} onClick={() => setSubtasks(prev => prev.filter(item => item.key !== subtask.key))} className="rounded p-1 text-content-muted hover:text-content">
-                        <X aria-hidden="true" className="h-3.5 w-3.5" />
-                      </button>
-                    </li>
                   ))}
-                </ul>
-              )}
-              <div className="flex h-9 items-center gap-2 rounded-md border border-dashed border-divider px-2.5">
-                <Plus aria-hidden="true" className="h-3.5 w-3.5 text-content-muted" />
-                <label htmlFor={`${ids}-new-subtask`} className="sr-only">New checklist item</label>
-                <input
-                  id={`${ids}-new-subtask`}
-                  value={newSubtask}
-                  onChange={event => setNewSubtask(event.target.value)}
-                  onKeyDown={event => {
-                    if (event.key === 'Enter' && !event.ctrlKey && !event.metaKey) {
-                      event.preventDefault();
-                      addSubtask();
-                    }
-                  }}
-                  placeholder="Add a checklist item"
-                  className="min-w-0 flex-1 bg-transparent text-[13px] text-content placeholder-content-muted focus:outline-none"
-                />
-                <button type="button" onClick={addSubtask} disabled={!newSubtask.trim()} className="text-xs font-semibold text-link disabled:opacity-40">
-                  Add
-                </button>
-              </div>
-            </section>
+                </div>
+                <div className="mt-2 flex h-8 items-center gap-2 rounded-md border border-dashed border-divider px-2.5">
+                  <label htmlFor={`${ids}-new-label`} className="sr-only">New label</label>
+                  <input
+                    id={`${ids}-new-label`}
+                    value={newLabel}
+                    onChange={event => setNewLabel(event.target.value)}
+                    onKeyDown={event => {
+                      if (event.key === 'Enter' && !event.ctrlKey && !event.metaKey) {
+                        event.preventDefault();
+                        addLabel();
+                      }
+                    }}
+                    placeholder="Add your own label"
+                    className="min-w-0 flex-1 bg-transparent text-[12.5px] text-content placeholder-content-muted focus:outline-none"
+                  />
+                  <button type="button" onClick={addLabel} disabled={!newLabel.trim()} className="text-xs font-semibold text-link disabled:opacity-40">
+                    Add
+                  </button>
+                </div>
+              </fieldset>
+
+              <section aria-labelledby={`${ids}-subtasks`} className="space-y-2">
+                <div className="flex items-center gap-2">
+                  <h4 id={`${ids}-subtasks`} className={labelClass}>Checklist items</h4>
+                  {subtasks.length > 0 && <span className="text-xs tabular-nums text-content-muted">{kept.length} of {subtasks.length} kept</span>}
+                </div>
+                {subtasks.length > 0 && (
+                  <ul className="space-y-0.5">
+                    {subtasks.map(subtask => (
+                      <li key={subtask.key} className="flex min-h-8 items-center gap-2.5 rounded-md px-2 hover:bg-surface-high">
+                        <input
+                          id={`${ids}-${subtask.key}`}
+                          type="checkbox"
+                          checked={subtask.keep}
+                          onChange={() => setSubtasks(prev => prev.map(item => (item.key === subtask.key ? { ...item, keep: !item.keep } : item)))}
+                          className="h-3.5 w-3.5 accent-brand-500"
+                        />
+                        <label htmlFor={`${ids}-${subtask.key}`} className={`flex-1 cursor-pointer text-[13px] ${subtask.keep ? 'text-content' : 'text-content-muted line-through'}`}>
+                          {subtask.title}
+                        </label>
+                        <button type="button" aria-label={`Remove ${subtask.title}`} onClick={() => setSubtasks(prev => prev.filter(item => item.key !== subtask.key))} className="rounded p-1 text-content-muted hover:text-content">
+                          <X aria-hidden="true" className="h-3.5 w-3.5" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <div className="flex h-9 items-center gap-2 rounded-md border border-dashed border-divider px-2.5">
+                  <label htmlFor={`${ids}-new-subtask`} className="sr-only">New checklist item</label>
+                  <input
+                    id={`${ids}-new-subtask`}
+                    value={newSubtask}
+                    onChange={event => setNewSubtask(event.target.value)}
+                    onKeyDown={event => {
+                      if (event.key === 'Enter' && !event.ctrlKey && !event.metaKey) {
+                        event.preventDefault();
+                        addSubtask();
+                      }
+                    }}
+                    placeholder="Add a checklist item"
+                    className="min-w-0 flex-1 bg-transparent text-[13px] text-content placeholder-content-muted focus:outline-none"
+                  />
+                  <button type="button" onClick={addSubtask} disabled={!newSubtask.trim()} className="text-xs font-semibold text-link disabled:opacity-40">
+                    Add
+                  </button>
+                </div>
+              </section>
+            </div>}
           </div>
         </div>
       </div>
