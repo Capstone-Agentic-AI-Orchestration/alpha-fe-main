@@ -7,18 +7,23 @@ import { loadFromStorage, saveToStorage } from '@/shared/lib/storage';
  * (DESIGN.md): a status is a dot and a word, a table header is plain muted
  * text, sections are separated by space and hairlines rather than boxes.
  *
- * Type scale: 11px metadata, 12px body and tables, 14px section titles,
- * 16px view title, 24px headline numbers.
+ * Type scale, in pixels so it reads the same whatever the app's root size:
+ * 12px metadata, 14px body and tables, 16px section titles, 20px view title,
+ * 28px headline numbers. Views sit in a column at most PAGE_WIDTH wide, so
+ * columns stay together on a wide screen.
  */
 
-export const control = 'h-8 rounded-md border border-divider bg-canvas px-2.5 text-xs text-content outline-none transition-colors focus:border-focus focus:ring-2 focus:ring-focus/20 disabled:opacity-60';
-export const primaryButton = 'inline-flex h-8 items-center gap-1.5 rounded-md bg-action px-3 text-xs font-medium text-action-content transition-colors hover:bg-action-hover disabled:opacity-50';
-export const quietButton = 'inline-flex h-8 items-center gap-1.5 rounded-md border border-divider px-3 text-xs text-content-secondary transition-colors hover:bg-surface-high hover:text-content disabled:opacity-50';
-export const linkButton = 'inline-flex items-center gap-1 text-[11px] text-link hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-focus rounded-sm';
+/** The widest the Operations Center's content grows, centred on wider screens. */
+export const pageWidth = 'mx-auto w-full max-w-[1280px]';
+
+export const control = 'h-9 rounded-md border border-divider bg-canvas px-3 text-[14px] text-content outline-none transition-colors focus:border-focus focus:ring-2 focus:ring-focus/20 disabled:opacity-60';
+export const primaryButton = 'inline-flex h-9 items-center gap-1.5 rounded-md bg-action px-3.5 text-[14px] font-medium text-action-content transition-colors hover:bg-action-hover disabled:opacity-50';
+export const quietButton = 'inline-flex h-9 items-center gap-1.5 rounded-md border border-divider px-3.5 text-[14px] text-content-secondary transition-colors hover:bg-surface-high hover:text-content disabled:opacity-50';
+export const linkButton = 'inline-flex items-center gap-1 text-[13px] text-link hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-focus rounded-sm';
 
 /** A table: header cells are plain muted text over one hairline. */
-export const table = 'w-full text-left text-xs';
-export const headRow = 'h-9 border-b border-divider';
+export const table = 'w-full text-left text-[14px]';
+export const headRow = 'h-10 border-b border-divider';
 export const th = 'pr-4 font-normal text-content-muted last:pr-0';
 export const row = 'border-b border-divider last:border-0';
 
@@ -27,7 +32,7 @@ const DOT: Record<Tone, string> = { danger: 'bg-status-danger', warning: 'bg-sta
 const WORD: Record<Tone, string> = { danger: 'text-status-danger', warning: 'text-status-warning', success: 'text-content-secondary', muted: 'text-content-muted' };
 
 export function Dot({ tone }: Readonly<{ tone: Tone }>) {
-  return <span aria-hidden="true" className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${DOT[tone]}`} />;
+  return <span aria-hidden="true" className={`inline-block h-2 w-2 shrink-0 rounded-full ${DOT[tone]}`} />;
 }
 
 const CODES_KEY = 'operations.showCodes';
@@ -43,7 +48,7 @@ export function useShowCodes() {
 
 /** A status as a coloured dot and a word. Late and due soon keep their colour in the word too, so they stand out in a list. */
 export function StatusText({ tone, children, className = '' }: Readonly<{ tone: Tone; children: ReactNode; className?: string }>) {
-  return <span className={`inline-flex items-center gap-1.5 whitespace-nowrap text-xs ${WORD[tone]} ${className}`}><Dot tone={tone} />{children}</span>;
+  return <span className={`inline-flex items-center gap-1.5 whitespace-nowrap text-[14px] ${WORD[tone]} ${className}`}><Dot tone={tone} />{children}</span>;
 }
 
 export function SectionTitle({ id, title, description, actions, small = false }: Readonly<{
@@ -51,8 +56,8 @@ export function SectionTitle({ id, title, description, actions, small = false }:
 }>) {
   return <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
     <div className="min-w-0">
-      <h2 id={id} className={`${small ? 'text-xs' : 'text-sm'} font-semibold text-content`}>{title}</h2>
-      {description && <p className="mt-1 text-[11px] text-content-muted">{description}</p>}
+      <h2 id={id} className={`${small ? 'text-[14px]' : 'text-[16px]'} font-semibold text-content`}>{title}</h2>
+      {description && <p className="mt-1 text-[12px] text-content-muted">{description}</p>}
     </div>
     {actions && <div className="flex flex-wrap items-center gap-3">{actions}</div>}
   </div>;
@@ -67,7 +72,7 @@ export function Segmented<T extends string>({ label, options, value, onChange }:
       const active = option.id === value;
       const countTone = option.count && option.tone === 'danger' ? 'text-status-danger' : option.count && option.tone === 'warning' ? 'text-status-warning' : 'text-content-muted';
       return <button key={option.id} type="button" aria-pressed={active} onClick={() => onChange(option.id)}
-        className={`-mb-px flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-2.5 py-2 text-xs transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-focus ${active ? 'border-action font-medium text-content' : 'border-transparent text-content-secondary hover:text-content'}`}>
+        className={`-mb-px flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2.5 text-[14px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-focus ${active ? 'border-action font-medium text-content' : 'border-transparent text-content-secondary hover:text-content'}`}>
         {option.label}{option.count !== undefined && <>{' '}<span className={`tabular-nums ${countTone}`}>{option.count}</span></>}
       </button>;
     })}
@@ -75,19 +80,23 @@ export function Segmented<T extends string>({ label, options, value, onChange }:
 }
 
 /**
- * The view's name on the left; on the right, when it was last updated (with a
- * green dot while changes arrive live), the workspace filter and a refresh button.
+ * The view's name and the one question it answers on the left; on the right,
+ * when it was last updated (with a green dot while changes arrive live), the
+ * workspace filter and a refresh button.
  */
-export function ViewHeader({ title, live, updated, workspaces, workspace, onWorkspace, refreshing, onRefresh }: Readonly<{
-  title: string; live: boolean; updated: string | null;
+export function ViewHeader({ title, purpose, live, updated, workspaces, workspace, onWorkspace, refreshing, onRefresh }: Readonly<{
+  title: string; purpose: string; live: boolean; updated: string | null;
   workspaces: Array<{ id: string; name: string }>; workspace: string; onWorkspace: (id: string) => void;
   refreshing: boolean; onRefresh: () => void;
 }>) {
-  return <header className="shrink-0 border-b border-divider bg-canvas px-5 py-3 lg:px-7">
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <h1 className="min-w-0 truncate text-base font-semibold tracking-tight text-content">{title}</h1>
+  return <header className="shrink-0 border-b border-divider bg-canvas px-5 py-4 lg:px-8">
+    <div className={`${pageWidth} flex flex-wrap items-center justify-between gap-3`}>
+      <div className="min-w-0">
+        <h1 className="truncate text-[20px] font-semibold tracking-tight text-content">{title}</h1>
+        <p className="mt-0.5 text-[14px] text-content-muted">{purpose}</p>
+      </div>
       <div className="flex items-center gap-2">
-        {updated && <span className="inline-flex items-center gap-1.5 text-[11px] text-content-muted"
+        {updated && <span className="inline-flex items-center gap-1.5 text-[12px] text-content-muted"
           title={live ? 'Live: changes to requests, tasks, stages and outages appear within seconds.' : 'Refreshes every minute.'}>
           {live && <Dot tone="success" />}Updated {updated}
         </span>}
@@ -99,8 +108,8 @@ export function ViewHeader({ title, live, updated, workspaces, workspace, onWork
           </select>
         </>}
         <button type="button" onClick={onRefresh} disabled={refreshing} aria-label="Refresh now" title="Refresh now"
-          className="grid h-8 w-8 place-items-center rounded-md text-content-muted transition-colors hover:bg-surface-high hover:text-content focus:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-60">
-          <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+          className="grid h-9 w-9 place-items-center rounded-md text-content-muted transition-colors hover:bg-surface-high hover:text-content focus:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-60">
+          <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
         </button>
       </div>
     </div>

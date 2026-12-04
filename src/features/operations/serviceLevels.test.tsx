@@ -8,7 +8,7 @@ import { KpiDetail } from './ServiceLevelOverview';
 import { todayItems, TodayView } from './TodayView';
 import { ProjectLevels } from './ProjectLevels';
 import { ImprovementPanel } from './ImprovementPanel';
-import { priorityLocked, RequestMonitor } from './RequestMonitor';
+import { byOwner, priorityLocked, RequestMonitor } from './RequestMonitor';
 import { clockStatus, compactDuration, shortReference } from './slaCells';
 
 const weeks = (values: Array<number | null>) => values.map((value, index) => ({
@@ -116,27 +116,24 @@ describe('service level dashboard', () => {
     expect(html).not.toContain('pts');
   });
 
-  it('puts what needs doing on Today, each with its action, then the requests late first and what each project is missing', () => {
-    const html = renderToStaticMarkup(<TodayView snapshot={snapshot} report={report} showWorkspace onAction={vi.fn()} onViewRequests={vi.fn()} onViewProjects={vi.fn()} />);
-    expect(html).toContain('Open requests');
-    expect(html.indexOf('Fix login')).toBeLessThan(html.indexOf('Export to CSV'));
-    expect(html).not.toContain('Old request');
-    for (const shown of ['things need your attention', '1 request is late', 'Open oldest', 'See all late', '2 tasks are overdue', 'See projects',
-      'Reply overdue by 6h 30m', 'Waiting on the client (timer paused)', 'View all 3', 'Northstar · Development', '@mara', '2 tasks overdue',
-      'Replies 90% on time · 1 late request', 'View all 1']) expect(html).toContain(shown);
-    // A request's project is left out when it is the request's title, and nothing says "waiting on your team".
-    expect(html).not.toContain('waiting on your team');
-    expect(html).not.toMatch(/breach/i);
+  it('puts late requests on Today by project manager, most first, each with the action that deals with it', () => {
+    const late = (id: string, ownerLogin: string | null, startedAt: string) => ticket({ id, reference: id, title: `Request ${id}`, ownerLogin, startedAt, response: clock('breached') });
+    const owned = { ...snapshot, tickets: [ticket({}), late('a2', 'mara', '2026-12-01T05:00:00Z'), late('b1', null, '2026-12-01T03:00:00Z'), late('a1', 'mara', '2026-12-01T00:00:00Z')] } as OperationsSnapshot;
+    const items = todayItems(owned, report, Date.parse('2026-12-02T10:00:00Z'));
+    expect(items.map(item => item.title)).toEqual(['@mara has 2 late requests', '1 late request has no project manager', '2 tasks are overdue']);
+    expect(items[0].detail).toBe('Oldest received 1d 10h ago · Request a1, Request a2');
+    expect(items[0].actions.map(item => item.action)).toEqual([{ kind: 'ticket', ticketId: 'a1' }, { kind: 'requests', filter: 'late', owner: 'mara' }]);
+    // One request needs no "See them": opening it is the action.
+    expect(items[1].actions.map(item => item.label)).toEqual(['Open oldest']);
+    expect(items[2].actions[0].action).toEqual({ kind: 'reports', tab: 'projects' });
+    const html = renderToStaticMarkup(<TodayView snapshot={owned} report={report} onAction={vi.fn()} />);
+    for (const shown of ['3 things need your attention', '@mara has 2 late requests', 'Open oldest', 'See them', 'See projects']) expect(html).toContain(shown);
   });
 
-  it('turns each Today item into the action that deals with it, and says all clear when nothing needs doing', () => {
-    const items = todayItems(snapshot, report, Date.parse('2026-12-02T10:00:00Z'));
-    expect(items.find(item => item.id === 'late')?.actions.map(item => item.action)).toEqual([{ kind: 'ticket', ticketId: 't2' }, { kind: 'requests', filter: 'late' }]);
-    expect(items.find(item => item.id === 'tasks')?.actions[0].action).toEqual({ kind: 'reports', tab: 'projects' });
+  it('says all clear on Today when nothing needs doing', () => {
     const quiet = { ...snapshot, tickets: [] } as OperationsSnapshot;
     expect(todayItems(quiet, null)).toEqual([]);
-    const html = renderToStaticMarkup(<TodayView snapshot={quiet} report={null} showWorkspace={false} onAction={vi.fn()} onViewRequests={vi.fn()} onViewProjects={vi.fn()} />);
-    expect(html).toContain('All clear');
+    expect(renderToStaticMarkup(<TodayView snapshot={quiet} report={null} onAction={vi.fn()} />)).toContain('All clear');
   });
 
   it('explains a metric in its detail view: meaning, standing, trend and practice', () => {
@@ -166,7 +163,9 @@ describe('service level dashboard', () => {
 
 describe('request monitor', () => {
   it('lists open requests, with their project, who they wait on, their clocks in words and their timeline', () => {
-    const html = renderToStaticMarkup(<RequestMonitor tickets={tickets} showWorkspace canManage={false} onPriorityChange={vi.fn()} onOpen={vi.fn()} filter="open" onFilter={vi.fn()} />);
+    const html = renderToStaticMarkup(<RequestMonitor tickets={tickets} showWorkspace canManage={false} onPriorityChange={vi.fn()} onOpen={vi.fn()} filter="open" onFilter={vi.fn()} onClearOwner={vi.fn()} />);
+    // A late request makes the list start grouped by project manager.
+    expect(html).toContain('No project manager');
     for (const shown of ['Export to CSV', 'Fix login', 'Waiting on the client (timer paused)', 'Shop · Northstar', 'Target 8h',
       'Overdue by 6h 30m', 'Due in 6h 30m', 'Medium']) expect(html).toContain(shown);
     // The built-in targets are the usual case, so only a contract's targets are named.
@@ -177,6 +176,15 @@ describe('request monitor', () => {
     expect(html).toMatch(/Late <span[^>]*>1<\/span>/);
     expect(html).toMatch(/Finished <span[^>]*>1<\/span>/);
     expect(html).toMatch(/Waiting on client <span[^>]*>1<\/span>/);
+  });
+
+  it('groups requests by project manager, most late first, with no project manager last', () => {
+    const late = clock('breached');
+    const groups = byOwner([
+      ticket({ id: 'x', ownerLogin: null, response: late }), ticket({ id: 'a', ownerLogin: 'ana' }),
+      ticket({ id: 'b1', ownerLogin: 'ben', response: late }), ticket({ id: 'b2', ownerLogin: 'ben' }),
+    ]);
+    expect(groups.map(group => [group.owner, group.tickets.length, group.late])).toEqual([['ben', 2, 1], ['ana', 1, 0], [null, 1, 1]]);
   });
 
   it('shortens the stored request codes and says each clock in words', () => {
@@ -196,7 +204,7 @@ describe('recorded results stay as they were', () => {
     expect(priorityLocked(tickets[0])).toBeNull();
     expect(priorityLocked(tickets[1])).toMatch(/missed a target/);
     expect(priorityLocked(tickets[2])).toMatch(/Finished/);
-    const html = renderToStaticMarkup(<RequestMonitor tickets={tickets} showWorkspace canManage onPriorityChange={vi.fn()} onOpen={vi.fn()} filter="open" onFilter={vi.fn()} />);
+    const html = renderToStaticMarkup(<RequestMonitor tickets={tickets} showWorkspace canManage onPriorityChange={vi.fn()} onOpen={vi.fn()} filter="open" onFilter={vi.fn()} onClearOwner={vi.fn()} />);
     expect(html).toContain('aria-label="Priority for Export to CSV"');
     expect(html).not.toContain('aria-label="Priority for Fix login"');
   });

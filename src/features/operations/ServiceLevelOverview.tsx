@@ -1,27 +1,21 @@
-import { useState, type ReactNode } from 'react';
-import { ArrowRight, ChevronRight } from 'lucide-react';
-import type { KpiId, KpiValue, OperationsTicket, ProjectServiceLevel, ServiceLevelReport } from '@/shared/types/operations';
+import { useState } from 'react';
+import { ChevronRight } from 'lucide-react';
+import type { KpiId, KpiValue, ServiceLevelReport } from '@/shared/types/operations';
 import { Skeleton } from '@/shared/components/ui/skeleton';
 import { KpiTrendChart } from './KpiCharts';
-import { AgreementMark, byAttention, missedTargets, requestTargets, stageLine } from './ProjectLevels';
-import { useFitRows } from './fitRows';
-import { ownerLabel } from './RequestDetail';
-import { clockStatus, isDueSoon, isLate, projectOf, TicketReference, worstClock } from './slaCells';
 import {
   changeTone, EMPTY_HINT, targetSourceLabel, formatDifference, formatKpiValue, formatTarget, gapLabel, kpiStatus, sampleLabel, STATUS_LABEL, STATUS_TONE, type KpiStatus,
 } from './serviceLevelFormat';
-import { Dot, linkButton, StatusText, type Tone } from './ui';
+import { Dot, linkButton, type Tone } from './ui';
 
 /**
- * The service levels and the lists Today shows. ServiceLevelSummary is the
- * first tab of Reports: how many service levels are met, the service levels in
- * one row and the supporting indicators behind a toggle; every metric opens its
- * meaning, trend and records. RequestsList and ProjectsList are on Today.
+ * The service levels: the first tab of Reports. How many service levels are
+ * met, the service levels in one row and the supporting indicators behind a
+ * toggle; every metric opens its meaning, trend and records.
  */
 
 const STATUS_DOT: Record<KpiStatus, Tone> = { met: 'success', missed: 'danger', unmeasured: 'muted', no_target: 'muted' };
-const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
-const quietLink = 'rounded-sm text-[11px] text-content-muted hover:text-content hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-focus';
+const quietLink = 'rounded-sm text-[12px] text-content-muted hover:text-content hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-focus';
 
 /** The service levels in reading order, by subject. Contracts met (M8) sits in the headline; a metric not listed here still shows, at the end. */
 const ORDER: KpiId[] = ['availability', 'response_compliance', 'resolution_compliance', 'sla_breaches', 'at_risk_tickets', 'first_response_minutes', 'milestone_on_time', 'csat'];
@@ -33,17 +27,17 @@ function Stat({ kpi, onOpen, showCode, compact = false }: Readonly<{ kpi: KpiVal
   const hint = [kpi.summary, kpi.value === null ? EMPTY_HINT[kpi.id] : null].filter(Boolean).join(' ');
   return <button type="button" onClick={() => onOpen(kpi.id)} title={hint || undefined}
     className="group flex w-full min-w-0 flex-col items-start rounded-md px-2 py-1.5 -mx-2 text-left transition-colors hover:bg-surface-high/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus">
-    <span className="flex max-w-full items-baseline gap-1.5 text-xs text-content-secondary">
+    <span className="flex max-w-full items-baseline gap-1.5 text-[14px] text-content-secondary">
       <span className="truncate">{kpi.label}</span>
-      {showCode && <span className="font-mono text-[11px] text-content-muted">{kpi.code}</span>}
+      {showCode && <span className="font-mono text-[12px] text-content-muted">{kpi.code}</span>}
     </span>
-    <span className={`mt-0.5 ${compact ? 'text-sm' : 'text-xl'} font-semibold tabular-nums tracking-tight text-content`}>{formatKpiValue(kpi.value, kpi.unit)}</span>
-    <span className={`mt-0.5 flex items-center gap-1.5 text-[11px] ${STATUS_TONE[status] === 'text-content-muted' ? 'text-content-muted' : 'text-content-secondary'}`}>
+    <span className={`mt-0.5 ${compact ? 'text-[16px]' : 'text-[22px]'} font-semibold tabular-nums tracking-tight text-content`}>{formatKpiValue(kpi.value, kpi.unit)}</span>
+    <span className={`mt-0.5 flex items-center gap-1.5 text-[12px] ${STATUS_TONE[status] === 'text-content-muted' ? 'text-content-muted' : 'text-content-secondary'}`}>
       <Dot tone={STATUS_DOT[status]} />
       <span className="sr-only">{STATUS_LABEL[status]}. </span>
       {kpi.target !== null ? <span className="tabular-nums">Target {formatTarget(kpi)}</span> : <span>{STATUS_LABEL[status]}</span>}
     </span>
-    {kpi.change !== null && !compact && <span className={`mt-0.5 text-[11px] tabular-nums ${changeTone(kpi.change, kpi.direction)}`}>
+    {kpi.change !== null && !compact && <span className={`mt-0.5 text-[12px] tabular-nums ${changeTone(kpi.change, kpi.direction)}`}>
       {formatDifference(kpi.change, kpi.unit)} this week</span>}
     {hint && <span className="sr-only">{hint}</span>}
   </button>;
@@ -55,18 +49,18 @@ export function KpiDetail({ kpi }: Readonly<{ kpi: KpiValue }>) {
   const source = sourceLabel ? ` (${sourceLabel.toLowerCase()})` : '';
   const status = kpiStatus(kpi);
   return <div className="space-y-3">
-    {kpi.summary && <p className="text-xs text-content-secondary">{kpi.summary}</p>}
-    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[11px] text-content-muted">
-      <span className="text-2xl font-semibold tabular-nums text-content">{formatKpiValue(kpi.value, kpi.unit)}</span>
+    {kpi.summary && <p className="text-[14px] text-content-secondary">{kpi.summary}</p>}
+    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[12px] text-content-muted">
+      <span className="text-[28px] font-semibold tabular-nums text-content">{formatKpiValue(kpi.value, kpi.unit)}</span>
       <span className={`inline-flex items-center gap-1.5 ${STATUS_TONE[status]}`}><Dot tone={STATUS_DOT[status]} />{STATUS_LABEL[status]}</span>
       {kpi.target !== null && <span>Target {formatTarget(kpi)}{source}</span>}
       {kpi.gap !== null && kpi.value !== null && <span>· {gapLabel(kpi)}</span>}
       {kpi.change !== null && <span className={changeTone(kpi.change, kpi.direction)}>{formatDifference(kpi.change, kpi.unit)} vs last week</span>}
       {kpi.sampleSize !== null && kpi.value !== null && <span>· {sampleLabel(kpi)}</span>}
     </div>
-    {kpi.value === null && EMPTY_HINT[kpi.id] && <p className="text-[11px] text-content-muted">{EMPTY_HINT[kpi.id]}</p>}
+    {kpi.value === null && EMPTY_HINT[kpi.id] && <p className="text-[12px] text-content-muted">{EMPTY_HINT[kpi.id]}</p>}
     {kpi.series && <div className="max-w-md"><KpiTrendChart points={kpi.series} unit={kpi.unit} target={kpi.target} label={kpi.label} /></div>}
-    <p className="text-[11px] text-content-muted">ITIL practice: {kpi.practice}</p>
+    <p className="text-[12px] text-content-muted">ITIL practice: {kpi.practice}</p>
   </div>;
 }
 
@@ -83,119 +77,34 @@ function Headline({ kpis, contracts, onOpen }: Readonly<{ kpis: KpiValue[]; cont
   const { met, measured, unmeasured } = levelsMet(kpis);
   const projects = contracts?.sampleSize ?? 0;
   const metContracts = contracts?.value !== null && contracts?.value !== undefined && projects ? Math.round(contracts.value * projects / 100) : null;
-  const big = 'whitespace-nowrap text-2xl font-semibold tabular-nums tracking-tight';
+  const big = 'whitespace-nowrap text-[28px] font-semibold tabular-nums tracking-tight';
   let levelsTone = 'text-status-danger';
   if (!measured) levelsTone = 'text-content-muted';
+  let measuredNote = 'No service level has been measured against a target yet.';
+  if (measured) measuredNote = unmeasured ? `${unmeasured} not measured yet` : 'all measured';
   else if (met === measured) levelsTone = 'text-status-success';
   return <div className="flex flex-wrap items-end gap-x-12 gap-y-2">
     <div className="py-1">
-      <span className="block text-xs text-content-secondary">Service levels met</span>
+      <span className="block text-[14px] text-content-secondary">Service levels met</span>
       <span className="flex items-baseline gap-2">
         <span className={`${big} ${levelsTone}`}>
           {measured ? `${met} of ${measured}` : '—'}</span>
-        <span className="text-[11px] text-content-muted">{measured ? (unmeasured ? `${unmeasured} not measured yet` : 'all measured') : 'No service level has been measured against a target yet.'}</span>
+        <span className="text-[12px] text-content-muted">{measuredNote}</span>
       </span>
     </div>
     {contracts && (metContracts === null
       ? <button type="button" onClick={() => onOpen(contracts.id)} title={EMPTY_HINT.sla_attainment} className={`${quietLink} mb-1.5`}>Contracts met: not measured yet</button>
       : <button type="button" onClick={() => onOpen(contracts.id)}
         className="-mx-2 rounded-md px-2 py-1 text-left transition-colors hover:bg-surface-high/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus">
-        <span className="block text-xs text-content-secondary">Contracts met</span>
+        <span className="block text-[14px] text-content-secondary">Contracts met</span>
         <span className="flex items-baseline gap-2">
           <span className={`${big} ${metContracts === projects ? 'text-status-success' : 'text-status-danger'}`}>{metContracts} of {projects}</span>
-          <span className="text-[11px] text-content-muted">projects meeting every agreed target</span>
+          <span className="text-[12px] text-content-muted">projects meeting every agreed target</span>
         </span>
       </button>)}
   </div>;
 }
 
-
-function ListHeader({ id, title, meta, action }: Readonly<{ id: string; title: string; meta: ReactNode; action: ReactNode }>) {
-  return <div className="flex shrink-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b border-divider pb-2">
-    <div className="flex min-w-0 flex-wrap items-baseline gap-x-2"><h2 id={id} className="text-sm font-semibold text-content">{title}</h2>
-      <span className="text-[11px] text-content-muted">{meta}</span></div>
-    {action}
-  </div>;
-}
-
-function ViewAll({ label, onClick }: Readonly<{ label: string; onClick: () => void }>) {
-  return <button type="button" onClick={onClick} className={linkButton}>{label}<ArrowRight className="h-3 w-3" aria-hidden="true" /></button>;
-}
-
-/** Open requests, late first, then due soon, then those with the team, then those waiting on the client. */
-export function needingAttention(tickets: OperationsTicket[]): OperationsTicket[] {
-  const rank = (ticket: OperationsTicket) => {
-    if (isLate(ticket)) return 0;
-    if (isDueSoon(ticket)) return 1;
-    return ticket.waitingOn === 'client' ? 3 : 2;
-  };
-  const started = (ticket: OperationsTicket) => ticket.startedAt ? Date.parse(ticket.startedAt) : 0;
-  return tickets.filter(ticket => !ticket.closedAt).sort((a, b) => rank(a) - rank(b) || started(a) - started(b));
-}
-
-const list = 'flex min-w-0 flex-col fit:min-h-[168px] fit:overflow-hidden';
-const rowButton = 'flex h-12 w-full items-center gap-3 rounded-sm text-left transition-colors hover:bg-surface-high/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus';
-
-/** Open requests, most urgent first, each opening in full. */
-export function RequestsList({ tickets, showWorkspace, onViewAll, onOpenTicket }: Readonly<{
-  tickets: OperationsTicket[]; showWorkspace: boolean; onViewAll: () => void; onOpenTicket: (ticketId: string) => void;
-}>) {
-  const [box, rows] = useFitRows<HTMLDivElement>(48, { fallback: 6 });
-  const open = needingAttention(tickets);
-  return <section aria-labelledby="attention-heading" className={list}>
-    <ListHeader id="attention-heading" title="Open requests" meta={`${open.length} open, most urgent first`}
-      action={<ViewAll label={`View all ${tickets.length}`} onClick={onViewAll} />} />
-    <div ref={box} className="min-h-[96px] overflow-hidden fit:flex-1">
-      {open.length ? <ul>{open.slice(0, rows).map(ticket => {
-        const clock = worstClock(ticket);
-        const status = clockStatus(clock.metric);
-        const phrase = clock.metric.state === 'unconfigured' ? 'No target set' : `${clock.name} ${status.text.charAt(0).toLowerCase()}${status.text.slice(1)}`;
-        const context = [projectOf(ticket), showWorkspace ? ticket.workspaceName : null, ticket.ownerLogin ? ownerLabel(ticket.ownerLogin) : null,
-          ticket.waitingOn === 'client' ? 'Waiting on the client (timer paused)' : null].filter(Boolean).join(' · ');
-        return <li key={ticket.id} className="border-b border-divider last:border-0">
-          <button type="button" onClick={() => onOpenTicket(ticket.id)} className={rowButton}>
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-xs text-content"><TicketReference reference={ticket.reference} className="max-sm:hidden" />{ticket.title}</div>
-              {context && <div className="truncate text-[11px] text-content-muted">{context}</div>}
-            </div>
-            <StatusText tone={status.tone} className="shrink-0">{phrase}</StatusText>
-          </button>
-        </li>;
-      })}</ul> : <p className="py-6 text-xs text-content-muted">No open client requests.</p>}
-    </div>
-    {open.length > rows && <button type="button" onClick={onViewAll} className={`${linkButton} shrink-0 self-start pt-1.5`}>+{open.length - rows} more open</button>}
-  </section>;
-}
-
-/** Active projects, those missing targets first, naming what each misses. */
-export function ProjectsList({ projects, kpis, owners, showWorkspace, onViewAll }: Readonly<{
-  projects: ProjectServiceLevel[]; kpis: KpiValue[]; showWorkspace: boolean; onViewAll: () => void;
-  /** Each project's project manager, by project id. */
-  owners: ReadonlyMap<string, string | null | undefined>;
-}>) {
-  const [box, rows] = useFitRows<HTMLDivElement>(48, { fallback: 6 });
-  const sorted = byAttention(projects);
-  const targets = requestTargets(kpis);
-  return <section aria-labelledby="projects-panel-heading" className={list}>
-    <ListHeader id="projects-panel-heading" title="Projects" meta={`${projects.length} active`}
-      action={<ViewAll label={`View all ${projects.length}`} onClick={onViewAll} />} />
-    <div ref={box} className="min-h-[96px] overflow-hidden fit:flex-1">
-      {sorted.length ? <ul>{sorted.slice(0, rows).map(project => {
-        const owner = owners.get(project.projectId);
-        return <li key={project.projectId} className="flex h-12 items-center gap-3 border-b border-divider last:border-0">
-          <div className="min-w-0 flex-1">
-            <div className="truncate text-xs font-medium text-content">{project.projectName}</div>
-            <div className="truncate text-[11px] text-content-muted">{[stageLine(project, showWorkspace) || 'Stage not set', owner ? ownerLabel(owner) : null].filter(Boolean).join(' · ')}
-              {project.requests ? ` · ${plural(project.requests.open, 'open request')}` : ''}
-              {project.tasks?.overdue ? <span className="text-status-warning"> · {plural(project.tasks.overdue, 'task')} overdue</span> : null}</div>
-          </div>
-          <div className="flex min-w-0 max-w-[45%] justify-end"><AgreementMark attained={project.attained} missed={missedTargets(project, targets)} limit={1} /></div>
-        </li>;
-      })}</ul> : <p className="py-6 text-xs text-content-muted">No active projects yet.</p>}
-    </div>
-    {sorted.length > rows && <button type="button" onClick={onViewAll} className={`${linkButton} shrink-0 self-start pt-1.5`}>+{sorted.length - rows} more</button>}
-  </section>;
-}
 
 /** The service levels' shape while they load. */
 export function SummarySkeleton() {
@@ -224,12 +133,12 @@ export function ServiceLevelSummary({ report, onDrill, showCodes = false, onTogg
           <h2 id="slm-heading" className="sr-only">Service level management</h2>
           <Headline kpis={slm} contracts={contracts} onOpen={onDrill} />
         </div>
-        <div className="flex items-center gap-3 text-[11px] text-content-muted">
+        <div className="flex items-center gap-3 text-[12px] text-content-muted">
           <span>Last {report.periodDays} days</span>
           {onToggleCodes && <button type="button" onClick={onToggleCodes} aria-pressed={showCodes} className={linkButton}>{showCodes ? 'Hide ITIL codes' : 'Show ITIL codes'}</button>}
         </div>
       </div>
-      {showCodes && <p className="text-[11px] text-content-muted">M1–M9 measure service levels (ITIL Service Level Management). S1–S6 are supporting measures from other ITIL practices; they explain why a service level was met or missed. Open any metric for its formula, trend and records.</p>}
+      {showCodes && <p className="text-[12px] text-content-muted">M1–M9 measure service levels (ITIL Service Level Management). S1–S6 are supporting measures from other ITIL practices; they explain why a service level was met or missed. Open any metric for its formula, trend and records.</p>}
       <div role="group" aria-label="Service levels" className="grid grid-cols-[repeat(auto-fill,minmax(128px,1fr))] gap-x-6 gap-y-3 border-y border-divider py-3">
         {levels.map(kpi => <div key={kpi.id} className="min-w-0"><Stat kpi={kpi} onOpen={onDrill} showCode={showCodes} /></div>)}
       </div>
@@ -237,12 +146,12 @@ export function ServiceLevelSummary({ report, onDrill, showCodes = false, onTogg
 
     {supporting.length > 0 && <section>
       <button type="button" aria-expanded={showMore} onClick={() => setShowMore(value => !value)}
-        className="inline-flex items-center gap-1 rounded-sm text-xs font-semibold text-content hover:text-link focus:outline-none focus-visible:ring-2 focus-visible:ring-focus">
+        className="inline-flex items-center gap-1 rounded-sm text-[14px] font-semibold text-content hover:text-link focus:outline-none focus-visible:ring-2 focus-visible:ring-focus">
         <ChevronRight className={`h-3.5 w-3.5 transition-transform ${showMore ? 'rotate-90' : ''}`} aria-hidden="true" />
         More indicators <span className="font-normal tabular-nums text-content-muted">{supporting.length}</span>
       </button>
       {showMore && <>
-        <p className="mt-1 text-[11px] text-content-muted">From other ITIL practices; they explain why a service level was met or missed.</p>
+        <p className="mt-1 text-[12px] text-content-muted">From other ITIL practices; they explain why a service level was met or missed.</p>
         <div className="mt-1 grid grid-cols-[repeat(auto-fill,minmax(132px,1fr))] gap-x-5 gap-y-1">
           {supporting.map(kpi => <Stat key={kpi.id} kpi={kpi} onOpen={onDrill} showCode={showCodes} compact />)}
         </div>

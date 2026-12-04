@@ -12,7 +12,7 @@ import { changeTone, formatDifference, formatKpiValue, formatTarget, gapLabel, t
  * improvement register — each initiative's metric before and after.
  */
 
-const control = 'rounded-md border border-divider bg-canvas px-2.5 py-1.5 text-xs text-content outline-none transition-colors focus:border-focus focus:ring-2 focus:ring-focus/20';
+const control = 'rounded-md border border-divider bg-canvas px-2.5 py-1.5 text-[14px] text-content outline-none transition-colors focus:border-focus focus:ring-2 focus:ring-focus/20';
 const STATUS_TEXT: Record<ImprovementStatus, string> = { proposed: 'Proposed', in_progress: 'In progress', completed: 'Completed', abandoned: 'Abandoned' };
 
 interface Props {
@@ -32,7 +32,7 @@ const TREND_WEEKS = 4;
 
 /** A metric's name, with its ITIL code when the codes are on. */
 function MetricName({ kpi, showCodes }: Readonly<{ kpi: KpiValue; showCodes: boolean }>) {
-  return <><span className="text-content">{kpi.label}</span>{showCodes && <> <span className="font-mono text-[11px] text-content-muted">{kpi.code}</span></>}</>;
+  return <><span className="text-content">{kpi.label}</span>{showCodes && <> <span className="font-mono text-[12px] text-content-muted">{kpi.code}</span></>}</>;
 }
 
 /**
@@ -48,14 +48,14 @@ function Trends({ kpis, showCodes }: Readonly<{ kpis: KpiValue[]; showCodes: boo
   return <section aria-labelledby="trends-heading">
     <div className="flex flex-wrap items-end justify-between gap-2">
       <div>
-        <h2 id="trends-heading" className="text-sm font-semibold text-content">Trends</h2>
-        <p className="mt-1 text-[11px] text-content-muted">Each metric by week, with its target. The number beside each chart covers the last 30 days; under it, the latest week and its change from the week before.</p>
+        <h2 id="trends-heading" className="text-[16px] font-semibold text-content">Trends</h2>
+        <p className="mt-1 text-[12px] text-content-muted">Each metric by week, with its target. The number beside each chart covers the last 30 days; under it, the latest week and its change from the week before.</p>
       </div>
       <button type="button" className={linkButton} onClick={() => setAsTable(value => !value)} aria-pressed={asTable}>
         {asTable ? 'Show as charts' : 'Show as table'}</button>
     </div>
     {asTable ? <div className="mt-3 overflow-x-auto">
-      <table className="w-full min-w-[760px] text-left text-xs">
+      <table className="w-full min-w-[760px] text-left text-[14px]">
         <thead><tr className={headRow}>
           <th className={th}>Metric</th>
           {weeks.map(week => <th key={week.from} className={th}>{new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(new Date(week.from))}</th>)}
@@ -72,13 +72,13 @@ function Trends({ kpis, showCodes }: Readonly<{ kpis: KpiValue[]; showCodes: boo
         {charted.map(kpi => {
           const latest = kpi.series![kpi.series!.length - 1]?.value ?? null;
           return <figure key={kpi.id} className="m-0 space-y-1.5">
-            <figcaption className="flex items-baseline justify-between gap-2 text-xs font-medium">
+            <figcaption className="flex items-baseline justify-between gap-2 text-[14px] font-medium">
               <span><MetricName kpi={kpi} showCodes={showCodes} /></span>
               <span className="whitespace-nowrap tabular-nums text-content">{formatKpiValue(kpi.value, kpi.unit)}
-                <span className="ml-1 text-[11px] font-normal text-content-muted">30 days</span></span>
+                <span className="ml-1 text-[12px] font-normal text-content-muted">30 days</span></span>
             </figcaption>
             <KpiTrendChart points={kpi.series!} unit={kpi.unit} target={kpi.target} label={kpi.label} />
-            <p className="flex flex-wrap items-center justify-between gap-x-3 text-[11px] text-content-muted">
+            <p className="flex flex-wrap items-center justify-between gap-x-3 text-[12px] text-content-muted">
               <span className="inline-flex items-center gap-1.5">{kpi.target !== null && <>
                 <svg width="16" height="4" aria-hidden="true"><line x1="0" x2="16" y1="2" y2="2" stroke="rgb(var(--ui-text-muted))" strokeDasharray="4 3" /></svg>
                 Target {formatTarget(kpi)}</>}</span>
@@ -88,8 +88,8 @@ function Trends({ kpis, showCodes }: Readonly<{ kpis: KpiValue[]; showCodes: boo
           </figure>;
         })}
       </div>
-      {!charted.length && <p className="mt-3 text-xs text-content-muted">Trends appear once a metric has {TREND_WEEKS} weeks of data. Until then, Service levels has the 30-day numbers.</p>}
-      {waiting.length > 0 && <p className="mt-5 text-[11px] text-content-muted">Fewer than {TREND_WEEKS} weeks of data so far: {waiting.map(kpi => kpi.label).join(', ')}.</p>}
+      {!charted.length && <p className="mt-3 text-[14px] text-content-muted">Trends appear once a metric has {TREND_WEEKS} weeks of data. Until then, Service levels has the 30-day numbers.</p>}
+      {waiting.length > 0 && <p className="mt-5 text-[12px] text-content-muted">Fewer than {TREND_WEEKS} weeks of data so far: {waiting.map(kpi => kpi.label).join(', ')}.</p>}
     </>}
   </section>;
 }
@@ -105,7 +105,7 @@ function Gaps({ kpis, onEditTargets, showCodes }: Readonly<{ kpis: KpiValue[]; o
         <tbody>{kpis.map(kpi => <tr key={kpi.id} className={`${row} h-10`}>
           <td className="pr-4"><MetricName kpi={kpi} showCodes={showCodes} /></td>
           <td className="pr-4 tabular-nums text-content-secondary">{formatKpiValue(kpi.value, kpi.unit)}</td>
-          <td className="pr-4 text-content-secondary">{formatTarget(kpi)}{targetSourceLabel(kpi.targetSource) ? <span className="text-[11px] text-content-muted"> · {targetSourceLabel(kpi.targetSource)}</span> : null}</td>
+          <td className="pr-4 text-content-secondary">{formatTarget(kpi)}{targetSourceLabel(kpi.targetSource) ? <span className="text-[12px] text-content-muted"> · {targetSourceLabel(kpi.targetSource)}</span> : null}</td>
           <td className={kpi.gap === null ? 'text-content-muted' : kpi.gap <= 0 ? 'text-content-secondary' : 'text-status-danger'}>{kpi.gap === null ? '—' : gapLabel(kpi)}</td>
         </tr>)}</tbody>
       </table>
@@ -144,6 +144,7 @@ function Register({ report, canManage, onSaved, notify, showCodes = false }: Rea
     }, 'Improvement logged with its baseline');
   };
   const selected = byId.get(kpi);
+  const bound = selected?.direction === 'higher' ? 'at least' : 'at most';
   const valid = title.trim() && owner.trim() && target.trim() && Number.isFinite(Number(target)) && Number(target) >= 0;
   const open = report.improvements.filter(item => item.status === 'proposed' || item.status === 'in_progress');
   const closed = report.improvements.filter(item => item.status === 'completed' || item.status === 'abandoned');
@@ -151,39 +152,39 @@ function Register({ report, canManage, onSaved, notify, showCodes = false }: Rea
   const code = (value: string) => (showCodes ? `${value} · ` : '');
   return <section aria-labelledby="register-heading" className="space-y-5">
     <div>
-      <h2 id="register-heading" className="text-sm font-semibold text-content">Improvement register</h2>
-      <p className="mt-1 text-[11px] text-content-muted">Each initiative targets one metric. Its value is recorded when the initiative is logged and again when it is completed.</p>
+      <h2 id="register-heading" className="text-[16px] font-semibold text-content">Improvement register</h2>
+      <p className="mt-1 text-[12px] text-content-muted">Each initiative targets one metric. Its value is recorded when the initiative is logged and again when it is completed.</p>
     </div>
     <dl className="grid grid-cols-2 gap-x-8 gap-y-3 sm:grid-cols-4">
-      <div><dt className="text-[11px] text-content-muted">{code('M12')}In progress / proposed</dt>
-        <dd className="text-xl font-semibold tabular-nums text-content">{stats.byStatus.in_progress} / {stats.byStatus.proposed}</dd></div>
-      <div><dt className="text-[11px] text-content-muted">{code('M12')}Completed / abandoned</dt>
-        <dd className="text-xl font-semibold tabular-nums text-content">{stats.byStatus.completed} / {stats.byStatus.abandoned}</dd></div>
-      <div><dt className="text-[11px] text-content-muted">{code('M13')}Success rate</dt>
-        <dd className="text-xl font-semibold tabular-nums text-content">{stats.successRate === null ? '—' : `${stats.successRate}%`}</dd></div>
-      <div><dt className="text-[11px] text-content-muted">{code('M14')}Mean impact</dt>
-        <dd className="space-y-0.5 text-xs text-content">{impacts.length ? impacts.map(([id, value]) => {
+      <div><dt className="text-[12px] text-content-muted">{code('M12')}In progress / proposed</dt>
+        <dd className="text-[22px] font-semibold tabular-nums text-content">{stats.byStatus.in_progress} / {stats.byStatus.proposed}</dd></div>
+      <div><dt className="text-[12px] text-content-muted">{code('M12')}Completed / abandoned</dt>
+        <dd className="text-[22px] font-semibold tabular-nums text-content">{stats.byStatus.completed} / {stats.byStatus.abandoned}</dd></div>
+      <div><dt className="text-[12px] text-content-muted">{code('M13')}Success rate</dt>
+        <dd className="text-[22px] font-semibold tabular-nums text-content">{stats.successRate === null ? '—' : `${stats.successRate}%`}</dd></div>
+      <div><dt className="text-[12px] text-content-muted">{code('M14')}Mean impact</dt>
+        <dd className="space-y-0.5 text-[14px] text-content">{impacts.length ? impacts.map(([id, value]) => {
           const definition = byId.get(id);
           return <div key={id} className={changeTone(value, 'higher')}>{definition?.label ?? id}: {formatDifference(Math.abs(value), definition?.unit ?? 'count').replace(/^[+−±]/, '')} {value >= 0 ? 'better' : 'worse'}</div>;
-        }) : <span className="text-xl font-semibold text-content">—</span>}</dd></div>
+        }) : <span className="text-[22px] font-semibold text-content">—</span>}</dd></div>
     </dl>
 
     {[['Open initiatives', open], ['Closed initiatives', closed]].map(([heading, items]) => (items as Improvement[]).length > 0 &&
       <div key={heading as string}>
-        <h3 className="text-xs font-semibold text-content">{heading as string}</h3>
+        <h3 className="text-[14px] font-semibold text-content">{heading as string}</h3>
         <ul className="mt-2 divide-y divide-divider border-y border-divider">
           {(items as Improvement[]).map(item => {
             const definition = byId.get(item.kpi);
             const unit = definition?.unit ?? 'count';
             const after = item.status === 'completed' ? item.outcomeValue : item.currentValue;
-            return <li key={item.id} className="grid gap-2 py-3 text-xs md:grid-cols-[minmax(0,1.4fr)_minmax(0,1.2fr)_auto] md:items-center">
+            return <li key={item.id} className="grid gap-2 py-3 text-[14px] md:grid-cols-[minmax(0,1.4fr)_minmax(0,1.2fr)_auto] md:items-center">
               <div className="min-w-0">
                 <div className="font-medium text-content">{item.title}</div>
-                <div className="mt-0.5 text-[11px] text-content-muted">{STATUS_TEXT[item.status]} · {item.owner}
+                <div className="mt-0.5 text-[12px] text-content-muted">{STATUS_TEXT[item.status]} · {item.owner}
                   {item.reviewDate ? ` · review ${new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(item.reviewDate))}` : ''}</div>
-                {item.description && <p className="mt-1 text-[11px] text-content-secondary">{item.description}</p>}
+                {item.description && <p className="mt-1 text-[12px] text-content-secondary">{item.description}</p>}
               </div>
-              <div className="text-[11px] text-content-secondary">
+              <div className="text-[12px] text-content-secondary">
                 <div>{showCodes && definition ? `${definition.code} ` : ''}{definition?.label ?? item.kpi}</div>
                 <div className="tabular-nums">{formatKpiValue(item.baselineValue, unit)} → {formatKpiValue(after, unit)}
                   <span className="text-content-muted"> · target {formatKpiValue(item.targetValue, unit)}</span></div>
@@ -201,25 +202,25 @@ function Register({ report, canManage, onSaved, notify, showCodes = false }: Rea
           })}
         </ul>
       </div>)}
-    {!report.improvements.length && <p className="text-xs text-content-muted">No initiatives yet. Log one against a metric that is below its target.</p>}
+    {!report.improvements.length && <p className="text-[14px] text-content-muted">No initiatives yet. Log one against a metric that is below its target.</p>}
 
     {canManage && <form onSubmit={add} className="space-y-3 border-t border-divider pt-5">
-      <h3 className="text-xs font-semibold text-content">Log an initiative</h3>
+      <h3 className="text-[14px] font-semibold text-content">Log an initiative</h3>
       <div className="grid gap-3 md:grid-cols-2">
-        <label className="grid gap-1.5 text-[11px] text-content-secondary">Title
+        <label className="grid gap-1.5 text-[12px] text-content-secondary">Title
           <input required maxLength={200} value={title} onChange={event => setTitle(event.target.value)} className={control}
             placeholder="e.g. Reply to urgent requests from the phone app" /></label>
-        <label className="grid gap-1.5 text-[11px] text-content-secondary">Owner
+        <label className="grid gap-1.5 text-[12px] text-content-secondary">Owner
           <input required maxLength={200} value={owner} onChange={event => setOwner(event.target.value)} className={control} placeholder="Who leads it" /></label>
-        <label className="grid gap-1.5 text-[11px] text-content-secondary">Metric it should move
+        <label className="grid gap-1.5 text-[12px] text-content-secondary">Metric it should move
           <select value={kpi} onChange={event => setKpi(event.target.value as KpiId)} className={control}>
             {kpis.map(item => <option key={item.id} value={item.id}>{showCodes ? `${item.code} ` : ''}{item.label}</option>)}
           </select></label>
-        <label className="grid gap-1.5 text-[11px] text-content-secondary">Target value{selected ? ` (${selected.direction === 'higher' ? 'at least' : 'at most'}; now ${formatKpiValue(selected.value, selected.unit)})` : ''}
+        <label className="grid gap-1.5 text-[12px] text-content-secondary">Target value{selected ? ` (${bound}; now ${formatKpiValue(selected.value, selected.unit)})` : ''}
           <input required type="number" min={0} step="any" value={target} onChange={event => setTarget(event.target.value)} className={control} /></label>
-        <label className="grid gap-1.5 text-[11px] text-content-secondary md:col-span-2">What will change (optional)
+        <label className="grid gap-1.5 text-[12px] text-content-secondary md:col-span-2">What will change (optional)
           <textarea maxLength={4000} rows={2} value={description} onChange={event => setDescription(event.target.value)} className={control} /></label>
-        <label className="grid gap-1.5 text-[11px] text-content-secondary">Review date (optional)
+        <label className="grid gap-1.5 text-[12px] text-content-secondary">Review date (optional)
           <DatePicker aria-label="Review date" className="w-full" buttonClassName={`${control} h-9 w-full justify-start text-left font-normal`}
             value={reviewDate} onChange={setReviewDate} /></label>
       </div>

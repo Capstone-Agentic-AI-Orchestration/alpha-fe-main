@@ -41,15 +41,15 @@ function ProjectsCounted({ snapshot, canManage, onSaved, notify }: Readonly<{
   };
 
   return <FormRow title="Projects counted" description="Leave out test and demo projects: their requests, sites and releases stop counting on Today, Requests, Live sites and Reports. The project itself is unchanged, and you can count it again at any time.">
-    {!rows.length ? <p className="text-xs text-content-muted">No active projects yet.</p> : <div className="overflow-x-auto">
+    {!rows.length ? <p className="text-[14px] text-content-muted">No active projects yet.</p> : <div className="overflow-x-auto">
       <table className={`${table} min-w-[520px] max-w-3xl`}>
         <thead><tr className={headRow}><th className={th}>Project</th><th className={th}>In the Operations Center</th><th className={th}><span className="sr-only">Change</span></th></tr></thead>
         <tbody>{rows.map(project => {
           const action = project.excluded ? 'Count again' : 'Leave out';
-          return <tr key={project.projectId} className={`${row} h-12`}>
+          return <tr key={project.projectId} className={`${row} h-14`}>
           <td className="max-w-[320px] pr-4">
             <div className="truncate text-content">{project.projectName}</div>
-            <div className="truncate text-[11px] text-content-muted">{[showWorkspace ? project.workspaceName : null,
+            <div className="truncate text-[12px] text-content-muted">{[showWorkspace ? project.workspaceName : null,
               !project.excluded && TEST_NAME.test(project.projectName) ? 'Looks like a test project' : null].filter(Boolean).join(' · ')}</div>
           </td>
           <td className="pr-4">{project.excluded ? <StatusText tone="muted">Left out</StatusText> : <StatusText tone="success">Counted</StatusText>}</td>

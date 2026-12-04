@@ -44,7 +44,7 @@ export function TicketReference({ reference, className = '' }: Readonly<{ refere
     event.preventDefault();
     event.clipboardData.setData('text/plain', reference);
   };
-  return <span title={reference} onCopy={copyFull} className={`mr-1.5 font-mono text-[11px] font-normal text-content-muted ${className}`}>{short}</span>;
+  return <span title={reference} onCopy={copyFull} className={`mr-1.5 font-mono text-[12px] font-normal text-content-muted ${className}`}>{short}</span>;
 }
 
 const STATE_TONE: Record<string, Tone> = {
@@ -91,7 +91,7 @@ export const SlaMetricCell: React.FC<{ metric: OperationsTicketSlaMetric }> = ({
   const clock = clockStatus(metric);
   return <div className="flex flex-col gap-0.5">
     <StatusText tone={clock.tone}>{clock.text}</StatusText>
-    {clock.detail && <span className="pl-3 text-[11px] tabular-nums text-content-muted">{clock.detail}</span>}
+    {clock.detail && <span className="pl-3 text-[12px] tabular-nums text-content-muted">{clock.detail}</span>}
   </div>;
 };
 
