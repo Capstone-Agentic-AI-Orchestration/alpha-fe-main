@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowLeft, ArrowRight, Flag, ListChecks, MessagesSquare, Monitor, PanelRightClose, PanelRightOpen } from 'lucide-react';
+import { ArrowLeft, ArrowRight, FileText, Flag, ListChecks, MessagesSquare, Monitor, PanelRightClose, PanelRightOpen } from 'lucide-react';
 import { Button } from '@/shared/components/ui/button';
 import { LoadingRows } from '@/shared/components/ui/skeleton';
 import { ClientTicketApiError, clientTicketApi, type ClientProject, type ClientTicketDetail as ClientTicketRecord } from './clientApi';
@@ -11,7 +11,6 @@ import type { ClientProjectView } from './clientWorkspaceTabs';
 import { useProjectStage } from './useProjectStage';
 import { ClientStagePanel } from './ClientStagePanel';
 import { ProjectStageTracker } from './ProjectStageTracker';
-import { ProjectDiscoverySummaries } from './ProjectDiscoverySummaries';
 
 const REFRESH_MS = 30_000;
 const TERMINAL = new Set(['closed', 'declined', 'cancelled']);
@@ -209,16 +208,13 @@ export function ClientProjectConversation(props: Readonly<ClientProjectConversat
     // A second frame lets the conversation come back first when it was folded away.
     window.requestAnimationFrame(() => window.requestAnimationFrame(() => document.getElementById(inputId)?.focus()));
   };
-  const head = <><ConversationHead project={project} onBack={props.onBack} busy={busy} requestAction={props.requestAction}
+  // The stage steps sit in the title row, so the preview or chat starts right under the header.
+  const head = <ConversationHead project={project} onBack={props.onBack} busy={busy} requestAction={props.requestAction}
+    stage={stageSummary && <ProjectStageTracker summary={stageSummary} role="client" />}
     controls={changeView && <>
       <ViewSwitch mode={mode} onChange={next => changeProjectView(next === 'preview' ? 'preview' : 'conversation')} />
       {mode === 'preview' && shared && <FocusToggle focused={focused} onChange={next => changeProjectView(next ? 'focus' : 'preview')} />}
-    </>} />
-    {stageSummary && <div className="shrink-0 border-b border-divider px-4 py-2.5 sm:px-6">
-      <ProjectStageTracker summary={stageSummary} role="client" />
-    </div>}
-    <ProjectDiscoverySummaries summaries={conversation.discoverySummaries} />
-  </>;
+    </>} />;
   const chat = <ProjectConversationChat role="client"
     items={conversation.items} requests={conversation.requests} error={conversation.error} actionError={actions.actionError}
     clientName={clientName} clientInitial={clientName.trim()[0]?.toUpperCase() ?? 'C'} draft={draft} onDraftChange={setDraft}
@@ -247,6 +243,15 @@ export function ClientProjectConversation(props: Readonly<ClientProjectConversat
     <ClientStagePanel api={api} project={project} summary={stageSummary} busy={stage.busy} actionError={stage.actionError}
       readOnly={props.stageReadOnly ?? readOnly} run={stage.run} />
   </CollapsibleRailCard>;
+  // The project manager's summary of what was agreed at the start: reference material, folded away until asked for.
+  const summaries = conversation.discoverySummaries ?? [];
+  const briefPanel = summaries.length > 0 && <CollapsibleRailCard id={`project-brief-${project.projectId}`} icon={<FileText size={16} />}
+    title="Project brief" initiallyOpen={false} bodyClassName="cx-project-brief">
+    {summaries.map(({ ticketId, title, body }) => <div key={ticketId}>
+      {summaries.length > 1 && <h3>{title}</h3>}
+      <p>{body}</p>
+    </div>)}
+  </CollapsibleRailCard>;
   const picked = <PickedRequest selectedTicketId={selectedTicketId} request={request} rail={props.rail} checklist={checklist} />;
   const requestsPanel = <div className="cx-project-rail-content">
     <section className="cx-project-ticket-list" aria-label="Requests">
@@ -256,7 +261,8 @@ export function ClientProjectConversation(props: Readonly<ClientProjectConversat
     </section>
     {newRequest}
     {picked}
-    {(stagePanel || !shared) && <div className="cx-project-rail-context">
+    {(briefPanel || stagePanel || !shared) && <div className="cx-project-rail-context">
+      {briefPanel}
       {stagePanel}
       {!shared && <PreviewNotShared projectId={project.projectId} onAsk={askAboutPreview} />}
     </div>}
@@ -312,9 +318,10 @@ function ViewSwitch({ mode, onChange }: Readonly<{ mode: ProjectMode; onChange: 
 
 /** Folds the conversation away so the preview fills the page, or brings it back beside the preview. */
 function FocusToggle({ focused, onChange }: Readonly<{ focused: boolean; onChange: (focused: boolean) => void }>) {
-  return <Button type="button" variant="outline" size="sm" className="cx-focus-toggle" onClick={() => onChange(!focused)}>
+  const label = focused ? 'Show conversation' : 'Hide conversation';
+  return <Button type="button" variant="outline" size="icon" className="cx-focus-toggle" onClick={() => onChange(!focused)}
+    aria-label={label} title={label}>
     {focused ? <PanelRightOpen size={15} aria-hidden="true" /> : <PanelRightClose size={15} aria-hidden="true" />}
-    {focused ? 'Show conversation' : 'Hide conversation'}
   </Button>;
 }
 
@@ -336,10 +343,10 @@ function PickedRequest({ selectedTicketId, request, rail, checklist }: Readonly<
   return <section className="cx-project-ticket-detail" aria-busy="true"><LoadingRows label="Loading request" layout="detail" rows={3} /></section>;
 }
 
-function ConversationHead({ project, onBack, busy, requestAction, controls }: Readonly<{
-  project: ClientProject; onBack: () => void; busy: boolean; requestAction?: ReactNode; controls?: ReactNode;
+function ConversationHead({ project, onBack, busy, requestAction, stage, controls }: Readonly<{
+  project: ClientProject; onBack: () => void; busy: boolean; requestAction?: ReactNode; stage?: ReactNode; controls?: ReactNode;
 }>) {
-  return <header className="cx-reqchat-head">
+  return <header className={'cx-reqchat-head' + (stage ? ' has-stage' : '')}>
     <button type="button" className="cx-icon-button cx-project-back" aria-label="Back to all projects" title="Back to all projects"
       onClick={onBack} disabled={busy}>
       <ArrowLeft size={18} aria-hidden="true" />
@@ -348,6 +355,7 @@ function ConversationHead({ project, onBack, busy, requestAction, controls }: Re
       <h1 id="client-conversation-project-title">{project.name}</h1>
       <p>Project conversation</p>
     </div>
+    {stage && <div className="cx-project-head-stage">{stage}</div>}
     {(requestAction || controls) && <div className="cx-reqchat-controls">{requestAction}{controls}</div>}
   </header>;
 }

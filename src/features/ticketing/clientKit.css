@@ -547,6 +547,12 @@ span.cx-button { pointer-events: none; }
 .cx-viewswitch button[aria-pressed="true"] { background: var(--cx-accent-soft); color: var(--cx-accent); }
 .cx-viewswitch button:focus-visible { outline: 2px solid rgb(var(--ui-focus)); outline-offset: 2px; }
 .cx-focus-toggle { display: inline-flex; align-items: center; gap: var(--client-space-2); }
+/* The stage steps share the title row: title, then stage, then the controls on the right. */
+.cx-reqchat-head.has-stage { grid-template-columns: auto minmax(0, max-content) minmax(0, 1fr) auto; }
+.cx-reqchat-head > .cx-project-head-stage { padding-left: var(--client-space-4); border-left: 1px solid var(--cx-line); }
+.cx-project-brief { display: flex; flex-direction: column; gap: var(--client-space-3); }
+.cx-project-brief h3 { margin: 0 0 var(--client-space-1); color: var(--cx-ink); font-size: var(--client-type-meta); font-weight: var(--client-weight-semibold); }
+.cx-project-brief p { margin: 0; color: var(--cx-muted); font-size: var(--client-type-meta); line-height: var(--client-line-copy); white-space: pre-wrap; overflow-wrap: anywhere; }
 .cx-main-chat-pane { display: flex; min-height: 0; flex: 1; flex-direction: column; }
 .cx-reqrail.is-tabs:has(> .is-docking) { overflow: visible; }
 :is(.cx-main-chat-pane, .cx-railchat).is-docking {
@@ -621,4 +627,12 @@ span.cx-button { pointer-events: none; }
   .cx-reqchat-head > .cx-reqchat-controls { grid-column: 1 / -1; flex: 1 1 100%; margin-left: 0; }
   .cx-viewswitch { flex: 1; }
   .cx-viewswitch button { flex: 1; justify-content: center; }
+}
+@media (max-width: 1280px) {
+  /* Too narrow for one row: the stage steps drop under the title. */
+  .cx-reqchat-head.has-stage { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .cx-reqchat-head > .cx-project-head-stage { grid-column: 1 / -1; grid-row: 2; padding-left: 0; border-left: 0; }
+}
+@media (max-width: 760px) {
+  .cx-reqchat-head.has-stage { grid-template-columns: auto minmax(0, 1fr); }
 }

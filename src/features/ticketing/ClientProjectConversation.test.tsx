@@ -156,7 +156,8 @@ describe('client project page', () => {
     expect(html).not.toContain('<aside');
     expect(html).not.toContain('Message the project manager');
     expect(between(html, 'class="cx-reqchat-head"', '</header>')).toContain('Show conversation');
-    expect(html.match(/Show conversation|Hide conversation/g)).toHaveLength(1);
+    // One icon button; its name lives in aria-label (and the hover title).
+    expect(html.match(/aria-label="(Show|Hide) conversation"/g)).toHaveLength(1);
     // Nothing shared means nothing to look at alone: the preview view keeps the conversation beside it.
     expect(page({ projectView: 'focus', ...switchable })).toContain('class="cx-reqsplit is-preview is-empty"');
   });
