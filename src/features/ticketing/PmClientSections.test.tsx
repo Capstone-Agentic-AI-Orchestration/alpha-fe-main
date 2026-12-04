@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 
 vi.hoisted(() => { (globalThis as { window?: unknown }).window ??= globalThis; });
 
-import { ClientConversations, ClientOverview, ClientProjects, ClientProposals, previewState, loadClientProjects, loadClientRequests } from './PmClientSections';
+import { ClientConversations, ClientOverview, ClientProposals, loadClientRequests } from './PmClientSections';
 import type { PmClientConversation, PmClientSummary, PmTicketQueueItem, PmTicketQueuePage } from './pmApi';
 
 const client: PmClientSummary = {
@@ -62,51 +62,6 @@ describe('Loading a client’s requests', () => {
   });
 });
 
-describe('Client projects', () => {
-  const withProjects: PmClientSummary = { ...client, projects: [
-    { projectId: 'p1', name: 'Resort Website', previewPublished: true },
-    { projectId: 'p2', name: 'Booking System', previewPublished: false },
-  ] };
-  const api = {
-    getProjectClientPreview: vi.fn(async (projectId: string) => ({ preview: projectId === 'p1' ? { repository: 'r', branch: 'uat' as const, url: 'https://preview.example.test' } : null })),
-    listProjectPreviewClients: vi.fn(async () => ({ items: [{ clientId: 'ana', displayName: 'Ana Cruz' }, { clientId: 'ben', displayName: 'Ben' }] })),
-    getProjectFeedbackMessages: vi.fn(async (projectId: string, clientId: string) => {
-      if (projectId === 'p2') throw new Error('boom');
-      return { items: [
-        { id: 'f1', clientId, author: 'client' as const, body: 'Older', createdAt: '2026-11-01T10:00:00.000Z' },
-        { id: 'f2', clientId, author: 'pm' as const, body: 'Newer', createdAt: '2026-11-02T10:00:00.000Z' },
-      ], nextCursor: null };
-    }),
-  };
-
-  it('loads each project for this client only, newest feedback first, and isolates a failing project', async () => {
-    const details = await loadClientProjects(api as never, withProjects);
-    expect(api.getProjectFeedbackMessages).toHaveBeenCalledWith('p1', 'ana', { limit: 3 });
-    expect(details[0]).toMatchObject({ previewUrl: 'https://preview.example.test', feedback: [{ id: 'f2' }, { id: 'f1' }] });
-    expect(details[1]).toMatchObject({ projectId: 'p2', previewUrl: null, feedback: null });
-  });
-
-  it('shows the preview link, feedback, and links only to known projects', async () => {
-    const details = await loadClientProjects(api as never, withProjects);
-    const html = renderToStaticMarkup(<ClientProjects client={withProjects} projects={details} knownProjectIds={new Set(['p1'])} onOpenProject={() => undefined} />);
-    const [firstCard, secondCard] = html.split('</section>');
-    expect(firstCard).toContain('href="https://preview.example.test"');
-    expect(firstCard).toContain('Ana Cruz');
-    expect(firstCard).toContain('Newer');
-    expect(firstCard).toContain('Open conversation');
-    expect(secondCard).toContain('Project feedback could not be loaded.');
-    expect(secondCard).not.toContain('Open preview');
-    expect(secondCard).not.toContain('Open conversation');
-  });
-
-  it('never links a preview address that is not a web page', () => {
-    const html = renderToStaticMarkup(<ClientProjects client={withProjects} knownProjectIds={new Set()} onOpenProject={() => undefined}
-      projects={[{ projectId: 'p1', name: 'Resort Website', previewPublished: true, previewUrl: 'javascript:alert(1)', feedback: [] }]} />);
-    expect(html).not.toContain('javascript:');
-    expect(html).toContain('No project feedback from this client yet.');
-  });
-});
-
 describe('Client proposals', () => {
   const item = { kind: 'project_proposal' as const, status: 'awaiting_client' as const, id: 'p1', fullName: 'Ana', email: 'ana@example.test',
     company: null, title: 'Booking app', description: 'Let guests book online', requestedDeadline: null, submittedAt: '2026-11-03T00:00:00.000Z' };
@@ -121,13 +76,5 @@ describe('Client proposals', () => {
   it('shows an empty state and errors', () => {
     expect(renderToStaticMarkup(<ClientProposals proposals={[]} error="" onOpenInquiries={() => undefined} />)).toContain('hasn’t sent any project proposals');
     expect(renderToStaticMarkup(<ClientProposals proposals={null} error="Nope" onOpenInquiries={() => undefined} />)).toContain('role="alert"');
-  });
-});
-
-describe('Preview state', () => {
-  it('reads consistently with the preview link', () => {
-    expect(previewState(true, true)).toBe('Shared with the client for review');
-    expect(previewState(false, true)).toBe('Preview link ready · not shared with the client yet');
-    expect(previewState(false, false)).toBe('No preview yet');
   });
 });

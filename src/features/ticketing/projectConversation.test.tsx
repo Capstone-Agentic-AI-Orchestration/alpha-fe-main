@@ -224,7 +224,7 @@ describe('client page with one conversation per project', () => {
     projects: [{ projectId: 'p1', name: 'Website', previewPublished: false }], lastActivityAt: '2026-11-01T00:00:00Z' };
   const render = (section: Parameters<typeof PmClientsView>[0]['section']) => renderToStaticMarkup(<PmClientsView clients={[ana]} error="" loading={false}
     search="" onSearch={() => undefined} selectedKey="client:ana" onSelect={() => undefined} section={section} onSection={() => undefined}
-    knownProjectIds={new Set()} onOpenProject={() => undefined} onOpenInquiries={() => undefined}
+    availableProjects={[]} onOpenProject={() => undefined} onOpenInquiries={() => undefined}
     renderTickets={() => <p>Request page</p>} renderConversation={() => <p>Conversation body</p>}
     renderConversations={() => <p>Old conversations</p>} renderOverview={() => <p>Overview body</p>} />);
 

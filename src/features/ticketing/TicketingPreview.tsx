@@ -10,8 +10,6 @@ import ClientPortal from './ClientPortal';
 import { PmCentralIntakeInbox } from './PmCentralIntakeInbox';
 import { PmClientsWorkspace, type ClientSection } from './PmClientsPage';
 
-const PREVIEW_PROJECT_IDS: ReadonlySet<string> = new Set(['preview-project-ops']);
-
 function isPmPreviewRole(value: PreviewRole): boolean {
   return value === 'pm';
 }
@@ -126,7 +124,7 @@ function AlphaPmPreviewShell({ onViewAsClient, onReset }: { onViewAsClient: () =
               <div role="tabpanel" aria-label={navLabel(previewSection, 'pm')} className="pm-ticket-page__content min-h-0 flex-1">
                 {previewSection === 'clients' ? <PmClientsWorkspace api={pmPreviewApi} documentsApi={pmPreviewDocumentsApi} workspaceKey="preview"
                 selectedKey={previewClientKey} onSelectKey={setPreviewClientKey} section={previewClientSection} onSection={setPreviewClientSection}
-                knownProjectIds={PREVIEW_PROJECT_IDS} onOpenProject={projectId => { setPreviewConversationFocus({ projectId }); setPreviewClientSection('conversation'); }}
+                availableProjects={pmPreviewProjects} onOpenProject={projectId => { setPreviewConversationFocus({ projectId }); setPreviewClientSection('conversation'); }}
                 conversationFocus={previewConversationFocus} onConversationFocusHandled={() => setPreviewConversationFocus(null)}
                 onOpenInquiries={() => setPreviewSection('inquiries')} refreshToken={previewRefreshToken} />
                 : <PmCentralIntakeInbox workspaceId="preview-workspace" workspaceName="Northstar Demo" workspaceCanReview onAccepted={() => setPreviewSection('clients')} api={pmPreviewIntakeApi} projects={pmPreviewProjects} />}

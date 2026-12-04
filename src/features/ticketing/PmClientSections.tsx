@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ArrowUpRight, Download, ExternalLink, FileText, FolderKanban, Lightbulb, MessageSquare, Paperclip } from 'lucide-react';
+import { Download, FileText, Lightbulb, MessageSquare, Paperclip } from 'lucide-react';
 
-import { Skeleton, SkeletonList, SkeletonRegion } from '@/shared/components/ui/skeleton';
+import { Skeleton, SkeletonRegion } from '@/shared/components/ui/skeleton';
 import { Button } from '@/shared/components/ui/button';
-import type { pmTicketApi, PmCentralIntakeItem, PmClientConversation, PmClientSummary, PmProjectFeedbackMessage, PmTicketQueueItem, PmTicketQueueOptions, PmTicketQueuePage } from './pmApi';
+import { ProjectListTable, type ProjectListEntry } from '@/features/projects/ProjectListTable';
+import type { Issue } from '@/shared/types';
+import type { PmCentralIntakeItem, PmClientConversation, PmClientSummary, PmTicketQueueItem, PmTicketQueueOptions, PmTicketQueuePage } from './pmApi';
 import { pmTicketNextAction } from './pmTicketNextAction';
 import { downloadTicketDocument, type TicketDocument, type TicketDocumentsReadApi } from './ticketDocuments';
 import { time } from './ticketUi';
@@ -298,105 +300,22 @@ export function ClientDocuments({ requests, documentsApi, onOpenRequest }: {
   </div>;
 }
 
-/** One project a client can see, with its client preview and this client's latest project feedback. */
-export interface ClientProjectDetail {
-  projectId: string;
-  name: string;
-  previewPublished: boolean;
-  previewUrl: string | null;
-  /** Newest first, at most three; null when it could not be loaded. */
-  feedback: PmProjectFeedbackMessage[] | null;
-}
-
-type ProjectApi = Pick<typeof pmTicketApi, 'getProjectClientPreview' | 'listProjectPreviewClients' | 'getProjectFeedbackMessages'>;
-
-/** Load each project's preview link and this client's latest feedback; one failing project never hides the others. */
-export async function loadClientProjects(api: ProjectApi, client: PmClientSummary): Promise<ClientProjectDetail[]> {
-  // The queue keys a client account as "client:" + its account ID, which is the feedback thread's client ID.
-  const clientId = client.key.startsWith('client:') ? client.key.slice('client:'.length) : null;
-  return Promise.all(client.projects.map(async project => {
-    const base = { ...project, previewUrl: null, feedback: null };
-    try {
-      const [preview, viewers] = await Promise.all([
-        api.getProjectClientPreview(project.projectId).catch(() => ({ preview: null })),
-        api.listProjectPreviewClients(project.projectId),
-      ]);
-      const viewer = clientId ? viewers.items.find(item => item.clientId === clientId) : undefined;
-      const feedback = viewer
-        ? (await api.getProjectFeedbackMessages(project.projectId, viewer.clientId, { limit: 3 })).items
-          .slice().sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).slice(0, 3)
-        : [];
-      return { ...base, previewUrl: preview.preview?.url ?? null, feedback };
-    } catch {
-      return base;
-    }
-  }));
-}
-
-/** Where the client preview stands: shared for review, a link set but not shared, or none yet. */
-export const previewState = (published: boolean, hasLink: boolean) => published ? 'Shared with the client for review'
-  : hasLink ? 'Preview link ready · not shared with the client yet' : 'No preview yet';
-
-/** Only a web address can be opened from here; anything else is shown as not shared. */
-const safeUrl = (value: string | null) => {
-  if (!value) return null;
-  try { return ['https:', 'http:'].includes(new URL(value).protocol) ? value : null; } catch { return null; }
-};
-
-export function ClientProjects({ client, projects, knownProjectIds, onOpenProject }: {
+export function ClientProjects({ client, availableProjects, issues, onOpenProject }: {
   client: PmClientSummary;
-  projects: ClientProjectDetail[] | null;
-  knownProjectIds: ReadonlySet<string>;
+  availableProjects: readonly ProjectListEntry[];
+  issues?: readonly Pick<Issue, 'projectId' | 'status'>[];
   onOpenProject: (projectId: string) => void;
 }) {
   if (!client.projects.length) return <p className="text-[13px] text-content-muted">This client can’t see any projects yet. A project shows here once one of their requests is linked to it and shared with them.</p>;
-  if (!projects) return <SkeletonList label="Loading projects" rows={2} />;
-  return <div className="grid items-start gap-4 lg:grid-cols-2">
-    {projects.map(project => <ClientProjectCard key={project.projectId} client={client} project={project}
-      canOpen={knownProjectIds.has(project.projectId)} onOpenProject={onOpenProject} />)}
-  </div>;
-}
 
-function ClientProjectCard({ client, project, canOpen, onOpenProject }: {
-  client: PmClientSummary;
-  project: ClientProjectDetail;
-  canOpen: boolean;
-  onOpenProject: (projectId: string) => void;
-}) {
-  const url = safeUrl(project.previewUrl);
-  return <section aria-label={project.name} className="min-w-0 rounded-xl border border-divider bg-surface">
-    <header className="flex flex-wrap items-start gap-x-3 gap-y-2 px-4 py-3.5">
-      <div className="flex min-w-0 flex-1 basis-36 items-start gap-3">
-        <FolderKanban className="mt-0.5 h-4 w-4 shrink-0 text-content-muted" aria-hidden="true" />
-        <div className="min-w-0">
-          <h3 className="truncate text-[13px] font-semibold text-content" title={project.name}>{project.name}</h3>
-          <p className="text-[11.5px] text-content-muted">{previewState(project.previewPublished, Boolean(url))}</p>
-        </div>
-      </div>
-      {/* Enter the project's conversation without routing through the internal project board. */}
-      {canOpen && <Button type="button" variant="ghost" size="sm" onClick={() => onOpenProject(project.projectId)}
-        className="ml-auto h-auto shrink-0 px-0 text-xs font-semibold text-link hover:bg-transparent hover:text-link-hover">
-        Open conversation <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-      </Button>}
-    </header>
-    <div className="rounded-b-xl border-t border-divider bg-well/40 px-4 py-3.5">
-      {url && <a href={url} target="_blank" rel="noreferrer noopener"
-        className="mb-3 inline-flex items-center gap-1 text-xs font-medium text-link hover:text-link-hover">
-        Open preview <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-      </a>}
-      <h4 className="mb-2 text-[11.5px] font-medium text-content-muted">Latest feedback on this project</h4>
-      {project.feedback === null
-        ? <p className="text-[12.5px] text-content-muted">Project feedback could not be loaded.</p>
-        : project.feedback.length === 0
-          ? <p className="text-[12.5px] text-content-muted">No project feedback from this client yet.</p>
-          : <ul className="space-y-2">{project.feedback.map(message => <li key={message.id} className="min-w-0">
-            <p className="text-[11px] text-content-muted">
-              {message.author === 'client' ? client.displayName : 'You'} · <time dateTime={message.createdAt} title={time(message.createdAt)}>{shortWhen(message.createdAt)}</time>
-            </p>
-            <p className="line-clamp-2 text-[13px] text-content" title={message.body}>{message.body}</p>
-          </li>)}</ul>}
-    </div>
-  </section>;
+  const projectsById = new Map(availableProjects.map(project => [project.id, project]));
+  const projects = client.projects.map(({ projectId, name }) => {
+    const project = projectsById.get(projectId);
+    return { ...project, id: projectId, name, readOnly: !project };
+  }).sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''));
+
+  return <ProjectListTable projects={projects} issues={issues} onOpenProject={onOpenProject} createdSort="desc"
+    openLabel={name => "Open conversation for " + name} />;
 }
 
 const PROPOSAL_STATUS: Record<NonNullable<PmCentralIntakeItem['status']>, string> = {
