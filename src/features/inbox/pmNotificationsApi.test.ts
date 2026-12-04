@@ -26,6 +26,16 @@ describe('PM bell notices', () => {
     expect(() => parsePmNotifications({ items: [{ ...stage, projectId: '' }] })).toThrow('Notification response is invalid.');
   });
 
+  it('shows a client release approval that points the PM to publishing', () => {
+    const approval = { id: 'release-approval:ev-2', kind: 'client_release_approved', clientKey: 'client:user-1', clientName: 'Ana Cruz',
+      projectId: 'project-a', projectName: 'Booking Site', occurredAt: '2026-12-01T10:00:00.000Z', read: false, archived: false };
+    const [item] = parsePmNotifications({ items: [approval] }).map(pmNoticeToInbox);
+    expect(item).toMatchObject({ id: 'pm-notice-release-approval:ev-2', type: 'client_stage_action',
+      title: 'Ana Cruz approved the UAT build for release', entityId: 'client:user-1', meta: { projectId: 'project-a' } });
+    expect(item?.message).toBe('Booking Site · Publish it to production from the project’s repository.');
+    expect(() => parsePmNotifications({ items: [{ ...approval, id: 'stage-event:ev-2' }] })).toThrow('Notification response is invalid.');
+  });
+
   it('skips notice kinds it does not know yet, so a newer server never breaks the bell', () => {
     expect(parsePmNotifications({ items: [{ ...notice, kind: 'other' }, notice] }).map(item => item.id)).toEqual(['client-account:inv-1']);
   });

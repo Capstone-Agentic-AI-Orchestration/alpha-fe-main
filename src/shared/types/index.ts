@@ -544,6 +544,16 @@ export type PromoteResult =
   | { status: 'existing'; url: string; number: number }
   | { status: 'nothing_to_promote' };
 
+/** Whether GitHub itself requires the client's release approval on main, and why not when it does not. */
+export type ReleaseEnforcement = { enforced: true } | { enforced: false; reason: string };
+
+/** What publishing uat to production did. The pull request stays open when GitHub would not merge it. */
+export type PublishResult = (
+  | { status: 'published'; url: string; number: number; sha: string }
+  | { status: 'merge_blocked'; url: string; number: number; reason: string }
+  | { status: 'nothing_to_promote' }
+) & { enforcement: ReleaseEnforcement };
+
 /** What removing a repository's hosting did, one readable line per platform resource. */
 export interface HostingTeardown {
   repo: string;

@@ -77,6 +77,7 @@ import {
   RepoPullRequest,
   RepoRun,
   PromoteResult,
+  PublishResult,
   HostingStatus,
   HostingPreviews,
   BuildBranchPreview,
@@ -1428,6 +1429,16 @@ export const apiService = {
     fetchJson<PromoteResult>(`${projectRepoPath(projectId, repo)}/promote`, {
       method: 'POST',
       body: JSON.stringify(step)
+    }),
+  /**
+   * Publish uat to production: once the client approved the commit on uat,
+   * the server merges the uat -> main pull request at exactly that commit.
+   * PM or admin only; 409 with the reason while the client has not approved.
+   */
+  publishToProduction: (projectId: string, repo: string) =>
+    fetchJson<PublishResult>(`${projectRepoPath(projectId, repo)}/publish`, {
+      method: 'POST',
+      body: JSON.stringify({})
     }),
   /**
    * Delete the repository on GitHub with its Render and Vercel hosting, and
