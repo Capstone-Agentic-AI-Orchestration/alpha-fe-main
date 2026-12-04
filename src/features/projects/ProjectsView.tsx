@@ -12,11 +12,10 @@ import {
   Check,
   Edit3,
   Archive,
-  Flame,
-  Minus,
   Workflow,
   ChevronLeft,
 } from 'lucide-react';
+import { ProjectListTable } from './ProjectListTable';
 import { CreateProjectModal } from '@/features/projects/CreateProjectModal';
 import { ArchivedProjects, ProjectRemovalDialog, projectRepositories } from '@/features/projects/ProjectRemovalDialog';
 import { ProjectDangerZone } from '@/features/projects/ProjectDangerZone';
@@ -178,49 +177,6 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({ onOpenNewIssue }) =>
     return list;
   }, [projects, issues, statusFilter, priorityFilter, searchQuery, sortBy, sortOrder]);
 
-
-  // Helper for Circular Progress Ring
-  const renderProgressRing = (done: number, total: number) => {
-    if (total === 0) {
-      return (
-        <span className="text-content-muted font-mono text-sm">—</span>
-      );
-    }
-
-    const percentage = Math.min(100, Math.round((done / total) * 100));
-    const radius = 6;
-    const circumference = 2 * Math.PI * radius;
-    const offset = circumference - (percentage / 100) * circumference;
-
-    return (
-      <div className="flex items-center gap-2">
-        <svg aria-hidden="true" className="w-4 h-4 -rotate-90" viewBox="0 0 16 16">
-          <circle
-            cx="8"
-            cy="8"
-            r={radius}
-            className="stroke-gray-700/60"
-            strokeWidth="2"
-            fill="transparent"
-          />
-          <circle
-            cx="8"
-            cy="8"
-            r={radius}
-            className="stroke-emerald-400 transition-all duration-300"
-            strokeWidth="2"
-            strokeDasharray={circumference}
-            strokeDashoffset={offset}
-            strokeLinecap="round"
-            fill="transparent"
-          />
-        </svg>
-        <span className="text-xs text-content-secondary font-mono">
-          {done}/{total}
-        </span>
-      </div>
-    );
-  };
 
   const removalDialog = removal && (
     <ProjectRemovalDialog
@@ -838,89 +794,8 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({ onOpenNewIssue }) =>
           )}
         </div>
       ) : (
-        <div className="w-full">
-          {/* Table Column Headers */}
-          <div className="grid grid-cols-12 gap-4 border-b border-divider px-4 py-2 text-xs font-normal text-content-muted">
-            <div className="col-span-5">Name</div>
-            <div className="col-span-2">Status</div>
-            <div className="col-span-2">Priority</div>
-            <div className="col-span-1 text-left">Progress</div>
-            <div className="col-span-2 flex items-center justify-end gap-1 text-right">
-              <span>Created</span>
-              <ArrowDown className="h-3 w-3 text-content-muted" />
-            </div>
-          </div>
-
-          {/* Table Rows */}
-          <div className="divide-y divide-divider">
-            {filteredProjects.map((project) => {
-            const prIssues = issues.filter(i => i.projectId === project.id);
-            const totalIssues = prIssues.length || project.totalIssues || 0;
-            const doneIssues = prIssues.length > 0
-              ? prIssues.filter(i => i.status === 'done').length
-              : (project.completedIssues || 0);
-
-              return (
-                <div
-                  key={project.id}
-                  onClick={() => setSelectedProjectId(project.id)}
-                  className="group grid grid-cols-12 items-center gap-4 px-4 py-3.5 text-xs transition-colors hover:bg-surface-high"
-                >
-                {/* 1. Name with Emoji / Icon */}
-                <div className="col-span-5 flex items-center gap-3 min-w-0">
-                  <span className="text-base flex-shrink-0">{project.icon || '⚡'}</span>
-                  <span className="font-medium text-content truncate group-hover:text-content">
-                    {project.name}
-                  </span>
-                </div>
-
-                {/* 2. Status Dot */}
-                <div className="col-span-2 flex items-center gap-1.5 text-content-secondary font-mono text-[11px]">
-                  <span className={`w-1.5 h-1.5 rounded-full ${
-                    project.status === 'in_progress' ? 'bg-cyan-400' :
-                    project.status === 'completed' ? 'bg-emerald-400' :
-                    project.status === 'paused' ? 'bg-amber-400' : 'bg-gray-500'
-                  }`} />
-                  <span className="capitalize">
-                    {project.status.replace('_', ' ')}
-                  </span>
-                </div>
-
-                {/* 3. Priority */}
-                <div className="col-span-2 flex items-center gap-1.5 text-content-secondary">
-                  {project.priority === 'urgent' ? (
-                    <div className="flex items-center gap-1.5 text-status-danger">
-                      <Flame className="w-3.5 h-3.5" />
-                      <span>Urgent</span>
-                    </div>
-                  ) : project.priority === 'high' ? (
-                    <span className="text-status-warning">High</span>
-                  ) : project.priority === 'medium' ? (
-                    <span className="text-status-info">Medium</span>
-                  ) : project.priority === 'low' ? (
-                    <span className="text-content-secondary">Low</span>
-                  ) : (
-                    <div className="flex items-center gap-1.5 text-content-muted">
-                      <Minus className="w-3.5 h-3.5" />
-                      <span>No priority</span>
-                    </div>
-                  )}
-                </div>
-
-                {/* 4. Progress (Circular Ring) */}
-                <div className="col-span-1">
-                  {renderProgressRing(doneIssues, totalIssues)}
-                </div>
-
-                {/* 6. Created */}
-                <div className="col-span-2 text-right text-xs text-content-muted tabular-nums">
-                  {project.createdAt ? new Date(project.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}
-                </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        <ProjectListTable projects={filteredProjects} issues={issues} onOpenProject={setSelectedProjectId}
+          createdSort={sortBy === 'createdAt' ? sortOrder : undefined} />
       )}
 
       {/* ================= CREATE PROJECT MODAL ================= */}

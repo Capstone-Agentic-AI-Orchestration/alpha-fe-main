@@ -373,7 +373,10 @@ const DEMO_INQUIRIES: PmCentralIntakeItem[] = [
 ];
 
 /** Projects the PM preview offers under "Add to existing project". */
-export const pmPreviewProjects = [{ id: 'preview-project-ops', name: 'Operations dashboard', key: 'OPS' }] as const;
+export const pmPreviewProjects = [{
+  id: 'preview-project-ops', name: 'Operations dashboard', key: 'OPS', status: 'in_progress', priority: 'medium',
+  createdAt: '2026-09-18T08:00:00+08:00', totalIssues: 2, completedIssues: 1,
+}] as const;
 
 /** Read-only shared inquiry transport used by the development PM preview. */
 export const pmPreviewIntakeApi = {

@@ -1,14 +1,16 @@
 import './pmTickets.css';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ArrowLeft, ArrowUpRight, FolderKanban, Search, ShieldCheck, ShieldOff, Users } from 'lucide-react';
+import { ArrowLeft, Search, ShieldCheck, ShieldOff, Users } from 'lucide-react';
 
 import { useApp, useTabSessionState } from '@/app/AppContext';
 import { ApiRequestError } from '@/shared/services/apiService';
 import { SkeletonTable } from '@/shared/components/ui/skeleton';
+import type { ProjectListEntry } from '@/features/projects/ProjectListTable';
+import type { Issue } from '@/shared/types';
 import { pmTicketApi, pmTicketDocumentsApi, type PmCentralIntakeItem, type PmClientConversation, type PmClientSummary, type PmTicketQueueItem } from './pmApi';
 import { PmTicketsView, type WorkflowActions } from './PmTicketsView';
 import { pmTicketsIntakeEnabled, usePmWorkflowActions } from './pmTicketAvailability';
-import { ClientConversations, ClientDocuments, ClientOverview, ClientProjects, ClientProposals, loadClientProjects, loadClientRequests, type ClientProjectDetail } from './PmClientSections';
+import { ClientConversations, ClientDocuments, ClientOverview, ClientProjects, ClientProposals, loadClientRequests } from './PmClientSections';
 import type { TicketDocumentsReadApi } from './ticketDocuments';
 import { OPEN_INQUIRY_KEY, type OpenInquiry } from './PmInquiriesPage';
 import { PmClientConversationTab, PmRequestConversation, clientIdFromKey, type ConversationTaskDraft, type PmConversationFocus } from './PmClientConversation';
@@ -96,7 +98,7 @@ export function clientsSummary(clients: readonly PmClientSummary[]): string {
  * view locked to this client), the projects it can see, and its portal access.
  */
 export function PmClientsPage() {
-  const { activeWorkspace, projects, setActiveTab, activeTabId, setTabSessionState, showToast, refreshBoardState } = useApp();
+  const { activeWorkspace, projects, issues, setActiveTab, activeTabId, setTabSessionState, showToast, refreshBoardState } = useApp();
   // Tab session state, so "View client" on a ticket can open a client here.
   const [selectedKey, setSelectedKey] = useTabSessionState<string | null>('clients.selected', null);
   const [section, setSection] = useTabSessionState<ClientSection>('clients.section', 'overview');
@@ -104,7 +106,6 @@ export function PmClientsPage() {
   // Set by a task's "Client request" link: open that project's conversation on that request.
   const [conversationFocus, setConversationFocus] = useTabSessionState<PmConversationFocus | null>(CLIENTS_CONVERSATION_FOCUS_KEY, null);
   const workflowActions = usePmWorkflowActions();
-  const knownProjectIds = useMemo(() => new Set(projects.map(project => project.id)), [projects]);
 
   return <PmClientsWorkspace workspaceKey={activeWorkspace?.id ?? 'none'} intakeEnabled={pmTicketsIntakeEnabled}
     workflowActions={workflowActions} selectedKey={selectedKey} onSelectKey={setSelectedKey} section={section} onSection={setSection}
@@ -115,7 +116,7 @@ export function PmClientsPage() {
       // Their projects were archived on the server; bring the project lists up to date.
       void refreshBoardState();
     }}
-    knownProjectIds={knownProjectIds} onOpenProject={projectId => { setConversationFocus({ projectId }); setSection('conversation'); }}
+    availableProjects={projects} issues={issues} onOpenProject={projectId => { setConversationFocus({ projectId }); setSection('conversation'); }}
     onOpenInquiries={inquiry => { setOpenInquiry(inquiry ?? null); setActiveTab('inquiries'); }}
     conversationFocus={conversationFocus} onConversationFocusHandled={() => setConversationFocus(null)}
     onCreateTask={draft => {
@@ -136,8 +137,8 @@ export function PmClientsPage() {
  * development preview, which supplies sample APIs and its own selection state.
  */
 export function PmClientsWorkspace({ api = pmTicketApi, documentsApi = pmTicketDocumentsApi, workspaceKey, intakeEnabled = true,
-  workflowActions = 'all', selectedKey, onSelectKey, section, onSection, knownProjectIds, onOpenProject, onOpenInquiries, refreshToken,
-  refreshTabId, conversationFocus: externalFocus = null, onConversationFocusHandled, onCreateTask, removalApi, onClientRemoved }: {
+  workflowActions = 'all', selectedKey, onSelectKey, section, onSection, availableProjects, issues, onOpenProject, onOpenInquiries, refreshToken,
+  refreshTabId, conversationFocus: externalFocus = null, onConversationFocusHandled, onCreateTask, removalApi, onClientRemoved }: Readonly<{
   api?: typeof pmTicketApi;
   documentsApi?: TicketDocumentsReadApi;
   workspaceKey: string;
@@ -147,7 +148,8 @@ export function PmClientsWorkspace({ api = pmTicketApi, documentsApi = pmTicketD
   onSelectKey: (key: string | null) => void;
   section: ClientSection;
   onSection: (section: ClientSection) => void;
-  knownProjectIds: ReadonlySet<string>;
+  availableProjects: readonly ProjectListEntry[];
+  issues?: readonly Pick<Issue, 'projectId' | 'status'>[];
   onOpenProject: (projectId: string) => void;
   onOpenInquiries: (inquiry?: OpenInquiry) => void;
   /** Parent-owned refresh, as in the preview toolbar. */
@@ -162,7 +164,7 @@ export function PmClientsWorkspace({ api = pmTicketApi, documentsApi = pmTicketD
   /** Removing a client from its Access tab; absent in the UI preview. */
   removalApi?: PmClientRemovalApi;
   onClientRemoved?: (result: PmClientRemovalResult) => void;
-}) {
+}>) {
   const [clients, setClients] = useState<PmClientSummary[] | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -172,7 +174,6 @@ export function PmClientsWorkspace({ api = pmTicketApi, documentsApi = pmTicketD
   const [requests, setRequests] = useState<PmTicketQueueItem[] | null>(null);
   const [conversations, setConversations] = useState<PmClientConversation[] | null>(null);
   const [conversationsError, setConversationsError] = useState('');
-  const [projectDetails, setProjectDetails] = useState<ClientProjectDetail[] | null>(null);
   const [proposals, setProposals] = useState<PmCentralIntakeItem[] | null>(null);
   const [proposalsError, setProposalsError] = useState('');
   const [openTicket, setOpenTicket] = useState<{ id: string; reference?: string } | null>(null);
@@ -238,15 +239,6 @@ export function PmClientsWorkspace({ api = pmTicketApi, documentsApi = pmTicketD
     onConversationFocusHandled?.();
   }, [externalFocus, onConversationFocusHandled]);
 
-  // The open client's projects, with preview links and feedback, once its summary is loaded.
-  useEffect(() => {
-    setProjectDetails(null);
-    if (!selected || !intakeEnabled) return;
-    let current = true;
-    void loadClientProjects(api, selected).then(details => { if (current) setProjectDetails(details); });
-    return () => { current = false; };
-  }, [api, selected, intakeEnabled]);
-
   /** A request opens in its project's conversation; one not on a project yet opens its full page. */
   const openRequest = (requestId: string) => {
     const request = requests?.find(item => item.id === requestId);
@@ -259,7 +251,7 @@ export function PmClientsWorkspace({ api = pmTicketApi, documentsApi = pmTicketD
     needsYouOnly={needsYouOnly} onNeedsYouOnly={setNeedsYouOnly}
     selectedKey={selectedKey} onSelect={key => { onSelectKey(key); if (key) { setOpenTicket(null); onSection('overview'); } }}
     section={section} onSection={onSection}
-    knownProjectIds={knownProjectIds} onOpenProject={onOpenProject} onOpenInquiries={onOpenInquiries}
+    availableProjects={availableProjects} issues={issues} onOpenProject={onOpenProject} onOpenInquiries={onOpenInquiries}
     renderTickets={key => openTicket ? <div className="pm-ticket-page pm-ticket-page--nested">
       <div className="pm-ticket-page__content">
         <PmTicketsView key={`${workspaceKey}:${key}:${openTicket.id}`} api={api} documentsApi={documentsApi}
@@ -290,7 +282,6 @@ export function PmClientsWorkspace({ api = pmTicketApi, documentsApi = pmTicketD
       error={conversationsError} onOpenRequest={openRequest} />}
     renderDocuments={() => <ClientDocuments requests={requests} documentsApi={documentsApi} onOpenRequest={openRequest} />}
     renderProposals={() => <ClientProposals proposals={proposals} error={proposalsError} onOpenInquiries={onOpenInquiries} />}
-    renderProjects={client => <ClientProjects client={client} projects={projectDetails} knownProjectIds={knownProjectIds} onOpenProject={onOpenProject} />}
     renderAccessActions={removalApi ? client => <RemoveClientPanel api={removalApi} client={client} onRemoved={result => {
       onSelectKey(null);
       refresh();
@@ -311,8 +302,9 @@ export interface PmClientsViewProps {
   onSelect: (key: string | null) => void;
   section: ClientSection;
   onSection: (section: ClientSection) => void;
-  /** Projects in this PM's project list; others are named but not linked. */
-  knownProjectIds: ReadonlySet<string>;
+  /** Metadata from the PM's project list for the projects this client can see. */
+  availableProjects: readonly ProjectListEntry[];
+  issues?: readonly Pick<Issue, 'projectId' | 'status'>[];
   onOpenProject: (projectId: string) => void;
   onOpenInquiries: (inquiry?: OpenInquiry) => void;
   /** The Tickets tab's content for one client. */
@@ -327,16 +319,14 @@ export interface PmClientsViewProps {
   renderConversations?: (client: PmClientSummary) => ReactNode;
   renderDocuments?: (client: PmClientSummary) => ReactNode;
   renderProposals?: (client: PmClientSummary) => ReactNode;
-  /** Replaces the plain project list, as with preview links and feedback. */
-  renderProjects?: (client: PmClientSummary) => ReactNode;
   /** Under the Access tab, e.g. removing the client. */
   renderAccessActions?: (client: PmClientSummary) => ReactNode;
 }
 
 /** The Clients list and a client's page, from props alone. */
 export function PmClientsView({ clients, error, loading, search, onSearch, selectedKey, onSelect, section, onSection,
-  needsYouOnly = false, onNeedsYouOnly, renderProjects, renderProposals, renderAccessActions,
-  knownProjectIds, onOpenProject, onOpenInquiries, renderTickets, renderOverview, renderConversation, renderConversations, renderDocuments }: PmClientsViewProps) {
+  needsYouOnly = false, onNeedsYouOnly, renderProposals, renderAccessActions,
+  availableProjects, issues, onOpenProject, onOpenInquiries, renderTickets, renderOverview, renderConversation, renderConversations, renderDocuments }: Readonly<PmClientsViewProps>) {
   const selected = clients?.find(client => client.key === selectedKey) ?? null;
   const visible = useMemo(() => filterClients(clients ?? [], search, needsYouOnly), [clients, search, needsYouOnly]);
   const summary = useMemo(() => clientsSummary(clients ?? []), [clients]);
@@ -394,28 +384,8 @@ export function PmClientsView({ clients, error, loading, search, onSearch, selec
         {openSection === 'documents' && renderDocuments?.(selected)}
         {openSection === 'proposals' && renderProposals?.(selected)}
 
-        {openSection === 'projects' && <div className="h-full overflow-y-auto px-6 py-5">
-          {renderProjects ? renderProjects(selected) : selected.projects.length === 0
-            ? <p className="text-[13px] text-content-muted">This client can’t see any projects yet. A project shows here once one of their requests is linked to it and shared with them.</p>
-            : <ul className="divide-y divide-divider border-y border-divider">
-              {selected.projects.map(project => <li key={project.projectId} className="flex items-center gap-3 py-3">
-                <FolderKanban className="h-4 w-4 shrink-0 text-content-muted" aria-hidden="true" />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-[13px] font-medium text-content">{project.name}</p>
-                  <p className="text-[11.5px] text-content-muted">{project.previewPublished ? 'Preview shared with the client' : 'No preview shared yet'}</p>
-                </div>
-                {/* Only link to a project this PM's project list has; never a dead link. */}
-                {knownProjectIds.has(project.projectId) && <button type="button"
-                  onClick={() => onOpenProject(project.projectId)}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-link hover:text-link-hover">
-                  Open conversation <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>}
-              </li>)}
-            </ul>}
-          {selected.tickets.unlinkedOpen > 0 && <p className="mt-4 text-[12.5px] text-content-secondary">
-            {plural(selected.tickets.unlinkedOpen, 'open request isn’t', 'open requests aren’t')} linked to a project yet.{' '}
-            <button type="button" onClick={() => onSection('overview')} className="font-semibold text-link hover:text-link-hover">Review requests</button>
-          </p>}
+        {openSection === 'projects' && <div className="h-full overflow-y-auto px-6 py-3">
+          <ClientProjects client={selected} availableProjects={availableProjects} issues={issues} onOpenProject={onOpenProject} />
         </div>}
 
         {openSection === 'access' && <div className="h-full space-y-4 overflow-y-auto px-6 py-5 text-[13px]">

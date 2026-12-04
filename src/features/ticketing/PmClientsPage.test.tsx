@@ -28,7 +28,10 @@ const ben: PmClientSummary = {
 const render = (props: Partial<PmClientsViewProps> = {}) => renderToStaticMarkup(<PmClientsView
   clients={[ana, ben]} error="" loading={false} search="" onSearch={() => undefined}
   selectedKey={null} onSelect={() => undefined} section="tickets" onSection={() => undefined}
-  knownProjectIds={new Set(['gh-repo-1'])} onOpenProject={() => undefined}
+  availableProjects={[
+    { id: 'gh-repo-1', name: 'Resort Website', status: 'planned', priority: 'medium', createdAt: '2026-11-15T10:00:00.000Z' },
+    { id: 'unrelated', name: 'Another Client Project' },
+  ]} onOpenProject={() => undefined}
   onOpenInquiries={() => undefined} renderTickets={key => <p>Tickets for {key}</p>}
   renderConversation={() => <p>Project conversation</p>} {...props} />);
 
@@ -66,13 +69,18 @@ describe('A client’s page', () => {
     expect(html).not.toContain('Portal access on');
   });
 
-  it('links only to projects in the PM’s project list, and notes unlinked requests', () => {
-    const html = render({ selectedKey: 'client:ana', section: 'projects' });
-    expect(html).toContain('Resort Website');
-    expect(html).toContain('Hidden Project');
-    expect(html.match(/Open conversation/g)).toHaveLength(1);
-    expect(html).toContain('Preview shared with the client');
-    expect(html).toContain('1 open request isn’t linked to a project yet.');
+  it('shows only this client’s projects with workspace metadata and links available conversations', () => {
+    const html = render({ selectedKey: 'client:ana', section: 'projects', issues: [
+      { projectId: 'gh-repo-1', status: 'done' }, { projectId: 'gh-repo-1', status: 'todo' },
+      { projectId: 'unrelated', status: 'done' },
+    ] });
+    for (const label of ['Name', 'Status', 'Priority', 'Progress', 'Created']) expect(html).toContain('>' + label);
+    for (const label of ['Resort Website', 'Hidden Project', 'planned', 'Medium', '1/2']) expect(html).toContain(label);
+    expect(html).toContain('dateTime="2026-11-15T10:00:00.000Z"');
+    expect(html).toContain('aria-label="Open conversation for Resort Website"');
+    expect(html).not.toContain('Open conversation for Hidden Project');
+    expect(html).not.toContain('Another Client Project');
+    expect(html).not.toContain('Latest feedback on this project');
   });
 
   it('shows portal access and requests where it was removed', () => {
