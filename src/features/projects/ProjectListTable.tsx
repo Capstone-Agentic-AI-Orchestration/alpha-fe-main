@@ -12,7 +12,7 @@ const statusColor: Partial<Record<ProjectStatus, string>> = {
   paused: 'bg-amber-400',
 };
 
-function ProjectPriority({ project }: { project: ProjectListEntry }) {
+function ProjectPriority({ project }: Readonly<{ project: ProjectListEntry }>) {
   switch (project.priority) {
     case 'urgent': return <span className="inline-flex items-center gap-1.5 text-status-danger"><Flame className="h-3.5 w-3.5" aria-hidden="true" />Urgent</span>;
     case 'high': return <span className="text-status-warning">High</span>;
@@ -24,7 +24,7 @@ function ProjectPriority({ project }: { project: ProjectListEntry }) {
   }
 }
 
-function ProjectProgress({ done, total }: { done: number; total: number }) {
+function ProjectProgress({ done, total }: Readonly<{ done: number; total: number }>) {
   if (!total) return <span className="font-mono text-sm text-content-muted">—</span>;
 
   const percentage = Math.min(100, Math.round((done / total) * 100));
@@ -41,13 +41,13 @@ function ProjectProgress({ done, total }: { done: number; total: number }) {
   </div>;
 }
 
-export function ProjectListTable({ projects, issues = [], onOpenProject, createdSort, openLabel }: {
+export function ProjectListTable({ projects, issues = [], onOpenProject, createdSort, openLabel }: Readonly<{
   projects: readonly ProjectListEntry[];
   issues?: readonly Pick<Issue, 'projectId' | 'status'>[];
   onOpenProject: (projectId: string) => void;
   createdSort?: 'asc' | 'desc';
   openLabel?: (projectName: string) => string;
-}) {
+}>) {
   const progress = new Map<string, { total: number; done: number }>();
   for (const issue of issues) {
     if (!issue.projectId) continue;

@@ -138,7 +138,7 @@ export function PmClientsPage() {
  */
 export function PmClientsWorkspace({ api = pmTicketApi, documentsApi = pmTicketDocumentsApi, workspaceKey, intakeEnabled = true,
   workflowActions = 'all', selectedKey, onSelectKey, section, onSection, availableProjects, issues, onOpenProject, onOpenInquiries, refreshToken,
-  refreshTabId, conversationFocus: externalFocus = null, onConversationFocusHandled, onCreateTask, removalApi, onClientRemoved }: {
+  refreshTabId, conversationFocus: externalFocus = null, onConversationFocusHandled, onCreateTask, removalApi, onClientRemoved }: Readonly<{
   api?: typeof pmTicketApi;
   documentsApi?: TicketDocumentsReadApi;
   workspaceKey: string;
@@ -164,7 +164,7 @@ export function PmClientsWorkspace({ api = pmTicketApi, documentsApi = pmTicketD
   /** Removing a client from its Access tab; absent in the UI preview. */
   removalApi?: PmClientRemovalApi;
   onClientRemoved?: (result: PmClientRemovalResult) => void;
-}) {
+}>) {
   const [clients, setClients] = useState<PmClientSummary[] | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -326,7 +326,7 @@ export interface PmClientsViewProps {
 /** The Clients list and a client's page, from props alone. */
 export function PmClientsView({ clients, error, loading, search, onSearch, selectedKey, onSelect, section, onSection,
   needsYouOnly = false, onNeedsYouOnly, renderProposals, renderAccessActions,
-  availableProjects, issues, onOpenProject, onOpenInquiries, renderTickets, renderOverview, renderConversation, renderConversations, renderDocuments }: PmClientsViewProps) {
+  availableProjects, issues, onOpenProject, onOpenInquiries, renderTickets, renderOverview, renderConversation, renderConversations, renderDocuments }: Readonly<PmClientsViewProps>) {
   const selected = clients?.find(client => client.key === selectedKey) ?? null;
   const visible = useMemo(() => filterClients(clients ?? [], search, needsYouOnly), [clients, search, needsYouOnly]);
   const summary = useMemo(() => clientsSummary(clients ?? []), [clients]);

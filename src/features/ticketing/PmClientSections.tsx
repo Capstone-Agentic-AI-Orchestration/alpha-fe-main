@@ -300,12 +300,12 @@ export function ClientDocuments({ requests, documentsApi, onOpenRequest }: {
   </div>;
 }
 
-export function ClientProjects({ client, availableProjects, issues, onOpenProject }: {
+export function ClientProjects({ client, availableProjects, issues, onOpenProject }: Readonly<{
   client: PmClientSummary;
   availableProjects: readonly ProjectListEntry[];
   issues?: readonly Pick<Issue, 'projectId' | 'status'>[];
   onOpenProject: (projectId: string) => void;
-}) {
+}>) {
   if (!client.projects.length) return <p className="text-[13px] text-content-muted">This client can’t see any projects yet. A project shows here once one of their requests is linked to it and shared with them.</p>;
 
   const projectsById = new Map(availableProjects.map(project => [project.id, project]));
