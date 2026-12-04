@@ -124,14 +124,15 @@ export function TodayView({ snapshot, report, showWorkspace, onAction, onViewReq
 }>) {
   const items = todayItems(snapshot, report);
   const needing = items.filter(item => item.tone === 'danger' || item.tone === 'warning').length;
+  let heading = 'All clear';
+  if (needing) heading = `${needing} ${needing === 1 ? 'thing needs' : 'things need'} your attention`;
   const liveSites = snapshot.targets.filter(target => target.environment === 'production');
   const liveDown = snapshot.incidents.some(incident => !incident.resolvedAt && incident.environment === 'production');
   const owners = new Map(snapshot.projects.map(project => [project.projectId, project.ownerLogin]));
   return <div className="flex flex-col gap-6 fit:min-h-0 fit:flex-1">
     <section aria-labelledby="today-heading" className="shrink-0">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 id="today-heading" className="text-sm font-semibold text-content">
-          {needing ? `${needing} ${needing === 1 ? 'thing needs' : 'things need'} your attention` : 'All clear'}</h2>
+        <h2 id="today-heading" className="text-sm font-semibold text-content">{heading}</h2>
         {liveSites.length > 0 && !liveDown && <StatusText tone="success">All {plural(liveSites.length, 'live site')} up</StatusText>}
       </div>
       {items.length ? <ul className="mt-2 divide-y divide-divider border-y border-divider">{items.map(item => <li key={item.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2.5">

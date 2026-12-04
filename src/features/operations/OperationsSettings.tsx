@@ -44,7 +44,9 @@ function ProjectsCounted({ snapshot, canManage, onSaved, notify }: Readonly<{
     {!rows.length ? <p className="text-xs text-content-muted">No active projects yet.</p> : <div className="overflow-x-auto">
       <table className={`${table} min-w-[520px] max-w-3xl`}>
         <thead><tr className={headRow}><th className={th}>Project</th><th className={th}>In the Operations Center</th><th className={th}><span className="sr-only">Change</span></th></tr></thead>
-        <tbody>{rows.map(project => <tr key={project.projectId} className={`${row} h-12`}>
+        <tbody>{rows.map(project => {
+          const action = project.excluded ? 'Count again' : 'Leave out';
+          return <tr key={project.projectId} className={`${row} h-12`}>
           <td className="max-w-[320px] pr-4">
             <div className="truncate text-content">{project.projectName}</div>
             <div className="truncate text-[11px] text-content-muted">{[showWorkspace ? project.workspaceName : null,
@@ -52,8 +54,9 @@ function ProjectsCounted({ snapshot, canManage, onSaved, notify }: Readonly<{
           </td>
           <td className="pr-4">{project.excluded ? <StatusText tone="muted">Left out</StatusText> : <StatusText tone="success">Counted</StatusText>}</td>
           <td className="text-right">{canManage && <button type="button" className={`${quietButton} h-7`} disabled={saving !== null}
-            onClick={() => void change(project, !project.excluded)}>{saving === project.projectId ? 'Saving…' : project.excluded ? 'Count again' : 'Leave out'}</button>}</td>
-        </tr>)}</tbody>
+            onClick={() => void change(project, !project.excluded)}>{saving === project.projectId ? 'Saving…' : action}</button>}</td>
+          </tr>;
+        })}</tbody>
       </table>
     </div>}
   </FormRow>;

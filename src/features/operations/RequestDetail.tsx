@@ -13,6 +13,12 @@ import { dateTime, priorityLabel, SlaMetricCell, slaSourceLabel } from './slaCel
 /** "@mara-santos", or a plain note when the project has no recorded project manager. */
 export const ownerLabel = (login: string | null | undefined) => (login ? `@${login}` : 'No project manager recorded');
 
+/** Who the request waits on, in words. */
+function waitingOn(ticket: OperationsTicket): string {
+  if (ticket.closedAt) return 'Finished';
+  return ticket.waitingOn === 'client' ? 'The client (timer paused)' : 'Your team';
+}
+
 function Fact({ label, children }: Readonly<{ label: string; children: React.ReactNode }>) {
   return <div className="min-w-0"><dt className="text-[11px] text-content-muted">{label}</dt><dd className="mt-0.5 truncate text-xs text-content">{children}</dd></div>;
 }
@@ -51,7 +57,7 @@ export function RequestDetail({ ticket, showWorkspace, onClose }: Readonly<{ tic
       <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3">
         <Fact label="Project">{ticket.projectName ?? 'No project'}{showWorkspace && ticket.workspaceName ? ` · ${ticket.workspaceName}` : ''}</Fact>
         <Fact label="Project manager">{ownerLabel(ticket.ownerLogin)}</Fact>
-        <Fact label="Waiting on">{ticket.closedAt ? 'Finished' : ticket.waitingOn === 'client' ? 'The client (timer paused)' : 'Your team'}</Fact>
+        <Fact label="Waiting on">{waitingOn(ticket)}</Fact>
         <Fact label="Received">{dateTime(ticket.startedAt)}</Fact>
         <Fact label="Priority">{priorityLabel(ticket.priority)} · {slaSourceLabel(ticket)}</Fact>
         <Fact label={ticket.done ? 'Marked done' : 'Closed'}>{ticket.closedAt ? dateTime(ticket.closedAt) : 'Not yet'}</Fact>
