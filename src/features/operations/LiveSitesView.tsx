@@ -2,6 +2,7 @@ import { Fragment, useState } from 'react';
 import { ChevronRight, ExternalLink } from 'lucide-react';
 import type { OperationsDeployment, OperationsIncident, OperationsSnapshot, OperationsTarget } from '@/shared/types/operations';
 import { CustomDomainSites } from './CustomDomainSites';
+import { DailyUptimeStrip, DowntimeAllowance, sumDays } from './SlaCharts';
 import { compactDuration, dateOnly, dateTime } from './slaCells';
 import { Dot, headRow, InfoTip, row, SectionTitle, Segmented, StatusText, table, th, type Tone } from './ui';
 
@@ -35,24 +36,11 @@ function coverageLabel(target: OperationsTarget): string {
 const minutesBetween = (from: string, to: string | null) => Math.max(0, Math.round(((to ? Date.parse(to) : Date.now()) - Date.parse(from)) / 60_000));
 const uptime = (value: number | null) => value === null ? '—' : `${value.toFixed(2)}%`;
 
-/** The last checks as a strip: passes neutral, failures red and full height. */
-function CheckStrip({ target }: Readonly<{ target: OperationsTarget }>) {
-  const recent = (target.recentSamples ?? []).slice(-36);
-  if (!recent.length) return <span className="text-[12px] text-content-muted">History starts with the first check</span>;
-  const failed = recent.filter(sample => !sample.ok).length;
-  return <div className="flex h-5 w-full max-w-[180px] items-end gap-[2px]" role="img"
-    aria-label={`${recent.length} recent checks, ${failed ? `${failed} failed` : 'all passed'}`}>
-    {recent.map((sample, index) => <span key={`${sample.checkedAt}-${index}`} title={`${dateTime(sample.checkedAt)} · ${sample.ok ? 'Up' : 'Failed'} · ${sample.latencyMs} ms`}
-      className={`min-w-[2px] flex-1 rounded-[1px] ${sample.ok ? 'bg-content-muted/45' : 'bg-status-danger'}`}
-      style={{ height: `${sample.ok ? Math.max(35, Math.min(100, sample.latencyMs / 3)) : 100}%` }} />)}
-  </div>;
-}
-
 const isBelow = (target: OperationsTarget, targetPercent: number) =>
   target.environment === 'production' && target.uptimePercent30d !== null && target.uptimePercent30d < targetPercent;
 /** The site table's header. The uptime column names the target once, so the rows show only each site's number. */
 function SiteHead({ live, targetPercent }: Readonly<{ live: boolean; targetPercent: number }>) {
-  return <thead><tr className={headRow}><th className={th}>Site</th><th className={th}>Last checks</th>
+  return <thead><tr className={headRow}><th className={th}>Site</th><th className={th}>Last 30 days</th>
     <th className={th}>{live ? `Up, 30 days · target ${targetPercent}%` : 'Up, 30 days · not counted'}</th></tr></thead>;
 }
 
@@ -60,13 +48,15 @@ function SiteRow({ target, targetPercent, showWorkspace, down = false, indent = 
   target: OperationsTarget; targetPercent: number; showWorkspace: boolean; down?: boolean; indent?: boolean;
 }>) {
   const detail = [indent ? null : target.projectName, showWorkspace && !indent ? target.workspaceName : null, down ? 'Down now' : null].filter(Boolean).join(' · ');
+  const host = target.url.replace(/^https?:\/\//, '');
   return <tr className={`${row} h-16`}>
     <td className={`max-w-[360px] pr-4 ${indent ? 'pl-6' : ''}`}>
       <a href={target.url} target="_blank" rel="noreferrer" className="inline-flex max-w-full items-center gap-1 truncate font-medium text-content hover:text-link">
-        <span className="truncate">{target.url.replace(/^https?:\/\//, '')}</span><ExternalLink className="h-3 w-3 shrink-0 text-content-muted" aria-hidden="true" /></a>
+        <span className="truncate">{host}</span><ExternalLink className="h-3 w-3 shrink-0 text-content-muted" aria-hidden="true" /></a>
       {detail && <div className="truncate text-[12px] text-content-muted">{detail}</div>}
     </td>
-    <td className="w-[200px] pr-4"><CheckStrip target={target} /></td>
+    <td className="w-[300px] pr-4"><DailyUptimeStrip days={target.dailyChecks ?? []} label={host}
+      targetPercent={target.environment === 'production' ? target.targetPercent ?? targetPercent : null} /></td>
     <td className="whitespace-nowrap tabular-nums" title={coverageLabel(target)}>
       <span className={isBelow(target, targetPercent) ? 'text-status-danger' : 'text-content'}>{uptime(target.uptimePercent30d)}</span>
     </td>
@@ -120,15 +110,17 @@ function ProjectSites({ targets, incidents, targetPercent, showWorkspace, proble
         else if (group.below) status = `${group.below} below the uptime target`;
         return <Fragment key={group.projectId}>
           <tr className={`${row} h-14 cursor-pointer hover:bg-surface-high/40`} onClick={() => toggle(group.projectId)}>
-            <td colSpan={3} className="pr-4">
+            <td className="pr-4">
               <button type="button" aria-expanded={open} onClick={event => { event.stopPropagation(); toggle(group.projectId); }}
                 className="flex w-full items-center gap-2 rounded-sm text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-focus">
                 <ChevronRight className={`h-3.5 w-3.5 shrink-0 text-content-muted transition-transform ${open ? 'rotate-90' : ''}`} aria-hidden="true" />
                 <span className="truncate font-medium text-content">{group.projectName}</span>
                 <span className="truncate text-[12px] text-content-muted">{[showWorkspace ? group.workspaceName : null, `${group.sites.length} ${group.sites.length === 1 ? 'site' : 'sites'}`].filter(Boolean).join(' · ')}</span>
-                <StatusText tone={group.problem ? problemTone : 'success'} className="ml-auto">{status}</StatusText>
               </button>
             </td>
+            <td className="pr-4"><DailyUptimeStrip days={sumDays(group.sites)} label={group.projectName}
+              targetPercent={problemTone === 'danger' ? targetPercent : null} /></td>
+            <td><StatusText tone={group.problem ? problemTone : 'success'}>{status}</StatusText></td>
           </tr>
           {open && group.sites.map(site => <SiteRow key={site.id} target={site} targetPercent={targetPercent} showWorkspace={showWorkspace}
             down={group.down.includes(site.id)} indent />)}
@@ -239,6 +231,8 @@ export function LiveSitesView({ snapshot, showWorkspace, tab, onTab }: Readonly<
         <SectionTitle id="sites-heading" title="Live sites by project" info="Production sites from the main branch, checked every minute. They count toward uptime." />
         <ProjectSites targets={liveTargets} incidents={incidents.filter(isLive)} targetPercent={snapshot.summary.productionTargetPercent} showWorkspace={showWorkspace} />
       </section>
+
+      <DowntimeAllowance targets={liveTargets} incidents={incidents.filter(isLive)} fleetTarget={snapshot.summary.productionTargetPercent} />
 
       <OutageHistory id="outages-heading" title="Outage history" incidents={incidents.filter(isLive)} showWorkspace={showWorkspace}
         info="Last 90 days. An outage opens after 2 failed checks in a row and closes after 2 passed checks." />

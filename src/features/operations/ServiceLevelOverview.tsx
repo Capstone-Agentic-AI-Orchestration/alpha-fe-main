@@ -3,6 +3,7 @@ import { ChevronRight } from 'lucide-react';
 import type { KpiId, KpiValue, ServiceLevelReport } from '@/shared/types/operations';
 import { Skeleton } from '@/shared/components/ui/skeleton';
 import { KpiSparkline, KpiTrendChart } from './KpiCharts';
+import { TargetBar } from './SlaCharts';
 import {
   changeTone, EMPTY_HINT, formatChange, formatDifference, formatKpiValue, formatTarget, gapLabel, kpiStatus, sampleLabel,
   STATUS_LABEL, STATUS_TONE, targetSourceLabel, type KpiStatus,
@@ -12,8 +13,8 @@ import { Dot, linkButton, type Tone } from './ui';
 /**
  * Reports › Service levels, read as a scorecard: one line saying how many
  * targets are met, then one row per measure, missed first, with its 30-day
- * value, its target, its change from the week before and, once there are
- * enough weeks, its trend. Measures with no data yet are named on one line.
+ * value, a bar against its target (rates and ratings), its change from the week
+ * before and, once there are enough weeks, its trend. Measures with no data yet are named on one line.
  * Every measure opens its meaning, trend and records.
  */
 
@@ -26,8 +27,8 @@ const ORDER: KpiId[] = ['availability', 'response_compliance', 'resolution_compl
 /** Weeks of data a measure needs before its trend is drawn: fewer reads as noise. */
 const TREND_WEEKS = 4;
 /** The columns on a wider screen: measure, value, target and change, and the trend when any row has one. */
-const COLUMNS = 'sm:grid-cols-[minmax(0,1fr)_120px_110px_110px]';
-const COLUMNS_WITH_TREND = 'sm:grid-cols-[minmax(0,1fr)_120px_110px_110px_120px]';
+const COLUMNS = 'sm:grid-cols-[minmax(0,1fr)_120px_220px_110px]';
+const COLUMNS_WITH_TREND = 'sm:grid-cols-[minmax(0,1fr)_120px_220px_110px_120px]';
 
 const hasTrend = (kpi: KpiValue) => (kpi.series ?? []).filter(point => point.value !== null).length >= TREND_WEEKS;
 const orderOf = (id: KpiId) => (ORDER.includes(id) ? ORDER.indexOf(id) : ORDER.length);
@@ -40,6 +41,7 @@ function MeasureRow({ kpi, onOpen, showCode, columns, trend }: Readonly<{
 }>) {
   const status = kpiStatus(kpi);
   const target = kpi.target === null ? 'No target' : formatTarget(kpi);
+  const bar = <TargetBar kpi={kpi} />;
   const change = kpi.change === null ? null : <span className={changeTone(kpi.change, kpi.direction)}>
     {formatChange(kpi.change, kpi.unit)}<span className="sr-only"> from last week</span></span>;
   return <li className="border-b border-divider last:border-0">
@@ -52,9 +54,11 @@ function MeasureRow({ kpi, onOpen, showCode, columns, trend }: Readonly<{
         {showCode && <span className="font-mono text-[12px] text-content-muted">{kpi.code}</span>}
       </span>
       <span className="text-right text-[20px] font-semibold tabular-nums tracking-tight text-content sm:text-left">{formatKpiValue(kpi.value, kpi.unit)}</span>
-      <span className="col-span-2 pl-[18px] text-[12px] tabular-nums text-content-muted sm:hidden">
-        {kpi.target === null ? target : `Target ${target}`}{change && <> · {change}</>}</span>
-      <span className="hidden text-[14px] tabular-nums text-content-secondary sm:block">{target}</span>
+      <span className="col-span-2 flex items-center gap-2 pl-[18px] text-[12px] tabular-nums text-content-muted sm:hidden">
+        <span className="w-16 shrink-0 empty:hidden">{bar}</span>
+        <span>{kpi.target === null ? target : `Target ${target}`}{change && <> · {change}</>}</span></span>
+      <span className="hidden items-center gap-3 text-[14px] tabular-nums text-content-secondary sm:flex">
+        <span className="w-24 shrink-0">{bar}</span>{target}</span>
       <span className="hidden text-[14px] tabular-nums sm:block">{change ?? <span className="text-content-muted">—</span>}</span>
       {trend && <span className="hidden sm:block">{hasTrend(kpi) && <KpiSparkline points={kpi.series!} unit={kpi.unit} label={kpi.label} />}</span>}
     </button>

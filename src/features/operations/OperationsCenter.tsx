@@ -169,7 +169,8 @@ export function OperationsCenter({ panel, onPanel, workspace, onWorkspace, data,
 
       {panel === 'requests' && (snapshot
         ? <RequestMonitor tickets={snapshot.tickets} showWorkspace={showWorkspace} canManage={canManage} onPriorityChange={(id, priority) => void setPriority(id, priority)}
-          onOpen={setOpenTicketId} filter={requestFilter} onFilter={setRequestFilter} owner={requestOwner} onClearOwner={() => setRequestOwner(undefined)} />
+          onOpen={setOpenTicketId} filter={requestFilter} onFilter={setRequestFilter} owner={requestOwner} onOwner={setRequestOwner}
+          onClearOwner={() => setRequestOwner(undefined)} />
         : loading && listLoading)}
 
       {panel === 'sites' && (snapshot ? <LiveSitesView snapshot={snapshot} showWorkspace={showWorkspace} tab={sitesTab} onTab={setSitesTab} /> : loading && listLoading)}

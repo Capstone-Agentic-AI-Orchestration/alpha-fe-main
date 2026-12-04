@@ -169,7 +169,7 @@ describe('service level dashboard', () => {
 
 describe('request monitor', () => {
   it('lists open requests, with their project, who they wait on, their clocks in words and their timeline', () => {
-    const html = renderToStaticMarkup(<RequestMonitor tickets={tickets} showWorkspace canManage={false} onPriorityChange={vi.fn()} onOpen={vi.fn()} filter="open" onFilter={vi.fn()} onClearOwner={vi.fn()} />);
+    const html = renderToStaticMarkup(<RequestMonitor tickets={tickets} showWorkspace canManage={false} onPriorityChange={vi.fn()} onOpen={vi.fn()} filter="open" onFilter={vi.fn()} onOwner={vi.fn()} onClearOwner={vi.fn()} />);
     // A late request makes the list start grouped by project manager.
     expect(html).toContain('No project manager');
     for (const shown of ['Export to CSV', 'Fix login', 'Waiting on client', 'Shop · Northstar', 'Target 8h',
@@ -210,7 +210,7 @@ describe('recorded results stay as they were', () => {
     expect(priorityLocked(tickets[0])).toBeNull();
     expect(priorityLocked(tickets[1])).toMatch(/missed a target/);
     expect(priorityLocked(tickets[2])).toMatch(/Finished/);
-    const html = renderToStaticMarkup(<RequestMonitor tickets={tickets} showWorkspace canManage onPriorityChange={vi.fn()} onOpen={vi.fn()} filter="open" onFilter={vi.fn()} onClearOwner={vi.fn()} />);
+    const html = renderToStaticMarkup(<RequestMonitor tickets={tickets} showWorkspace canManage onPriorityChange={vi.fn()} onOpen={vi.fn()} filter="open" onFilter={vi.fn()} onOwner={vi.fn()} onClearOwner={vi.fn()} />);
     expect(html).toContain('aria-label="Priority for Export to CSV"');
     expect(html).not.toContain('aria-label="Priority for Fix login"');
   });

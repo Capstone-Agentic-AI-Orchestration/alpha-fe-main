@@ -18,6 +18,8 @@ export interface OperationsDeployment {
 }
 
 export interface OperationsProbeSample { checkedAt: string; ok: boolean; latencyMs: number }
+/** A site's health checks on one UTC calendar day ("2026-12-04"). */
+export interface OperationsDailyChecks { day: string; checks: number; passed: number }
 export interface OperationsTarget {
   id: string; projectId: string; projectName: string; repository: string; environment: OperationsEnvironment;
   workspaceName?: string | null;
@@ -28,6 +30,8 @@ export interface OperationsTarget {
   targetPercent: number | null; lastCheckedAt: string | null; coverageStart: string | null; samples30d: number;
   /** The last 48 checks: sent with the first load; a refresh sends null and the page keeps what it has. */
   uptimePercent30d: number | null; recentSamples: OperationsProbeSample[] | null;
+  /** Checks per day over the last 30 days, oldest first: sent with the first load like `recentSamples`. Missing from an older server. */
+  dailyChecks?: OperationsDailyChecks[] | null;
 }
 
 export interface OperationsIncident {

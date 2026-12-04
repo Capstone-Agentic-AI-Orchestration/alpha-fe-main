@@ -2,6 +2,7 @@ import { Fragment, useMemo, useState } from 'react';
 import type { OperationsTicket, TicketPriority } from '@/shared/types/operations';
 import { Pager, pageOf, useFitRows } from './fitRows';
 import { ownerLabel } from './RequestDetail';
+import { OwnerLoadChart } from './SlaCharts';
 import { isDueSoon, isLate, priorityLabel, projectOf, shortDate, SlaMetricCell, slaSourceLabel, TicketReference } from './slaCells';
 import { headRow, linkButton, row, Segmented, table, th, type Tone } from './ui';
 
@@ -88,7 +89,7 @@ function RequestRow({ ticket, showWorkspace, showOwner, canManage, onOpen, onPri
   </tr>;
 }
 
-export function RequestMonitor({ tickets, showWorkspace, canManage, onPriorityChange, onOpen, filter, onFilter, owner, onClearOwner }: Readonly<{
+export function RequestMonitor({ tickets, showWorkspace, canManage, onPriorityChange, onOpen, filter, onFilter, owner, onOwner, onClearOwner }: Readonly<{
   tickets: OperationsTicket[]; showWorkspace: boolean; canManage: boolean;
   onPriorityChange: (ticketId: string, priority: TicketPriority) => void;
   /** Opens a request in full. */
@@ -96,7 +97,7 @@ export function RequestMonitor({ tickets, showWorkspace, canManage, onPriorityCh
   /** The list shown, held by the Operations Center so Today can open Requests on Late or Due soon. */
   filter: RequestFilter; onFilter: (filter: RequestFilter) => void;
   /** One project manager's requests only (null: those with none); undefined shows everyone's. */
-  owner?: string | null; onClearOwner: () => void;
+  owner?: string | null; onOwner: (owner: string | null) => void; onClearOwner: () => void;
 }>) {
   const [page, setPage] = useState(0);
   const [layout, setLayout] = useState<Layout>(() => (tickets.some(ticket => !ticket.closedAt && isLate(ticket)) ? 'owner' : 'list'));
@@ -108,6 +109,7 @@ export function RequestMonitor({ tickets, showWorkspace, canManage, onPriorityCh
   const shown = pageOf(matching, page, rows);
   const rowProps = { showWorkspace, canManage, onOpen, onPriorityChange, showOwner: !grouped };
   return <section aria-label="Client requests" className="flex flex-col fit:min-h-0 fit:flex-1">
+    {owner === undefined && <div className="mb-6 shrink-0"><OwnerLoadChart tickets={tickets} onOwner={next => { onOwner(next); setPage(0); }} /></div>}
     <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
       <Segmented label="Show requests" value={filter} onChange={id => { onFilter(id); setPage(0); }}
         options={FILTERS.map(item => ({ id: item.id, label: item.label, count: counts.get(item.id) ?? 0, tone: item.tone }))} />
