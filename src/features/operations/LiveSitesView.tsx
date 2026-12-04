@@ -1,5 +1,6 @@
 import { ExternalLink } from 'lucide-react';
 import type { OperationsDeployment, OperationsIncident, OperationsSnapshot, OperationsTarget } from '@/shared/types/operations';
+import { CustomDomainSites } from './CustomDomainSites';
 import { compactDuration, dateOnly, dateTime } from './slaCells';
 import { headRow, row, SectionTitle, StatusText, table, th, type Tone } from './ui';
 
@@ -116,6 +117,12 @@ export function LiveSitesView({ snapshot, showWorkspace }: Readonly<{ snapshot: 
     <section aria-labelledby="sites-heading" className="space-y-2">
       <SectionTitle id="sites-heading" title="Monitored sites" description="Live and staging sites of projects in progress, checked every minute. Only live sites count toward uptime." />
       <SitesTable targets={snapshot.targets} targetPercent={snapshot.summary.productionTargetPercent} showWorkspace={showWorkspace} />
+    </section>
+
+    <section aria-labelledby="domains-heading" className="space-y-2">
+      <SectionTitle id="domains-heading" title="Custom domains"
+        description="Connect a domain the client bought, such as one from Z.com, to a live frontend. Alpha shows the DNS records to add and moves the site to the domain once it is live." />
+      <CustomDomainSites targets={snapshot.targets} showWorkspace={showWorkspace} />
     </section>
 
     <section aria-labelledby="outages-heading" className="space-y-2">

@@ -210,13 +210,15 @@ export const RepoCustomDomains: React.FC<{
   projectId: string;
   repo: string;
   app?: MonorepoAppId;
+  /** The project's workspace, when it is not the active one (the Operations Center's sites). */
+  workspaceId?: string;
   canManage: boolean;
   /** A domain went live or was removed, so production's address changed. */
   onLiveDomainsChanged: () => void;
-}> = ({ projectId, repo, app, canManage, onLiveDomainsChanged }) => {
+}> = ({ projectId, repo, app, workspaceId, canManage, onLiveDomainsChanged }) => {
   const resource = useRepoResource<CustomDomainsView>(
-    () => apiService.getRepoCustomDomains(projectId, repo, app),
-    `${projectId}|${repo}|${app ?? ''}|domains`
+    () => apiService.getRepoCustomDomains(projectId, repo, app, workspaceId),
+    `${workspaceId ?? ''}|${projectId}|${repo}|${app ?? ''}|domains`
   );
   // The answer to the latest change or check, newer than the last read until the next one.
   const [latest, setLatest] = useState<CustomDomainsView | null>(null);
@@ -249,7 +251,7 @@ export const RepoCustomDomains: React.FC<{
     }
     setChecking(true);
     try {
-      showResult(await apiService.refreshRepoCustomDomains(projectId, repo, app));
+      showResult(await apiService.refreshRepoCustomDomains(projectId, repo, app, workspaceId));
       if (!quiet) setError(null);
     } catch (err) {
       if (!quiet) setError(describeRepoError(err));
@@ -274,7 +276,7 @@ export const RepoCustomDomains: React.FC<{
     setError(null);
     setRemoved(null);
     try {
-      showResult(await apiService.addRepoCustomDomain(projectId, repo, domain, app));
+      showResult(await apiService.addRepoCustomDomain(projectId, repo, domain, app, workspaceId));
       return true;
     } catch (err) {
       setError(describeRepoError(err));
@@ -288,7 +290,7 @@ export const RepoCustomDomains: React.FC<{
     setBusy(true);
     setError(null);
     try {
-      const result = await apiService.removeRepoCustomDomain(projectId, repo, name, app);
+      const result = await apiService.removeRepoCustomDomain(projectId, repo, name, app, workspaceId);
       showResult(result);
       setRemoved(result.removed ?? []);
     } catch (err) {
