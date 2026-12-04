@@ -85,7 +85,8 @@ function DrillRecords({ target, snapshot, report, showWorkspace }: Readonly<{ ta
     case 'availability':
       return <div className="space-y-5">
         <SitesTable targets={snapshot.targets.filter(item => item.environment === 'production')} targetPercent={snapshot.summary.productionTargetPercent} showWorkspace={showWorkspace} />
-        <div><h3 className="mb-1 text-xs font-semibold text-content">Outages</h3><OutageList incidents={snapshot.incidents} showWorkspace={showWorkspace} /></div>
+        <div><h3 className="mb-1 text-xs font-semibold text-content">Outages</h3>
+          <OutageList incidents={snapshot.incidents.filter(incident => incident.environment === 'production')} showWorkspace={showWorkspace} /></div>
       </div>;
     case 'mtrs_minutes':
       return <OutageList incidents={snapshot.incidents.filter(incident => incident.environment === 'production')} showWorkspace={showWorkspace} />;

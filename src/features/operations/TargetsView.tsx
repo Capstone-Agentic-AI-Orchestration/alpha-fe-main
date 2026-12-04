@@ -136,7 +136,7 @@ export function TargetsView({ snapshot, kpis, canManage, onSaved, notify, showCo
         <span className="text-xs text-content-secondary">%</span>
         <span className="text-[11px] text-content-muted">Default 99.9%</span>
       </div>
-      <p className="mt-3 text-[11px] text-content-muted">Each site is checked every minute. An outage opens after 2 failed checks in a row and closes after 2 passes; 90 days of checks are kept.</p>
+      <p className="mt-3 text-[11px] text-content-muted">Live sites are checked every minute and UAT client previews every 5 minutes. An outage opens after 2 failed checks in a row and closes after 2 passes; 90 days of checks are kept.</p>
     </FormRow>
 
     <FormRow title="Request reply and finish times" description="For the whole company; a project's contract overrides them. A blank priority uses the default shown under it. The timer pauses while a request waits on the client.">

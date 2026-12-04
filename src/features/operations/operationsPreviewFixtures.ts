@@ -137,6 +137,8 @@ const incidents: OperationsIncident[] = [
     url: 'https://shop.northstar.example', startedAt: ago(2900), resolvedAt: ago(2894), lastError: null },
   { id: 'inc-3', projectId: 'p-inventory', projectName: 'Inventory sync', workspaceName: 'Harbor Labs', repository: 'harbor/inventory-api', environment: 'production', kind: 'service',
     url: 'https://inventory-api.onrender.com', startedAt: ago(9000), resolvedAt: ago(8892), lastError: null },
+  { id: 'inc-4', projectId: 'p-portal', projectName: 'Member portal', workspaceName: 'Northstar', repository: 'northstar/portal', environment: 'staging', kind: 'service',
+    url: 'https://portal-uat.vercel.app', startedAt: ago(15), resolvedAt: null, lastError: 'HTTP 502' },
 ];
 
 export function previewSnapshot(): OperationsSnapshot {
