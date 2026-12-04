@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { ArrowRight, ExternalLink, GitMerge, Info, Loader2 } from 'lucide-react';
 
 import { apiService, parseApiError } from '@/shared/services/apiService';
-import { PIPELINE_BRANCHES, PipelineBranch, PromoteResult, RepoCompare } from '@/shared/types';
+import { PIPELINE_BRANCHES, PipelineBranch, PromoteResult, PublishResult, RepoCompare } from '@/shared/types';
 import { describeRepoError } from './repoFormat';
 import { RepoResource, useRepoResource } from './useRepoResource';
 
@@ -19,7 +19,10 @@ const STEPS: Step[] = [
   { from: 'uat', to: 'main' }
 ];
 
-type Outcome = { kind: 'result'; result: PromoteResult } | { kind: 'error'; message: string };
+type Outcome =
+  | { kind: 'result'; result: PromoteResult }
+  | { kind: 'published'; result: PublishResult }
+  | { kind: 'error'; message: string };
 
 interface PipelineStripProps {
   projectId: string;
@@ -28,18 +31,20 @@ interface PipelineStripProps {
   branchNames: string[];
   selectedBranch: string | null;
   onSelectBranch: (branch: string) => void;
-  /** Whether the current role may open the applicable promotion pull request. */
+  /** Whether the current role may take the applicable step: open the UAT promotion, or publish to production. */
   canPromote: boolean;
   canPromoteUat?: boolean;
-  /** A promotion opened a pull request; the pull request list should reload. */
+  /** A step opened or merged a pull request; the pull request list should reload. */
   onPromoted: () => void;
 }
 
 /**
  * dev → uat → main, with how far each stage is ahead of the next.
  *
- * Promotion never merges: it opens (or finds) the pull request that carries
- * the work one step on, and says which of those happened.
+ * dev → uat opens (or finds) the pull request that carries the work on, and
+ * says which of those happened. uat → main publishes: once the client approved
+ * the commit on uat, Alpha merges the production pull request at exactly that
+ * commit, or says why GitHub would not.
  */
 export const PipelineStrip: React.FC<PipelineStripProps> = ({
   projectId,
@@ -71,16 +76,23 @@ export const PipelineStrip: React.FC<PipelineStripProps> = ({
     setRunning(step.from);
     setOutcomes(prev => ({ ...prev, [step.from]: undefined }));
     try {
-      const result = await apiService.promoteRepoBranch(projectId, repo, step);
-      setOutcomes(prev => ({ ...prev, [step.from]: { kind: 'result', result } }));
-      if (result.status !== 'nothing_to_promote') onPromoted();
-      // The comparison is unchanged until the pull request merges, but a
-      // "nothing to promote" answer means ours was stale.
-      if (result.status === 'nothing_to_promote') compares[step.from].reload();
+      if (step.to === 'main') {
+        const result = await apiService.publishToProduction(projectId, repo);
+        setOutcomes(prev => ({ ...prev, uat: { kind: 'published', result } }));
+        onPromoted();
+        compares.uat.reload();
+      } else {
+        const result = await apiService.promoteRepoBranch(projectId, repo, step);
+        setOutcomes(prev => ({ ...prev, [step.from]: { kind: 'result', result } }));
+        if (result.status !== 'nothing_to_promote') onPromoted();
+        // The comparison is unchanged until the pull request merges, but a
+        // "nothing to promote" answer means ours was stale.
+        if (result.status === 'nothing_to_promote') compares[step.from].reload();
+      }
     } catch (err) {
       const { status } = parseApiError(err);
       const message = status === 403
-        ? step.to === 'main' ? 'Only a project manager or an admin can promote to production.' : 'Your workspace role cannot deliver this project to UAT.'
+        ? step.to === 'main' ? 'Only a project manager or an admin can publish to production.' : 'Your workspace role cannot deliver this project to UAT.'
         : describeRepoError(err);
       setOutcomes(prev => ({ ...prev, [step.from]: { kind: 'error', message } }));
     } finally {
@@ -167,6 +179,8 @@ const StepLink: React.FC<{
   const behind = compare.data?.behindBy ?? 0;
 
   let summary: React.ReactNode;
+  const idleLabel = step.to === 'main' ? 'Publish to production' : `Promote ${step.from} → ${step.to}`;
+  const runningLabel = step.to === 'main' ? 'Publishing…' : 'Promoting…';
   if (missing) {
     summary = <span className="text-content-muted">No {missing} branch to compare</span>;
   } else if (compare.loading && !compare.data) {
@@ -207,7 +221,7 @@ const StepLink: React.FC<{
             className="inline-flex flex-shrink-0 items-center gap-1.5 rounded-lg bg-action px-2.5 py-1 text-[11px] font-medium text-on-action transition-colors hover:bg-action-hover disabled:opacity-40"
           >
             {running ? <Loader2 className="h-3 w-3 motion-safe:animate-spin" aria-hidden /> : <GitMerge className="h-3 w-3" aria-hidden />}
-            {running ? 'Promoting…' : `Promote ${step.from} → ${step.to}`}
+            {running ? runningLabel : idleLabel}
           </button>
         )}
       </div>
@@ -222,6 +236,7 @@ const PromoteOutcome: React.FC<{ step: Step; outcome: Outcome }> = ({ step, outc
   if (outcome.kind === 'error') {
     return <p role="alert" className="text-status-warning">{outcome.message}</p>;
   }
+  if (outcome.kind === 'published') return <PublishOutcome result={outcome.result} />;
   const { result } = outcome;
   if (result.status === 'nothing_to_promote') {
     return (
@@ -235,17 +250,55 @@ const PromoteOutcome: React.FC<{ step: Step; outcome: Outcome }> = ({ step, outc
   return (
     <p className={opened ? 'text-status-success' : 'text-content-secondary'}>
       {opened ? 'Opened ' : 'Already open: '}
-      <a
-        href={result.url}
-        target="_blank"
-        rel="noreferrer"
-        className="inline-flex items-center gap-1 underline decoration-white/20 underline-offset-2 transition-colors hover:text-content"
-      >
-        pull request #{result.number}
-        <ExternalLink className="h-3 w-3" aria-hidden />
-        <span className="sr-only">(opens GitHub)</span>
-      </a>
+      <PullRequestLink url={result.url} number={result.number} />
       {opened && typeof commits === 'number' && ` with ${commits} commit${commits === 1 ? '' : 's'}`}
     </p>
   );
 };
+
+/** What publishing did, and whether GitHub itself holds main to the client's approval. */
+const PublishOutcome: React.FC<{ result: PublishResult }> = ({ result }) => {
+  let line: React.ReactNode;
+  if (result.status === 'published') {
+    line = (
+      <p className="text-status-success">
+        Published to production: merged <PullRequestLink url={result.url} number={result.number} />.
+      </p>
+    );
+  } else if (result.status === 'merge_blocked') {
+    line = (
+      <p role="alert" className="text-status-warning">
+        Not published: <PullRequestLink url={result.url} number={result.number} /> is still open. {result.reason}
+      </p>
+    );
+  } else {
+    line = (
+      <p className="flex items-center gap-1.5 text-content-secondary">
+        <Info className="h-3 w-3" aria-hidden /> Nothing to publish — main already has everything on uat.
+      </p>
+    );
+  }
+  return (
+    <>
+      {line}
+      {!result.enforcement.enforced && (
+        <p className="text-content-muted">
+          GitHub does not require the client’s approval on main for this repository, so only Alpha checks it: {result.enforcement.reason}
+        </p>
+      )}
+    </>
+  );
+};
+
+const PullRequestLink: React.FC<{ url: string; number: number }> = ({ url, number }) => (
+  <a
+    href={url}
+    target="_blank"
+    rel="noreferrer"
+    className="inline-flex items-center gap-1 underline decoration-white/20 underline-offset-2 transition-colors hover:text-content"
+  >
+    pull request #{number}
+    <ExternalLink className="h-3 w-3" aria-hidden />
+    <span className="sr-only">(opens GitHub)</span>
+  </a>
+);
