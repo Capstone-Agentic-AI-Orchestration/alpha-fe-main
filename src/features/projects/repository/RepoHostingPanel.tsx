@@ -125,16 +125,16 @@ export const RepoHostingPanel: React.FC<RepoHostingPanelProps> = ({ projectId, r
         icon={<Rocket className="h-3.5 w-3.5 text-link" aria-hidden />}
         actions={
           <>
-            {data?.platform && (
+            {data?.platform ? (
               <span className="rounded bg-surface-raised px-1.5 py-0.5 font-mono text-[10px] text-content-secondary">
                 {PLATFORM_LABEL[data.platform]}
               </span>
-            )}
-            {data && (
+            ) : null}
+            {data ? (
               <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${STATE_PILL[data.state].className}`}>
                 {STATE_PILL[data.state].label}
               </span>
-            )}
+            ) : null}
             <RefreshButton onClick={hosting.reload} loading={hosting.loading} label="Refresh hosting" />
           </>
         }

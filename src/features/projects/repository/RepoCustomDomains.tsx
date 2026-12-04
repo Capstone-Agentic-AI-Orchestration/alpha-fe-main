@@ -90,7 +90,7 @@ const DomainRow: React.FC<{
             <span className="truncate font-mono text-[11px] text-content">{domain.name}</span>
           )}
           <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${pill.className}`}>{pill.label}</span>
-          {domain.redirectsTo && <span className="text-[10px] text-content-muted">forwards to {domain.redirectsTo}</span>}
+          {domain.redirectsTo !== null && <span className="text-[10px] text-content-muted">forwards to {domain.redirectsTo}</span>}
         </span>
         {canManage &&
           (confirming ? (
@@ -114,7 +114,7 @@ const DomainRow: React.FC<{
               </button>
             </span>
           ) : (
-            !domain.redirectsTo && (
+            domain.redirectsTo === null && (
               <button
                 type="button"
                 onClick={() => setConfirming(true)}
@@ -327,9 +327,9 @@ export const RepoCustomDomains: React.FC<{
           </p>
         )}
 
-        {removed && removed.length > 0 && <RemovedNotice removed={removed} />}
+        {removed !== null && removed.length > 0 && <RemovedNotice removed={removed} />}
 
-        {message && (
+        {message !== '' && (
           <p role="alert" className="px-3.5 py-2.5 text-[11px] leading-relaxed text-status-warning">
             {message}
           </p>
