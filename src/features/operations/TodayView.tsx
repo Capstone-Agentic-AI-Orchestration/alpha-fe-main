@@ -50,13 +50,14 @@ function requestItems(open: OperationsTicket[], now: number): TodayItem[] {
   const items: TodayItem[] = [...byOwner.entries()].sort((a, b) => b[1].length - a[1].length).map(([owner, tickets]) => {
     const oldest = tickets[0];
     const count = tickets.length;
+    const verb = count === 1 ? 'has' : 'have';
     const waited = oldest.startedAt ? `Oldest received ${compactDuration((now - Date.parse(oldest.startedAt)) / 60_000)} ago` : null;
     const titles = tickets.slice(0, 3).map(ticket => ticket.title).join(', ') + (count > 3 ? ` and ${count - 3} more` : '');
     const actions: TodayItem['actions'] = [{ label: 'Open oldest', action: { kind: 'ticket', ticketId: oldest.id } }];
     if (count > 1) actions.push({ label: 'See them', action: { kind: 'requests', filter: 'late', owner } });
     return {
       id: `late-${owner ?? 'none'}`, tone: 'danger',
-      title: owner ? `${ownerLabel(owner)} has ${plural(count, 'late request')}` : `${plural(count, 'late request')} ${count === 1 ? 'has' : 'have'} no project manager`,
+      title: owner ? `${ownerLabel(owner)} has ${plural(count, 'late request')}` : `${plural(count, 'late request')} ${verb} no project manager`,
       detail: [waited, titles].filter(Boolean).join(' · '), actions,
     };
   });

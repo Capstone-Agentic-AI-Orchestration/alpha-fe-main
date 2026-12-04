@@ -83,6 +83,12 @@ export type DeliveryRow = ReturnType<typeof deliveryRows>[number];
 const ROW = 64;
 const DATE_ROW = 56;
 
+/** Which targets a project is measured against: its contract (and version), or the company standard. */
+function agreementLabel(project: ProjectServiceLevel): string {
+  if (project.slaSource !== 'contract') return 'Company standard';
+  return project.slaVersion ? `Contract v${project.slaVersion}` : 'Contract';
+}
+
 function rateTone(value: number | null, target: number | null): string {
   if (value === null || target === null) return 'text-content-muted';
   return value >= target ? 'text-content' : 'text-status-danger';
@@ -119,7 +125,7 @@ function LevelsTable({ projects, kpis, showWorkspace }: Readonly<{ projects: Pro
         </tr></thead>
         <tbody>{shown.visible.map(project => <tr key={project.projectId} className={`${row} h-16`}>
           <td className="max-w-[240px] pr-4"><div className="truncate font-medium text-content">{project.projectName}</div>
-            <div className="truncate text-[12px] text-content-muted">{[stageLine(project, showWorkspace), project.slaSource === 'contract' ? (project.slaVersion ? `Contract v${project.slaVersion}` : 'Contract') : 'Company standard'].filter(Boolean).join(' · ')}</div></td>
+            <div className="truncate text-[12px] text-content-muted">{[stageLine(project, showWorkspace), agreementLabel(project)].filter(Boolean).join(' · ')}</div></td>
           <td className="whitespace-nowrap pr-4">{project.availability === null ? <span className="text-content-muted">No live site</span>
             : <>{rate(project.availability, project.agreed.availabilityTarget)}<span className="text-[12px] text-content-muted"> of {project.agreed.availabilityTarget}%</span></>}</td>
           <td className="pr-4">{project.responseCompliance === null ? <span className="text-content-muted">No replies yet</span> : rate(project.responseCompliance, targets.response)}

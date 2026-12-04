@@ -144,6 +144,7 @@ function Register({ report, canManage, onSaved, notify, showCodes = false }: Rea
     }, 'Improvement logged with its baseline');
   };
   const selected = byId.get(kpi);
+  const bound = selected?.direction === 'higher' ? 'at least' : 'at most';
   const valid = title.trim() && owner.trim() && target.trim() && Number.isFinite(Number(target)) && Number(target) >= 0;
   const open = report.improvements.filter(item => item.status === 'proposed' || item.status === 'in_progress');
   const closed = report.improvements.filter(item => item.status === 'completed' || item.status === 'abandoned');
@@ -215,7 +216,7 @@ function Register({ report, canManage, onSaved, notify, showCodes = false }: Rea
           <select value={kpi} onChange={event => setKpi(event.target.value as KpiId)} className={control}>
             {kpis.map(item => <option key={item.id} value={item.id}>{showCodes ? `${item.code} ` : ''}{item.label}</option>)}
           </select></label>
-        <label className="grid gap-1.5 text-[12px] text-content-secondary">Target value{selected ? ` (${selected.direction === 'higher' ? 'at least' : 'at most'}; now ${formatKpiValue(selected.value, selected.unit)})` : ''}
+        <label className="grid gap-1.5 text-[12px] text-content-secondary">Target value{selected ? ` (${bound}; now ${formatKpiValue(selected.value, selected.unit)})` : ''}
           <input required type="number" min={0} step="any" value={target} onChange={event => setTarget(event.target.value)} className={control} /></label>
         <label className="grid gap-1.5 text-[12px] text-content-secondary md:col-span-2">What will change (optional)
           <textarea maxLength={4000} rows={2} value={description} onChange={event => setDescription(event.target.value)} className={control} /></label>

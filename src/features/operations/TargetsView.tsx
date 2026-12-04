@@ -90,6 +90,7 @@ export function TargetsView({ snapshot, kpis, canManage, onSaved, notify, showCo
   const metricKpis = (kpis ?? []).filter(kpi => kpi.id !== 'availability');
   const kpisChanged = metricKpis.filter(kpi => (kpiDrafts[kpi.id] ?? '') !== savedKpiTarget(kpi));
   const changes = (uptimeChanged ? 1 : 0) + policiesChanged.length + kpisChanged.length;
+  const unsavedWord = changes === 1 ? 'change' : 'changes';
 
   const discard = () => {
     setUptime(savedUptime);
@@ -195,7 +196,7 @@ export function TargetsView({ snapshot, kpis, canManage, onSaved, notify, showCo
     </FormRow>
 
     {canManage && <div className="sticky bottom-0 -mx-5 flex flex-wrap items-center justify-end gap-3 border-t border-divider bg-canvas/95 px-5 py-3 backdrop-blur lg:-mx-7 lg:px-7">
-      <span className="mr-auto text-[12px] text-content-muted" aria-live="polite">{changes ? `${changes} unsaved ${changes === 1 ? 'change' : 'changes'}` : 'All targets saved'}</span>
+      <span className="mr-auto text-[12px] text-content-muted" aria-live="polite">{changes ? `${changes} unsaved ${unsavedWord}` : 'All targets saved'}</span>
       <button type="button" className={quietButton} disabled={!changes || saving} onClick={discard}>Discard</button>
       <button type="button" className={primaryButton} disabled={!changes || saving} onClick={() => void save()}>{saving ? 'Saving…' : 'Save targets'}</button>
     </div>}
