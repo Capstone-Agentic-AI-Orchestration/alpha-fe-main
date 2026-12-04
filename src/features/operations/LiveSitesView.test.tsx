@@ -5,7 +5,7 @@ import { previewSnapshot } from './operationsPreviewFixtures';
 
 describe('Live sites & releases', () => {
   it('leads with live sites and keeps UAT client previews apart, as an amber notice and their own tab', () => {
-    const html = renderToStaticMarkup(<LiveSitesView snapshot={previewSnapshot()} showWorkspace />);
+    const html = renderToStaticMarkup(<LiveSitesView snapshot={previewSnapshot()} showWorkspace tab="live" onTab={() => undefined} />);
     // The red alert counts live sites only; the preview that is down is an amber notice.
     expect(html).toContain('1 live site is down now');
     expect(html).toContain('A client preview is down');

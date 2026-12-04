@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { KpiValue, ServiceLevelReport } from '@/shared/types/operations';
+import type { KpiValue, OperationsSnapshot, ServiceLevelReport } from '@/shared/types/operations';
 import type { OperationsTicket } from '@/shared/types/operations';
 import { changeTone, formatDifference, formatKpiValue, formatTarget, gapLabel, kpiStatus, targetSourceLabel } from './serviceLevelFormat';
-import { ServiceLevelOverview } from './ServiceLevelOverview';
+import { ServiceLevelSummary } from './ServiceLevelOverview';
 import { KpiDetail } from './ServiceLevelOverview';
+import { todayItems, TodayView } from './TodayView';
 import { ProjectLevels } from './ProjectLevels';
 import { ImprovementPanel } from './ImprovementPanel';
 import { priorityLocked, RequestMonitor } from './RequestMonitor';
@@ -79,12 +80,19 @@ const tickets = [
     resolution: clock('breached', '2026-12-02T01:00:00Z') }),
 ];
 
+const snapshot = {
+  generatedAt: '2026-12-02T10:00:00Z', tickets, milestones: [], deployments: [], targets: [], incidents: [], notifications: [], ticketPolicies: [],
+  ticketSlaConfigured: true, lastDeploymentImportAt: null,
+  summary: { activeProjects: 1, deployments24h: 0, openIncidents: 0, monitoredTargets: 0, productionUptimePercent30d: null, productionTargetPercent: 99.9 },
+  projects: [{ projectId: 'p1', projectName: 'Shop', status: 'active', workspaceName: 'Northstar', ownerLogin: 'mara', targetDate: null, completedAt: null, targetPerformance: 'unconfigured' }],
+} as unknown as OperationsSnapshot;
+
 describe('service level dashboard', () => {
-  const overview = () => renderToStaticMarkup(<ServiceLevelOverview report={report} tickets={tickets} onDrill={vi.fn()} onOpen={vi.fn()} showWorkspace onToggleCodes={vi.fn()} />);
+  const overview = () => renderToStaticMarkup(<ServiceLevelSummary report={report} onDrill={vi.fn()} onToggleCodes={vi.fn()} />);
 
   it('leads with contracts met, and keeps the ITIL codes out of the way until asked for', () => {
     const contracts = { ...report, kpis: [...report.kpis, kpi({ id: 'sla_attainment', code: 'M8', label: 'Contracts met', value: 66.7, sampleSize: 3, target: 100, gap: 33.3, change: null, series: null })] };
-    const html = renderToStaticMarkup(<ServiceLevelOverview report={contracts} tickets={tickets} onDrill={vi.fn()} onOpen={vi.fn()} />);
+    const html = renderToStaticMarkup(<ServiceLevelSummary report={contracts} onDrill={vi.fn()} />);
     expect(html).toContain('Contracts met');
     expect(html).toContain('2 of 3');
     // One row of service levels; the codes and their legend only show once the reader turns them on.
@@ -95,7 +103,7 @@ describe('service level dashboard', () => {
 
   it('keeps Contracts met to a quiet link until a contract records service levels', () => {
     const unmeasured = { ...report, kpis: [...report.kpis, kpi({ id: 'sla_attainment', code: 'M8', label: 'Contracts met', value: null, sampleSize: 0, target: 100, gap: null, change: null, series: null })] };
-    const html = renderToStaticMarkup(<ServiceLevelOverview report={unmeasured} tickets={tickets} onDrill={vi.fn()} onOpen={vi.fn()} />);
+    const html = renderToStaticMarkup(<ServiceLevelSummary report={unmeasured} onDrill={vi.fn()} />);
     expect(html).toContain('Contracts met: not measured yet');
   });
 
@@ -108,17 +116,27 @@ describe('service level dashboard', () => {
     expect(html).not.toContain('pts');
   });
 
-  it('says what needs attention first, lists the requests late first, and names what each project is missing', () => {
-    const html = overview();
-    expect(html).toContain('Requests needing attention');
+  it('puts what needs doing on Today, each with its action, then the requests late first and what each project is missing', () => {
+    const html = renderToStaticMarkup(<TodayView snapshot={snapshot} report={report} showWorkspace onAction={vi.fn()} onViewRequests={vi.fn()} onViewProjects={vi.fn()} />);
+    expect(html).toContain('Open requests');
     expect(html.indexOf('Fix login')).toBeLessThan(html.indexOf('Export to CSV'));
     expect(html).not.toContain('Old request');
-    for (const shown of ['Needs attention', '1 late request', '1 of 1 project missing targets', 'Below target:', '2 open', 'Reply overdue by 6h 30m',
-      'Waiting on the client (timer paused)', 'View all 3', 'Northstar · Development', '3 open requests', '1 due soon', '2 tasks overdue',
+    for (const shown of ['things need your attention', '1 request is late', 'Open oldest', 'See all late', '2 tasks are overdue', 'See projects',
+      'Reply overdue by 6h 30m', 'Waiting on the client (timer paused)', 'View all 3', 'Northstar · Development', '@mara', '2 tasks overdue',
       'Replies 90% on time · 1 late request', 'View all 1']) expect(html).toContain(shown);
     // A request's project is left out when it is the request's title, and nothing says "waiting on your team".
     expect(html).not.toContain('waiting on your team');
     expect(html).not.toMatch(/breach/i);
+  });
+
+  it('turns each Today item into the action that deals with it, and says all clear when nothing needs doing', () => {
+    const items = todayItems(snapshot, report, Date.parse('2026-12-02T10:00:00Z'));
+    expect(items.find(item => item.id === 'late')?.actions.map(item => item.action)).toEqual([{ kind: 'ticket', ticketId: 't2' }, { kind: 'requests', filter: 'late' }]);
+    expect(items.find(item => item.id === 'tasks')?.actions[0].action).toEqual({ kind: 'reports', tab: 'projects' });
+    const quiet = { ...snapshot, tickets: [] } as OperationsSnapshot;
+    expect(todayItems(quiet, null)).toEqual([]);
+    const html = renderToStaticMarkup(<TodayView snapshot={quiet} report={null} showWorkspace={false} onAction={vi.fn()} onViewRequests={vi.fn()} onViewProjects={vi.fn()} />);
+    expect(html).toContain('All clear');
   });
 
   it('explains a metric in its detail view: meaning, standing, trend and practice', () => {
@@ -148,7 +166,7 @@ describe('service level dashboard', () => {
 
 describe('request monitor', () => {
   it('lists open requests, with their project, who they wait on, their clocks in words and their timeline', () => {
-    const html = renderToStaticMarkup(<RequestMonitor tickets={tickets} showWorkspace canManage={false} onPriorityChange={vi.fn()} />);
+    const html = renderToStaticMarkup(<RequestMonitor tickets={tickets} showWorkspace canManage={false} onPriorityChange={vi.fn()} onOpen={vi.fn()} filter="open" onFilter={vi.fn()} />);
     for (const shown of ['Export to CSV', 'Fix login', 'Waiting on the client (timer paused)', 'Shop · Northstar', 'Target 8h',
       'Overdue by 6h 30m', 'Due in 6h 30m', 'Medium']) expect(html).toContain(shown);
     // The built-in targets are the usual case, so only a contract's targets are named.
@@ -178,14 +196,14 @@ describe('recorded results stay as they were', () => {
     expect(priorityLocked(tickets[0])).toBeNull();
     expect(priorityLocked(tickets[1])).toMatch(/missed a target/);
     expect(priorityLocked(tickets[2])).toMatch(/Finished/);
-    const html = renderToStaticMarkup(<RequestMonitor tickets={tickets} showWorkspace canManage onPriorityChange={vi.fn()} />);
+    const html = renderToStaticMarkup(<RequestMonitor tickets={tickets} showWorkspace canManage onPriorityChange={vi.fn()} onOpen={vi.fn()} filter="open" onFilter={vi.fn()} />);
     expect(html).toContain('aria-label="Priority for Export to CSV"');
     expect(html).not.toContain('aria-label="Priority for Fix login"');
   });
 
   it('does not count Contracts met again inside Service levels met', () => {
     const met = kpi({ id: 'sla_attainment', code: 'M8', label: 'Contracts met', value: 100, sampleSize: 2, target: 100, gap: 0, change: null, series: null });
-    const html = renderToStaticMarkup(<ServiceLevelOverview report={{ ...report, kpis: [...report.kpis, met] }} tickets={tickets} onDrill={vi.fn()} onOpen={vi.fn()} />);
+    const html = renderToStaticMarkup(<ServiceLevelSummary report={{ ...report, kpis: [...report.kpis, met] }} onDrill={vi.fn()} />);
     // Response compliance (missed) and at-risk (missed) are measured; Contracts met is its own headline.
     expect(html).toContain('0 of 2');
     expect(html).toContain('2 of 2');

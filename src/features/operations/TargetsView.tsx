@@ -55,7 +55,8 @@ function defaultLabel(policies: OperationsTicketPolicy[], priority: TicketPriori
   return empty ? 'No target when empty' : null;
 }
 
-function FormRow({ title, description, children }: Readonly<{ title: string; description: string; children: ReactNode }>) {
+/** A settings section: its name and what it does on the left, its fields on the right. */
+export function FormRow({ title, description, children }: Readonly<{ title: string; description: string; children: ReactNode }>) {
   return <section className="grid gap-x-10 gap-y-3 border-t border-divider py-6 first:border-0 first:pt-0 lg:grid-cols-[260px_minmax(0,1fr)]">
     <div><h2 className="text-sm font-semibold text-content">{title}</h2><p className="mt-1 text-[11px] text-content-muted">{description}</p></div>
     <div className="min-w-0">{children}</div>

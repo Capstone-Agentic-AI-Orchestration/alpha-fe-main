@@ -4,7 +4,7 @@ import alphaMarkUrl from '@/assets/alpha-mark.png';
 import type { OperationsSnapshot, ServiceLevelReport } from '@/shared/types/operations';
 import { OperationsCenter, type OperationsData } from './OperationsCenter';
 import { OperationsApiContext, type OperationsApi } from './operationsApi';
-import { OPERATIONS_VIEWS, type OperationsView } from './operationsViews';
+import { OPERATIONS_VIEWS, operationsViewOf, type OperationsView } from './operationsViews';
 import { previewReport, previewSnapshot } from './operationsPreviewFixtures';
 
 /**
@@ -19,10 +19,9 @@ type State = 'data' | 'loading' | 'error' | 'empty';
 const wait = <T,>(value: T) => new Promise<T>(resolve => setTimeout(() => resolve(value), 350));
 
 export default function OperationsPreview() {
-  const [panel, setPanel] = useState<OperationsView>(() => {
-    const view = new URLSearchParams(location.search).get('view');
-    return OPERATIONS_VIEWS.some(item => item.id === view) ? view as OperationsView : 'overview';
-  });
+  const [panel, setPanel] = useState<OperationsView>(() => operationsViewOf(new URLSearchParams(location.search).get('view')));
+  // Projects left out of the Operations Center in this preview.
+  const [excluded, setExcluded] = useState<string[]>([]);
   const [workspace, setWorkspace] = useState('all');
   const [state, setState] = useState<State>('data');
   const [canManage, setCanManage] = useState(true);
@@ -70,17 +69,29 @@ export default function OperationsPreview() {
       setReport(current => ({ ...current, improvements: current.improvements.map(item => item.id === id ? { ...item, ...input } : item) }));
       return wait({ success: true }) as unknown as ReturnType<OperationsApi['updateImprovement']>;
     },
+    getTicketMessages: () => wait({ messages: [
+      { id: 'm1', authorKind: 'client', body: 'Hi! Customers say the checkout spins forever when they pay with a saved card.', createdAt: new Date(Date.now() - 320 * 60_000).toISOString() },
+      { id: 'm2', authorKind: 'pm', body: 'Thanks for flagging this. We are looking into it now and will update you within the hour.', createdAt: new Date(Date.now() - 300 * 60_000).toISOString() },
+    ] }),
+    setProjectExcluded: (_workspaceId, projectId, leaveOut) => {
+      setExcluded(current => leaveOut ? [...current, projectId] : current.filter(id => id !== projectId));
+      return wait({ success: true });
+    },
   }) as OperationsApi, [report.kpis]);
 
   const filtered = useMemo<OperationsSnapshot>(() => {
-    if (workspace === 'all') return snapshot;
     const name = snapshot.workspaces?.find(item => item.id === workspace)?.name;
-    const keep = <T extends { workspaceName?: string | null }>(items: T[]) => items.filter(item => item.workspaceName === name);
-    return { ...snapshot, tickets: keep(snapshot.tickets), targets: keep(snapshot.targets), incidents: keep(snapshot.incidents), deployments: keep(snapshot.deployments), projects: keep(snapshot.projects) };
-  }, [snapshot, workspace]);
+    const keep = <T extends { workspaceName?: string | null; projectId?: string | null }>(items: T[]) => items.filter(item =>
+      (workspace === 'all' || item.workspaceName === name) && !(item.projectId && excluded.includes(item.projectId)));
+    const excludedProjects = snapshot.projects.filter(project => excluded.includes(project.projectId)).map(project => ({
+      projectId: project.projectId, projectName: project.projectName, workspaceId: project.workspaceId ?? '', workspaceName: project.workspaceName ?? '', excludedAt: null }));
+    return { ...snapshot, tickets: keep(snapshot.tickets), targets: keep(snapshot.targets), incidents: keep(snapshot.incidents), deployments: keep(snapshot.deployments),
+      projects: keep(snapshot.projects), milestones: keep(snapshot.milestones), excludedProjects };
+  }, [snapshot, workspace, excluded]);
+  const filteredReport = useMemo<ServiceLevelReport>(() => ({ ...report, projects: report.projects.filter(project => !excluded.includes(project.projectId)) }), [report, excluded]);
 
   const data: OperationsData = {
-    snapshot: state === 'data' ? filtered : null, report: state === 'data' ? report : null,
+    snapshot: state === 'data' ? filtered : null, report: state === 'data' ? filteredReport : null,
     loading: state === 'loading', refreshing: false, live,
     error: state === 'error' ? 'The server did not answer (sample error).' : null,
     reportError: state === 'error' ? 'The server did not answer (sample error).' : null,

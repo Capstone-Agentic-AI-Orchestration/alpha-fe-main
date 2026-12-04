@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ExternalLink } from 'lucide-react';
+import { Fragment, useState } from 'react';
+import { ChevronRight, ExternalLink } from 'lucide-react';
 import type { OperationsDeployment, OperationsIncident, OperationsSnapshot, OperationsTarget } from '@/shared/types/operations';
 import { CustomDomainSites } from './CustomDomainSites';
 import { compactDuration, dateOnly, dateTime } from './slaCells';
@@ -11,11 +11,13 @@ import { headRow, row, SectionTitle, Segmented, StatusText, table, th, type Tone
  * is a red alert above the tabs, and the first tab is the live sites with their
  * outages. The UAT sites are client previews, where clients review work and
  * approve a release: checked every 5 minutes, not counted toward uptime, a
- * preview down now is an amber notice, and they have their own tab. Releases
- * show live ones unless the reader includes the previews.
+ * preview down now is an amber notice, and they have their own tab. Sites are
+ * grouped by project: a project with every site up folds into one line, one with
+ * a problem opens. Releases show live ones unless the reader includes the previews.
  */
 
-function deploymentState(status: string): { label: string; tone: Tone } {
+/** A release's result in words: Ready, Replaced, Failed, or the provider's own word while it runs. */
+export function deploymentState(status: string): { label: string; tone: Tone } {
   const value = status.toLowerCase();
   if (['live', 'ready', 'success', 'succeeded', 'deployed', 'completed'].includes(value)) return { label: 'Ready', tone: 'success' };
   // Vercel deactivates a deployment when a newer one replaces it: not a failure.
@@ -26,7 +28,7 @@ function deploymentState(status: string): { label: string; tone: Tone } {
 
 function coverageLabel(target: OperationsTarget): string {
   if (!target.coverageStart) return 'Waiting for the first check';
-  const days = Math.max(1, Math.floor((Date.now() - Date.parse(target.coverageStart)) / 86_400_000));
+  const days = Math.max(1, Math.round((Date.now() - Date.parse(target.coverageStart)) / 86_400_000));
   return days >= 30 ? `${target.samples30d.toLocaleString()} checks in 30 days` : `Checked since ${dateOnly(target.coverageStart)} (${days}d)`;
 }
 
@@ -46,27 +48,90 @@ function CheckStrip({ target }: Readonly<{ target: OperationsTarget }>) {
   </div>;
 }
 
+const isBelow = (target: OperationsTarget, targetPercent: number) =>
+  target.environment === 'production' && target.uptimePercent30d !== null && target.uptimePercent30d < targetPercent;
+const siteHead = <thead><tr className={headRow}><th className={th}>Site</th><th className={th}>Last checks</th><th className={th}>Up, last 30 days</th><th className={th}>Checks</th></tr></thead>;
+
+function SiteRow({ target, targetPercent, showWorkspace, down = false, indent = false }: Readonly<{
+  target: OperationsTarget; targetPercent: number; showWorkspace: boolean; down?: boolean; indent?: boolean;
+}>) {
+  const live = target.environment === 'production';
+  return <tr className={`${row} h-14`}>
+    <td className={`max-w-[320px] pr-4 ${indent ? 'pl-6' : ''}`}>
+      <a href={target.url} target="_blank" rel="noreferrer" className="inline-flex max-w-full items-center gap-1 truncate font-medium text-content hover:text-link">
+        <span className="truncate">{target.url.replace(/^https?:\/\//, '')}</span><ExternalLink className="h-3 w-3 shrink-0 text-content-muted" aria-hidden="true" /></a>
+      <div className="truncate text-[11px] text-content-muted">{[indent ? null : target.projectName, showWorkspace && !indent ? target.workspaceName : null,
+        live ? 'Live' : 'Client preview', down ? 'Down now' : null].filter(Boolean).join(' · ')}</div>
+    </td>
+    <td className="w-[200px] pr-4"><CheckStrip target={target} /></td>
+    <td className="whitespace-nowrap pr-4 tabular-nums">
+      <span className={isBelow(target, targetPercent) ? 'text-status-danger' : 'text-content'}>{uptime(target.uptimePercent30d)}</span>
+      <span className="text-[11px] text-content-muted">{live ? ` of ${targetPercent}%` : ' · not counted'}</span>
+    </td>
+    <td className="text-[11px] text-content-muted">{coverageLabel(target)}</td>
+  </tr>;
+}
+
 export function SitesTable({ targets, targetPercent, showWorkspace }: Readonly<{ targets: OperationsTarget[]; targetPercent: number; showWorkspace: boolean }>) {
   if (!targets.length) return <p className="py-6 text-xs text-content-muted">No sites are hosted for active projects yet.</p>;
   return <div className="overflow-x-auto">
     <table className={`${table} min-w-[720px]`}>
-      <thead><tr className={headRow}><th className={th}>Site</th><th className={th}>Last checks</th><th className={th}>Up, last 30 days</th><th className={th}>Checks</th></tr></thead>
-      <tbody>{targets.map(target => {
-        const live = target.environment === 'production';
-        const below = live && target.uptimePercent30d !== null && target.uptimePercent30d < targetPercent;
-        return <tr key={target.id} className={`${row} h-14`}>
-          <td className="max-w-[320px] pr-4">
-            <a href={target.url} target="_blank" rel="noreferrer" className="inline-flex max-w-full items-center gap-1 truncate font-medium text-content hover:text-link">
-              <span className="truncate">{target.url.replace(/^https?:\/\//, '')}</span><ExternalLink className="h-3 w-3 shrink-0 text-content-muted" aria-hidden="true" /></a>
-          <div className="truncate text-[11px] text-content-muted">{[target.projectName, showWorkspace ? target.workspaceName : null, live ? 'Live' : 'Client preview'].filter(Boolean).join(' · ')}</div>
-          </td>
-          <td className="w-[200px] pr-4"><CheckStrip target={target} /></td>
-          <td className="pr-4 tabular-nums">
-            <span className={below ? 'text-status-danger' : 'text-content'}>{uptime(target.uptimePercent30d)}</span>
-            <span className="text-[11px] text-content-muted">{live ? ` of ${targetPercent}%` : ' · not counted'}</span>
-          </td>
-          <td className="text-[11px] text-content-muted">{coverageLabel(target)}</td>
-        </tr>;
+      {siteHead}
+      <tbody>{targets.map(target => <SiteRow key={target.id} target={target} targetPercent={targetPercent} showWorkspace={showWorkspace} />)}</tbody>
+    </table>
+  </div>;
+}
+
+/** A project's sites and whether any needs a look: down now, or a live site below its uptime target. */
+export function siteGroups(targets: OperationsTarget[], incidents: OperationsIncident[], targetPercent: number) {
+  const downUrls = new Set(incidents.filter(incident => !incident.resolvedAt).map(incident => `${incident.environment}|${incident.url}`));
+  const byProject = new Map<string, OperationsTarget[]>();
+  for (const target of targets) byProject.set(target.projectId, [...(byProject.get(target.projectId) ?? []), target]);
+  return [...byProject.entries()].map(([projectId, sites]) => {
+    const down = sites.filter(site => downUrls.has(`${site.environment}|${site.url}`)).map(site => site.id);
+    const below = sites.filter(site => isBelow(site, targetPercent)).length;
+    return { projectId, projectName: sites[0].projectName, workspaceName: sites[0].workspaceName ?? null, sites, down, below, problem: down.length > 0 || below > 0 };
+  }).sort((a, b) => Number(b.problem) - Number(a.problem) || a.projectName.localeCompare(b.projectName));
+}
+
+/** Sites grouped by project: a project with a problem is open, the rest fold into one line each until opened. */
+function ProjectSites({ targets, incidents, targetPercent, showWorkspace, problemTone = 'danger' }: Readonly<{
+  targets: OperationsTarget[]; incidents: OperationsIncident[]; targetPercent: number; showWorkspace: boolean;
+  /** How a project with a problem reads: red for live sites, amber for client previews. */
+  problemTone?: Tone;
+}>) {
+  const groups = siteGroups(targets, incidents, targetPercent);
+  const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set());
+  if (!groups.length) return <p className="py-6 text-xs text-content-muted">No sites are hosted for active projects yet.</p>;
+  const toggle = (projectId: string) => setToggled(current => {
+    const next = new Set(current);
+    if (next.has(projectId)) next.delete(projectId); else next.add(projectId);
+    return next;
+  });
+  return <div className="overflow-x-auto">
+    <table className={`${table} min-w-[720px]`}>
+      {siteHead}
+      <tbody>{groups.map(group => {
+        // A project with a problem starts open; clicking flips whichever way it started.
+        const open = group.problem !== toggled.has(group.projectId);
+        let status = 'All up';
+        if (group.down.length) status = `${group.down.length} down now`;
+        else if (group.below) status = `${group.below} below the uptime target`;
+        return <Fragment key={group.projectId}>
+          <tr className={`${row} h-11 cursor-pointer hover:bg-surface-high/40`} onClick={() => toggle(group.projectId)}>
+            <td colSpan={4} className="pr-4">
+              <button type="button" aria-expanded={open} onClick={event => { event.stopPropagation(); toggle(group.projectId); }}
+                className="flex w-full items-center gap-2 rounded-sm text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-focus">
+                <ChevronRight className={`h-3.5 w-3.5 shrink-0 text-content-muted transition-transform ${open ? 'rotate-90' : ''}`} aria-hidden="true" />
+                <span className="truncate font-medium text-content">{group.projectName}</span>
+                <span className="truncate text-[11px] text-content-muted">{[showWorkspace ? group.workspaceName : null, `${group.sites.length} ${group.sites.length === 1 ? 'site' : 'sites'}`].filter(Boolean).join(' · ')}</span>
+                <StatusText tone={group.problem ? problemTone : 'success'} className="ml-auto">{status}</StatusText>
+              </button>
+            </td>
+          </tr>
+          {open && group.sites.map(site => <SiteRow key={site.id} target={site} targetPercent={targetPercent} showWorkspace={showWorkspace}
+            down={group.down.includes(site.id)} indent />)}
+        </Fragment>;
       })}</tbody>
     </table>
   </div>;
@@ -110,13 +175,16 @@ export function ReleaseTable({ deployments, showWorkspace }: Readonly<{ deployme
   </div>;
 }
 
-type Tab = 'live' | 'previews' | 'releases' | 'domains';
+export type SitesTab = 'live' | 'previews' | 'releases' | 'domains';
 
 const isLive = (item: { environment: string }) => item.environment === 'production';
 const downFor = (incident: OperationsIncident) => compactDuration(minutesBetween(incident.startedAt, null));
 
-export function LiveSitesView({ snapshot, showWorkspace }: Readonly<{ snapshot: OperationsSnapshot; showWorkspace: boolean }>) {
-  const [tab, setTab] = useState<Tab>('live');
+export function LiveSitesView({ snapshot, showWorkspace, tab, onTab }: Readonly<{
+  snapshot: OperationsSnapshot; showWorkspace: boolean;
+  /** The tab shown, held by the Operations Center so Today can open Live sites on a tab. */
+  tab: SitesTab; onTab: (tab: SitesTab) => void;
+}>) {
   const [withPreviews, setWithPreviews] = useState(false);
   const incidents = [...snapshot.incidents].sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
   const down = incidents.filter(incident => !incident.resolvedAt && isLive(incident));
@@ -139,7 +207,7 @@ export function LiveSitesView({ snapshot, showWorkspace }: Readonly<{ snapshot: 
         {incident.url.replace(/^https?:\/\//, '')}<span className="text-content-secondary"> · {incident.projectName} · down for {downFor(incident)}</span></li>)}</ul>
     </section>}
 
-    <Segmented label="Live sites view" value={tab} onChange={setTab} options={[
+    <Segmented label="Live sites view" value={tab} onChange={onTab} options={[
       { id: 'live', label: 'Live sites', count: liveTargets.length, tone: down.length ? 'danger' : undefined },
       { id: 'previews', label: 'Client previews (UAT)', count: previewTargets.length, tone: previewsDown.length ? 'warning' : undefined },
       { id: 'releases', label: 'Releases', count: releases.length },
@@ -148,8 +216,8 @@ export function LiveSitesView({ snapshot, showWorkspace }: Readonly<{ snapshot: 
 
     {tab === 'live' && <>
       <section aria-labelledby="sites-heading" className="space-y-2">
-        <SectionTitle id="sites-heading" title="Live sites" description="The production sites of projects in progress, from the main branch. Checked every minute; they count toward uptime." />
-        <SitesTable targets={liveTargets} targetPercent={snapshot.summary.productionTargetPercent} showWorkspace={showWorkspace} />
+        <SectionTitle id="sites-heading" title="Live sites" description="The production sites of projects in progress, from the main branch, by project. Checked every minute; they count toward uptime. A project with every site up is folded; open it to see its sites." />
+        <ProjectSites targets={liveTargets} incidents={incidents.filter(isLive)} targetPercent={snapshot.summary.productionTargetPercent} showWorkspace={showWorkspace} />
       </section>
 
       <section aria-labelledby="outages-heading" className="space-y-2">
@@ -161,8 +229,9 @@ export function LiveSitesView({ snapshot, showWorkspace }: Readonly<{ snapshot: 
     {tab === 'previews' && <>
       <section aria-labelledby="previews-heading" className="space-y-2">
         <SectionTitle id="previews-heading" title="Client previews"
-          description="The UAT sites clients open to review work and approve a release. Checked every 5 minutes; they do not count toward uptime." />
-        <SitesTable targets={previewTargets} targetPercent={snapshot.summary.productionTargetPercent} showWorkspace={showWorkspace} />
+          description="The UAT sites clients open to review work and approve a release, by project. Checked every 5 minutes; they do not count toward uptime." />
+        <ProjectSites targets={previewTargets} incidents={incidents.filter(incident => !isLive(incident))} targetPercent={snapshot.summary.productionTargetPercent}
+          showWorkspace={showWorkspace} problemTone="warning" />
       </section>
 
       <section aria-labelledby="preview-outages-heading" className="space-y-2">
