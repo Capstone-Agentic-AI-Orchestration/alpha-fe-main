@@ -1,5 +1,7 @@
 .cx-shell { position: relative; isolation: isolate; }
-.cx-orbit-background { position: absolute; z-index: 0; top: 52px; right: 0; left: 0; height: min(860px, 100vh); overflow: hidden; pointer-events: none; opacity: .72; }
+/* Ends inside the portal: a background reaching below it made the page scrollable, and focusing the
+   message box then shifted the whole portal up. */
+.cx-orbit-background { position: absolute; z-index: 0; top: 52px; right: 0; left: 0; height: min(860px, calc(100% - 52px)); overflow: hidden; pointer-events: none; opacity: .72; }
 .cx-orbit-background::after { position: absolute; z-index: 0; inset: 0; background: radial-gradient(ellipse at 50% 34%, transparent 15%, rgb(var(--ui-canvas) / .16) 74%, rgb(var(--ui-canvas) / .46)); content: ''; }
 .cx-orbit-background svg { position: absolute; z-index: 1; top: 23%; left: 70%; width: max(100%, 1100px); height: 100%; min-height: 680px; transform: translate(-50%, -50%); overflow: visible; }
 .cx-orbit-ring ellipse { fill: none; stroke: rgb(var(--ui-link) / .32); stroke-width: 1; stroke-dasharray: 1 13; vector-effect: non-scaling-stroke; }
@@ -94,7 +96,7 @@
 
 @media (max-width: 760px) {
   .cx-showcase-layout { min-height: calc(20rem + .65rem); grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(12rem, 2fr) minmax(8rem, 1fr); gap: .65rem; }
-  .cx-orbit-background { top: 56px; height: min(740px, 100vh); opacity: .52; }
+  .cx-orbit-background { top: 56px; height: min(740px, calc(100% - 56px)); opacity: .52; }
   .cx-orbit-background svg { top: 24%; left: 70%; width: 150%; min-width: 960px; }
   .cx-home-hero { align-items: flex-start; flex-direction: column; gap: .65rem; }
   .cx-home-hero h1 { font-size: clamp(1.5rem, 6vw, 2.2rem); }

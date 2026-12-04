@@ -65,7 +65,8 @@ function StageSwitcher(props: Readonly<PmStagePanelProps>) {
   const [seen, setSeen] = useState(current);
   if (seen !== current) { setSeen(current); setPicked(current ?? 'poc'); }
   const target = STAGE_STEPS.find(step => step.stage === picked)!;
-  return <section className="space-y-3" aria-label="Project stage">
+  // Relative: the radios and legend below are visually hidden, and must stay inside whatever scrolls this panel.
+  return <section className="relative space-y-3" aria-label="Project stage">
     <fieldset className="space-y-2" disabled={busy}>
       <legend className="sr-only">Project stage</legend>
       <div className="grid grid-cols-3 gap-1 rounded-lg border border-divider bg-well p-1">
