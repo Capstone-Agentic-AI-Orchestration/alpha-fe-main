@@ -8,11 +8,13 @@ let canRunBuilds = true;
 let visibleTabs = ['clients'];
 let sessionValues: Record<string, unknown> = {};
 let projects = [{ id: 'p1', name: 'Website refresh', key: 'WEB' }];
+let issues: Array<{ labels: string[] }> = [];
 vi.mock('@/app/AppContext', () => ({
   useApp: () => ({
     createIssue: vi.fn(),
     showToast: vi.fn(),
     projects,
+    issues,
     identity: { login: 'maya-reyes', name: 'Maya Reyes' },
     visibleTabs,
     can: (capability: string) => capability !== 'run_builds' || canRunBuilds
@@ -31,12 +33,42 @@ const render = () => renderToStaticMarkup(<CreateIssueModal isOpen onClose={() =
 describe('New task dialog', () => {
   it('is one form, with no agent mode and no create-another toggle', () => {
     const html = render();
-    for (const shown of ['New task', 'Task title', 'What needs to happen?', 'Description', 'Due date', 'Status', 'Priority', 'Assignee', 'Labels', 'Checklist items', 'Suggest steps with Alpha', 'Create task']) {
+    for (const shown of ['New task', 'Task title', 'What needs to happen?', 'Description', 'Due date', 'Status', 'Priority', 'Assignee', 'Labels and checklist', 'Suggest steps with Alpha', 'Create task']) {
       expect(html).toContain(shown);
     }
-    for (const gone of ['More options', '<details', 'Create another', 'Switch to', 'Create with agent', 'Deconstruct user prompt', 'Suggest from description', 'Plan a build when it’s created']) {
+    for (const gone of ['<details', 'Create another', 'Switch to', 'Create with agent', 'Deconstruct user prompt', 'Suggest from description', 'Plan a build when it’s created']) {
       expect(html).not.toContain(gone);
     }
+  });
+
+  it('marks both required fields and offers one-click due dates', () => {
+    const html = render();
+    expect(html.match(/text-status-danger" aria-hidden="true">\*<\/span>/g)).toHaveLength(2);
+    for (const shortcut of ['Today', 'Tomorrow', 'Next week', 'Month end']) {
+      expect(html).toContain(`>${shortcut}</button>`);
+    }
+  });
+
+  it('keeps labels and checklist folded away, while saying what is chosen inside', () => {
+    const folded = render();
+    expect(folded).toContain('aria-expanded="false"');
+    expect(folded).not.toContain('Checklist items');
+    sessionValues = { 'issueModal.labels': ['launch'], 'issueModal.subtasks': [{ key: 'a', title: 'Draft copy', keep: true }] };
+    expect(render()).toContain('1 label · 1 checklist item');
+    sessionValues = {};
+  });
+
+  it('offers the labels the workspace already uses, before the defaults, and hides system labels', () => {
+    issues = [{ labels: ['client-review', 'alpha:epic'] }];
+    sessionValues = { 'issueModal.showExtras': true };
+    const html = render();
+    expect(html).toContain('Checklist items');
+    expect(html).toContain('Add your own label');
+    expect(html.indexOf('>client-review</button>')).toBeGreaterThan(-1);
+    expect(html.indexOf('>client-review</button>')).toBeLessThan(html.indexOf('>frontend</button>'));
+    expect(html).not.toContain('alpha:epic');
+    issues = [];
+    sessionValues = {};
   });
 
   it('requires a due date before the task can be created', () => {
