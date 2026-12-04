@@ -7,7 +7,7 @@ import { actionsInput } from '@/features/projects/repository/ActionsRunDetail';
 
 /** The global Actions entry point uses the same viewer and an explicit project. */
 export function DeploymentsActionsView() {
-  const { projects, isActiveTab, activeWorkspaceId, identity, role } = useApp();
+  const { projects, isActiveTab, activeWorkspaceId, identity } = useApp();
   const [projectId, setProject] = useTabSessionState('deployments.actionsProject', '');
   const project = projects.find(p => p.id === projectId);
   const repositories = useActionsResource(() => apiService.getProjectRepos(projectId), `${activeWorkspaceId}|${identity?.login}|${projectId}`,
@@ -22,6 +22,6 @@ export function DeploymentsActionsView() {
     {project && repositories.error && <SectionError message={repositories.error} onRetry={repositories.reload} />}
     {project && repositories.loading && !repositories.data && <SectionLoading label="Loading project repositories…" />}
     {project && repositories.data && <ProjectActionsView key={`${activeWorkspaceId}|${identity?.login}|${projectId}`} projectId={projectId}
-      repositories={repositories.data.repositories} repository={null} active={isActiveTab} canPromote={role === 'pm' || role === 'admin'} />}
+      repositories={repositories.data.repositories} repository={null} active={isActiveTab} />}
   </div>;
 }

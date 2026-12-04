@@ -13,10 +13,16 @@ const selected: ActionsRun = { id: 11, repository: 'acme/shop', name: 'Backend C
 
 describe('project Actions UI', () => {
   it('keeps history filters in the project rather than sending users to GitHub', () => {
-    const html = renderToStaticMarkup(<ProjectActionsView projectId="p1" repositories={['acme/shop']} repository={null} active={false} canPromote={false} />);
+    const html = renderToStaticMarkup(<ProjectActionsView projectId="p1" repositories={['acme/shop']} repository={null} active={false} />);
     expect(html).toContain('Actions run filters'); expect(html).toContain('All branches');
     expect(html).toContain('Workflow in acme/shop'); expect(html).toContain('All workflows');
     expect(html).not.toContain('href="https://github.com');
+  });
+  it('points to the Pull requests tab for branch promotion instead of promoting here', () => {
+    const html = renderToStaticMarkup(<ProjectActionsView projectId="p1" repositories={['acme/shop']} repository="acme/shop" active={false} onOpenPromotion={vi.fn()} />);
+    expect(html).toContain('Branch promotion (dev → uat → main) is on the');
+    expect(html).toMatch(/<button type="button"[^>]*>Pull requests tab<\/button>/);
+    expect(html).not.toContain('Promotion pipeline');
   });
   it('renders project-local run detail tabs and metadata', () => {
     const html = renderToStaticMarkup(<ActionsRunDetail projectId="p1" selected={selected} active={false} onBack={vi.fn()} />);

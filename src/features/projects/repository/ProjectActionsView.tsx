@@ -1,20 +1,22 @@
 import { useState } from 'react';
 import { GitBranch, PlayCircle, RefreshCw } from 'lucide-react';
 import { apiService } from '@/shared/services/apiService';
-import type { RepoBranch } from '@/shared/types';
 import type { ActionsFilters, ActionsRun, ActionsWorkflow } from '@/shared/types/actions';
 import { RepoSection, SectionEmpty, SectionError, SectionLoading } from './SectionState';
 import { useActionsResource } from './useActionsResource';
 import { ActionsRunDetail, ActionsStatus, PageControls, actionsButton, actionsInput } from './ActionsRunDetail';
 import { relativeTime } from './repoFormat';
-import { PipelineStrip } from './PipelineStrip';
 import { DatePicker } from '@/shared/components/ui/date-picker';
 
-interface Props { projectId: string; repositories: string[]; repository: string | null; active: boolean; canPromote: boolean; canPromoteUat?: boolean }
+interface Props {
+  projectId: string; repositories: string[]; repository: string | null; active: boolean;
+  /** Open the Pull requests tab, where branch promotion lives. */
+  onOpenPromotion?: () => void;
+}
 const initialFilters: ActionsFilters = {};
 
 /** GitHub executes the workflow; all inspection stays in this project page. */
-export function ProjectActionsView({ projectId, repositories, repository, active, canPromote, canPromoteUat = canPromote }: Props) {
+export function ProjectActionsView({ projectId, repositories, repository, active, onOpenPromotion }: Props) {
   const [filters, setFilters] = useState<ActionsFilters>(initialFilters);
   const [draft, setDraft] = useState<ActionsFilters>(initialFilters);
   const [selected, selectRun] = useState<ActionsRun | null>(null);
@@ -29,7 +31,11 @@ export function ProjectActionsView({ projectId, repositories, repository, active
         <p className="mt-1 text-xs text-content-secondary">Inspect workflow runs, jobs, logs, and artifacts here in the project.</p></div>
       <button type="button" className={actionsButton} onClick={() => setRefresh(n => n + 1)}><RefreshCw className="mr-1 inline h-3 w-3" />Refresh history</button>
     </div>
-    {repository && <Promotion projectId={projectId} repo={repository} active={active} canPromote={canPromote} canPromoteUat={canPromoteUat} />}
+    <p className="text-[11px] text-content-secondary">
+      Branch promotion (dev → uat → main) is on the {onOpenPromotion
+        ? <button type="button" onClick={onOpenPromotion} className="underline underline-offset-2 hover:text-content focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-400">Pull requests tab</button>
+        : 'Pull requests tab'}.
+    </p>
     <form aria-label="Actions run filters" className="flex flex-wrap items-end gap-3 rounded-xl border border-divider bg-surface/50 p-3" onSubmit={e => { e.preventDefault(); setFilters(draft); }}>
       <label className="min-w-0 flex-1 text-[11px] text-content-secondary">Branch<input className={`${actionsInput} mt-1 block w-full`} placeholder="All branches" value={draft.branch || ''} onChange={e => setDraft(f => ({ ...f, branch: e.target.value.trim() || undefined }))} /></label>
       <label className="text-[11px] text-content-secondary">Status<select aria-label="Run status" className={`${actionsInput} mt-1 block`} value={draft.status || ''} onChange={e => setDraft(f => ({ ...f, status: e.target.value || undefined }))}>
@@ -105,13 +111,4 @@ function RunsPage({ projectId, repo, filters, active, refresh, selected, onSelec
     </>}
     <div className="px-3"><PageControls page={page} nextPage={data?.nextPage} loading={resource.loading} onPage={setPage} /></div>
   </div>;
-}
-
-function Promotion({ projectId, repo, active, canPromote, canPromoteUat }: { projectId: string; repo: string; active: boolean; canPromote: boolean; canPromoteUat: boolean }) {
-  const [branch, setBranch] = useState('dev');
-  const branches = useActionsResource<{ branches: RepoBranch[] }>(() => apiService.getRepoBranches(projectId, repo), `${repo}|promotion-branches`, active);
-  if (!branches.data) return null;
-  return <details className="rounded-lg border border-divider p-3"><summary className="cursor-pointer text-xs text-content-secondary">Branch promotion: dev → uat → main</summary>
-    <div className="mt-3"><PipelineStrip projectId={projectId} repo={repo} branchNames={branches.data.branches.map(b => b.name)} selectedBranch={branch} onSelectBranch={setBranch} canPromote={canPromote} canPromoteUat={canPromoteUat} onPromoted={branches.reload} /></div>
-  </details>;
 }

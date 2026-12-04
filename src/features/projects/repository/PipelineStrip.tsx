@@ -2,8 +2,8 @@ import { Skeleton } from '@/shared/components/ui/skeleton';
 import React, { useState } from 'react';
 import { ArrowRight, ExternalLink, GitMerge, Info, Loader2 } from 'lucide-react';
 
-import { apiService, parseApiError } from '@/shared/services/apiService';
-import { PIPELINE_BRANCHES, PipelineBranch, PromoteResult, PublishResult, RepoCompare } from '@/shared/types';
+import { ApiRequestError, apiService } from '@/shared/services/apiService';
+import { PIPELINE_BRANCHES, PipelineBranch, ProductionReadiness, PromoteResult, PublishResult, RepoCompare } from '@/shared/types';
 import { describeRepoError } from './repoFormat';
 import { RepoResource, useRepoResource } from './useRepoResource';
 
@@ -24,16 +24,33 @@ type Outcome =
   | { kind: 'published'; result: PublishResult }
   | { kind: 'error'; message: string };
 
+/** An open promotion pull request: dev → uat under dev, uat → main under uat. */
+export type OpenPromotions = Partial<Record<Step['from'], { number: number; url: string }>>;
+
+/**
+ * Why a promotion did not happen. The role sentence only when the server says the role was refused;
+ * otherwise the server's own reason, such as GitHub refusing a step, which used to be shown as a role problem.
+ */
+export function promotionErrorMessage(err: unknown, to: 'uat' | 'main'): string {
+  if (err instanceof ApiRequestError && err.code === 'capability_denied') {
+    return to === 'main' ? 'Only a project manager or an admin can publish to production.' : 'Your workspace role cannot deliver this project to UAT.';
+  }
+  return describeRepoError(err);
+}
+
 interface PipelineStripProps {
   projectId: string;
   repo: string;
   /** Names of the branches the repository actually has. */
   branchNames: string[];
-  selectedBranch: string | null;
-  onSelectBranch: (branch: string) => void;
+  selectedBranch?: string | null;
+  /** Browse a branch by clicking its stage. Without it the stages are labels only. */
+  onSelectBranch?: (branch: string) => void;
   /** Whether the current role may take the applicable step: open the UAT promotion, or publish to production. */
   canPromote: boolean;
   canPromoteUat?: boolean;
+  /** Promotion pull requests already open, so a step shows them instead of offering another. */
+  openPromotions?: OpenPromotions;
   /** A step opened or merged a pull request; the pull request list should reload. */
   onPromoted: () => void;
 }
@@ -50,10 +67,11 @@ export const PipelineStrip: React.FC<PipelineStripProps> = ({
   projectId,
   repo,
   branchNames,
-  selectedBranch,
+  selectedBranch = null,
   onSelectBranch,
   canPromote,
   canPromoteUat = canPromote,
+  openPromotions = {},
   onPromoted
 }) => {
   const has = (name: string) => branchNames.includes(name);
@@ -68,6 +86,13 @@ export const PipelineStrip: React.FC<PipelineStripProps> = ({
     `${projectId}|${repo}|main...uat|${branchesKey}`
   );
   const compares: Record<Step['from'], RepoResource<RepoCompare>> = { dev: devToUat, uat: uatToMain };
+  // Asked before the click, so a build the client has not approved says so instead of failing after it.
+  const uatAhead = uatToMain.data?.aheadBy ?? 0;
+  const readiness = useRepoResource<ProductionReadiness>(
+    canPromote && uatAhead > 0 ? () => apiService.getProductionReadiness(projectId, repo) : null,
+    `${projectId}|${repo}|production-readiness|${uatAhead}|${branchesKey}`
+  );
+  const notApproved = readiness.data?.state === 'not_approved' ? readiness.data.reason : undefined;
 
   const [running, setRunning] = useState<Step['from'] | null>(null);
   const [outcomes, setOutcomes] = useState<Partial<Record<Step['from'], Outcome>>>({});
@@ -81,6 +106,7 @@ export const PipelineStrip: React.FC<PipelineStripProps> = ({
         setOutcomes(prev => ({ ...prev, uat: { kind: 'published', result } }));
         onPromoted();
         compares.uat.reload();
+        readiness.reload();
       } else {
         const result = await apiService.promoteRepoBranch(projectId, repo, step);
         setOutcomes(prev => ({ ...prev, [step.from]: { kind: 'result', result } }));
@@ -90,10 +116,7 @@ export const PipelineStrip: React.FC<PipelineStripProps> = ({
         if (result.status === 'nothing_to_promote') compares[step.from].reload();
       }
     } catch (err) {
-      const { status } = parseApiError(err);
-      const message = status === 403
-        ? step.to === 'main' ? 'Only a project manager or an admin can publish to production.' : 'Your workspace role cannot deliver this project to UAT.'
-        : describeRepoError(err);
+      const message = promotionErrorMessage(err, step.to);
       setOutcomes(prev => ({ ...prev, [step.from]: { kind: 'error', message } }));
     } finally {
       setRunning(null);
@@ -114,7 +137,7 @@ export const PipelineStrip: React.FC<PipelineStripProps> = ({
                 branch={branch}
                 exists={has(branch)}
                 selected={selectedBranch === branch}
-                onSelect={() => onSelectBranch(branch)}
+                onSelect={onSelectBranch ? () => onSelectBranch(branch) : undefined}
               />
             </li>
             {step && (
@@ -127,6 +150,8 @@ export const PipelineStrip: React.FC<PipelineStripProps> = ({
                   running={running === step.from}
                   busy={running !== null}
                   outcome={outcomes[step.from]}
+                  openPull={openPromotions[step.from]}
+                  blockedReason={step.to === 'main' ? notApproved : undefined}
                   onPromote={() => void promote(step)}
                 />
               </li>
@@ -142,9 +167,21 @@ const StageNode: React.FC<{
   branch: PipelineBranch;
   exists: boolean;
   selected: boolean;
-  onSelect: () => void;
-}> = ({ branch, exists, selected, onSelect }) => (
-  <button
+  onSelect?: () => void;
+}> = ({ branch, exists, selected, onSelect }) => {
+  const label = (
+    <>
+      <span className="flex items-center gap-1.5 font-mono text-xs text-content">
+        <span className={`h-1.5 w-1.5 rounded-full ${exists ? 'bg-emerald-400' : 'bg-gray-600'}`} aria-hidden />
+        {branch}
+      </span>
+      <span className="text-[10px] text-content-muted">{exists ? STAGE_LABEL[branch] : 'Branch missing'}</span>
+    </>
+  );
+  if (!onSelect) {
+    return <div className="flex h-full w-full flex-col items-start justify-center gap-0.5 rounded-lg border border-divider bg-well px-3 py-2.5">{label}</div>;
+  }
+  return <button
     type="button"
     onClick={onSelect}
     disabled={!exists}
@@ -156,13 +193,9 @@ const StageNode: React.FC<{
         : 'border-divider bg-well hover:border-divider'
     }`}
   >
-    <span className="flex items-center gap-1.5 font-mono text-xs text-content">
-      <span className={`h-1.5 w-1.5 rounded-full ${exists ? 'bg-emerald-400' : 'bg-gray-600'}`} aria-hidden />
-      {branch}
-    </span>
-    <span className="text-[10px] text-content-muted">{exists ? STAGE_LABEL[branch] : 'Branch missing'}</span>
-  </button>
-);
+    {label}
+  </button>;
+};
 
 const StepLink: React.FC<{
   step: Step;
@@ -173,8 +206,12 @@ const StepLink: React.FC<{
   running: boolean;
   busy: boolean;
   outcome: Outcome | undefined;
+  /** The promotion pull request already open for this step. */
+  openPull?: { number: number; url: string };
+  /** Why this step cannot go now (the client has not approved uat), shown before any click. */
+  blockedReason?: string;
   onPromote: () => void;
-}> = ({ step, compare, missing, canPromote, running, busy, outcome, onPromote }) => {
+}> = ({ step, compare, missing, canPromote, running, busy, outcome, openPull, blockedReason, onPromote }) => {
   const ahead = compare.data?.aheadBy ?? 0;
   const behind = compare.data?.behindBy ?? 0;
 
@@ -213,11 +250,12 @@ const StepLink: React.FC<{
             <span className="text-content-muted">· {behind} behind</span>
           )}
         </div>
-        {canPromote && !missing && (
+        {/* dev → uat with its pull request open has nothing new to offer; publishing merges the open one. */}
+        {canPromote && !missing && !(step.to === 'uat' && openPull) && (
           <button
             type="button"
             onClick={onPromote}
-            disabled={busy || compare.loading || !compare.data || ahead === 0}
+            disabled={busy || compare.loading || !compare.data || ahead === 0 || Boolean(blockedReason)}
             className="inline-flex flex-shrink-0 items-center gap-1.5 rounded-lg bg-action px-2.5 py-1 text-[11px] font-medium text-on-action transition-colors hover:bg-action-hover disabled:opacity-40"
           >
             {running ? <Loader2 className="h-3 w-3 motion-safe:animate-spin" aria-hidden /> : <GitMerge className="h-3 w-3" aria-hidden />}
@@ -226,6 +264,10 @@ const StepLink: React.FC<{
         )}
       </div>
       <div aria-live="polite" className="text-[11px]">
+        {openPull && !outcome && (
+          <p className="text-content-secondary">Promotion open: <PullRequestLink url={openPull.url} number={openPull.number} /></p>
+        )}
+        {blockedReason && !outcome && <p className="text-status-warning">{blockedReason}</p>}
         {outcome && <PromoteOutcome step={step} outcome={outcome} />}
       </div>
     </div>

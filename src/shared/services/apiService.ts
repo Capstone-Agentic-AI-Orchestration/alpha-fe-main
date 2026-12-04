@@ -1426,6 +1426,9 @@ export const apiService = {
     return res.blob();
   },
   /** Open (or find) the next pipeline PR; UAT delivery is available to dev, PM, and admin, while production remains PM/admin. */
+  /** Whether uat may go to production now, asked before offering Publish to production. */
+  getProductionReadiness: (projectId: string, repo: string) =>
+    fetchJson<import('../types').ProductionReadiness>(`${projectRepoPath(projectId, repo)}/production-readiness`),
   promoteRepoBranch: (projectId: string, repo: string, step: { from: 'dev'; to: 'uat' } | { from: 'uat'; to: 'main' }) =>
     fetchJson<PromoteResult>(`${projectRepoPath(projectId, repo)}/promote`, {
       method: 'POST',
