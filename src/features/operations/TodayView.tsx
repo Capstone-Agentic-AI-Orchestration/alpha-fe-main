@@ -3,23 +3,22 @@ import { deploymentState, type SitesTab } from './LiveSitesView';
 import type { ReportsTab } from './ReportsView';
 import type { RequestFilter } from './RequestMonitor';
 import { ownerLabel } from './RequestDetail';
-import { ProjectsList, RequestsList } from './ServiceLevelOverview';
 import { compactDuration, isDueSoon, isLate } from './slaCells';
 import { Dot, quietButton, StatusText, type Tone } from './ui';
 
 /**
- * Today: what needs the admin now, each item one problem with the action that
- * deals with it, and an "all clear" when there is nothing. Under it, the open
- * requests (most urgent first, each opening in full) and the projects. The
- * service levels themselves are in Reports.
+ * Today: what needs the admin now, one line per problem with the action that
+ * deals with it, and "All clear" when there is nothing. Late requests are
+ * grouped by project manager, because the admin's next step is with the person
+ * who owns them. Lists and measures live on Requests, Live sites and Reports.
  */
 
 export type TodayAction =
   | { kind: 'ticket'; ticketId: string }
-  | { kind: 'requests'; filter: RequestFilter }
+  /** `owner`: one project manager's requests; null for requests with none; left out for everyone's. */
+  | { kind: 'requests'; filter: RequestFilter; owner?: string | null }
   | { kind: 'sites'; tab: SitesTab }
-  | { kind: 'reports'; tab: ReportsTab }
-  | { kind: 'settings' };
+  | { kind: 'reports'; tab: ReportsTab };
 
 export interface TodayItem {
   id: string; tone: Tone; title: string; detail?: string;
@@ -41,20 +40,26 @@ function latestLiveReleases(deployments: OperationsDeployment[]): OperationsDepl
   return [...latest.values()];
 }
 
-/** The requests that need someone: late first, then those close to a target. */
+/** Late requests, one line per project manager (most late first), then those due soon. */
 function requestItems(open: OperationsTicket[], now: number): TodayItem[] {
-  const items: TodayItem[] = [];
-  const late = open.filter(isLate).sort(oldestFirst);
-  if (late.length) {
-    const oldest = late[0];
-    const owners = [...new Set(late.map(ticket => ticket.ownerLogin).filter((login): login is string => Boolean(login)))];
-    const waited = oldest.startedAt ? `Oldest received ${compactDuration((now - Date.parse(oldest.startedAt)) / 60_000)} ago` : null;
-    items.push({
-      id: 'late', tone: 'danger', title: `${plural(late.length, 'request')} ${isAre(late.length)} late`,
-      detail: [waited, owners.length ? `Project managers: ${owners.map(ownerLabel).join(', ')}` : null].filter(Boolean).join(' · '),
-      actions: [{ label: 'Open oldest', action: { kind: 'ticket', ticketId: oldest.id } }, { label: 'See all late', action: { kind: 'requests', filter: 'late' } }],
-    });
+  const byOwner = new Map<string | null, OperationsTicket[]>();
+  for (const ticket of open.filter(isLate).sort(oldestFirst)) {
+    const owner = ticket.ownerLogin ?? null;
+    byOwner.set(owner, [...(byOwner.get(owner) ?? []), ticket]);
   }
+  const items: TodayItem[] = [...byOwner.entries()].sort((a, b) => b[1].length - a[1].length).map(([owner, tickets]) => {
+    const oldest = tickets[0];
+    const count = tickets.length;
+    const waited = oldest.startedAt ? `Oldest received ${compactDuration((now - Date.parse(oldest.startedAt)) / 60_000)} ago` : null;
+    const titles = tickets.slice(0, 3).map(ticket => ticket.title).join(', ') + (count > 3 ? ` and ${count - 3} more` : '');
+    const actions: TodayItem['actions'] = [{ label: 'Open oldest', action: { kind: 'ticket', ticketId: oldest.id } }];
+    if (count > 1) actions.push({ label: 'See them', action: { kind: 'requests', filter: 'late', owner } });
+    return {
+      id: `late-${owner ?? 'none'}`, tone: 'danger',
+      title: owner ? `${ownerLabel(owner)} has ${plural(count, 'late request')}` : `${plural(count, 'late request')} ${count === 1 ? 'has' : 'have'} no project manager`,
+      detail: [waited, titles].filter(Boolean).join(' · '), actions,
+    };
+  });
   const soon = open.filter(isDueSoon);
   if (soon.length) {
     items.push({ id: 'soon', tone: 'warning', title: `${plural(soon.length, 'request')} ${isAre(soon.length)} due soon`,
@@ -87,7 +92,7 @@ function siteItems(snapshot: OperationsSnapshot): TodayItem[] {
   return items;
 }
 
-/** Overdue tasks, missed delivery dates and projects with nothing to measure yet. */
+/** Overdue tasks and missed delivery dates. */
 function projectItems(snapshot: OperationsSnapshot, report: ServiceLevelReport | null, now: number): TodayItem[] {
   const items: TodayItem[] = [];
   const withOverdue = (report?.projects ?? []).filter(project => project.tasks?.overdue);
@@ -103,12 +108,6 @@ function projectItems(snapshot: OperationsSnapshot, report: ServiceLevelReport |
       detail: pastDate.map(milestone => `${milestone.title} (${milestone.projectName})`).join(', '),
       actions: [{ label: 'See projects', action: { kind: 'reports', tab: 'projects' } }] });
   }
-  const unmeasured = (report?.projects ?? []).filter(project => project.attained === null);
-  if (unmeasured.length) {
-    items.push({ id: 'unmeasured', tone: 'muted', title: `${plural(unmeasured.length, 'project')} ${isAre(unmeasured.length)} not measured yet`,
-      detail: 'No live site or finished requests in the last 30 days. Leave out test and demo projects so they do not count.',
-      actions: [{ label: 'Review projects', action: { kind: 'settings' } }] });
-  }
   return items;
 }
 
@@ -118,39 +117,28 @@ export function todayItems(snapshot: OperationsSnapshot, report: ServiceLevelRep
   return [...requestItems(open, now), ...siteItems(snapshot), ...projectItems(snapshot, report, now)];
 }
 
-export function TodayView({ snapshot, report, showWorkspace, onAction, onViewRequests, onViewProjects }: Readonly<{
-  snapshot: OperationsSnapshot; report: ServiceLevelReport | null; showWorkspace: boolean;
-  onAction: (action: TodayAction) => void; onViewRequests: () => void; onViewProjects: () => void;
+export function TodayView({ snapshot, report, onAction }: Readonly<{
+  snapshot: OperationsSnapshot; report: ServiceLevelReport | null; onAction: (action: TodayAction) => void;
 }>) {
   const items = todayItems(snapshot, report);
-  const needing = items.filter(item => item.tone === 'danger' || item.tone === 'warning').length;
-  let heading = 'All clear';
-  if (needing) heading = `${needing} ${needing === 1 ? 'thing needs' : 'things need'} your attention`;
   const liveSites = snapshot.targets.filter(target => target.environment === 'production');
   const liveDown = snapshot.incidents.some(incident => !incident.resolvedAt && incident.environment === 'production');
-  const owners = new Map(snapshot.projects.map(project => [project.projectId, project.ownerLogin]));
-  return <div className="flex flex-col gap-6 fit:min-h-0 fit:flex-1">
-    <section aria-labelledby="today-heading" className="shrink-0">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 id="today-heading" className="text-sm font-semibold text-content">{heading}</h2>
-        {liveSites.length > 0 && !liveDown && <StatusText tone="success">All {plural(liveSites.length, 'live site')} up</StatusText>}
-      </div>
-      {items.length ? <ul className="mt-2 divide-y divide-divider border-y border-divider">{items.map(item => <li key={item.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2.5">
-        <span className="pt-0.5"><Dot tone={item.tone} /></span>
-        <div className="min-w-0 flex-1">
-          <div className="text-xs font-medium text-content">{item.title}</div>
-          {item.detail && <div className="truncate text-[11px] text-content-muted" title={item.detail}>{item.detail}</div>}
-        </div>
-        <div className="flex shrink-0 flex-wrap gap-2">{item.actions.map(({ label, action }) =>
-          <button key={label} type="button" className={`${quietButton} h-7`} onClick={() => onAction(action)}>{label}</button>)}</div>
-      </li>)}</ul>
-        : <p className="mt-2 text-xs text-content-muted">No late requests, sites down, failed releases or missed dates. Everything is on track.</p>}
-    </section>
-
-    <div className="grid gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] fit:min-h-[168px] fit:flex-1 fit:grid-rows-[minmax(168px,1fr)]">
-      <RequestsList tickets={snapshot.tickets} showWorkspace={showWorkspace} onViewAll={onViewRequests}
-        onOpenTicket={ticketId => onAction({ kind: 'ticket', ticketId })} />
-      {report && <ProjectsList projects={report.projects} kpis={report.kpis} owners={owners} showWorkspace={showWorkspace} onViewAll={onViewProjects} />}
+  let heading = 'All clear';
+  if (items.length) heading = `${items.length} ${items.length === 1 ? 'thing needs' : 'things need'} your attention`;
+  return <section aria-labelledby="today-heading">
+    <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+      <h2 id="today-heading" className="text-[18px] font-semibold text-content">{heading}</h2>
+      {liveSites.length > 0 && !liveDown && <StatusText tone="success">All {plural(liveSites.length, 'live site')} up</StatusText>}
     </div>
-  </div>;
+    {items.length ? <ul className="mt-3 divide-y divide-divider border-y border-divider">{items.map(item => <li key={item.id} className="flex flex-wrap items-center gap-x-4 gap-y-3 py-4">
+      <Dot tone={item.tone} />
+      <div className="min-w-0 flex-1">
+        <div className="text-[16px] font-medium text-content">{item.title}</div>
+        {item.detail && <div className="mt-0.5 truncate text-[14px] text-content-muted" title={item.detail}>{item.detail}</div>}
+      </div>
+      <div className="flex shrink-0 flex-wrap gap-2">{item.actions.map(({ label, action }) =>
+        <button key={label} type="button" className={quietButton} onClick={() => onAction(action)}>{label}</button>)}</div>
+    </li>)}</ul>
+      : <p className="mt-3 text-[16px] text-content-secondary">No late requests, sites down, failed releases or missed dates. Everything is on track.</p>}
+  </section>;
 }

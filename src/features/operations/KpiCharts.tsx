@@ -61,7 +61,7 @@ function paths(points: KpiPoint[], s: Scale): string[] {
 export function KpiSparkline({ points, unit, label }: Readonly<{ points: KpiPoint[]; unit: KpiUnit; label: string }>) {
   const width = 112; const height = 28;
   const measured = points.filter(point => point.value !== null);
-  if (measured.length < 2) return <span className="text-[10px] text-content-muted">{measured.length ? 'One week measured' : 'No weekly history yet'}</span>;
+  if (measured.length < 2) return <span className="text-[11px] text-content-muted">{measured.length ? 'One week measured' : 'No weekly history yet'}</span>;
   const s = scale(points, null, unit, width, height, { left: 4, right: 4, top: 4, bottom: 4 });
   const lastIndex = points.map(point => point.value !== null).lastIndexOf(true);
   return <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" className="overflow-visible"
@@ -112,7 +112,7 @@ export function KpiTrendChart({ points, unit, target, label }: Readonly<{ points
       </g>)}
       {!measured && <text x={width / 2} y={height / 2} textAnchor="middle" className="fill-content-muted" fontSize={11}>No weekly data yet</text>}
     </svg>
-    {active && <div role="status" className="pointer-events-none absolute top-0 rounded-md border border-divider bg-surface px-2 py-1 text-[11px] shadow-sm"
+    {active && <div role="status" className="pointer-events-none absolute top-0 rounded-md border border-divider bg-surface px-2 py-1 text-[12px] shadow-sm"
       style={{ left: `${Math.min(70, Math.max(0, (s.x(hover!) / width) * 100 - 15))}%` }}>
       <div className="text-content-muted">Week of {weekLabel(active)}</div>
       <div className="font-semibold tabular-nums text-content">{formatKpiValue(active.value, unit)}</div>

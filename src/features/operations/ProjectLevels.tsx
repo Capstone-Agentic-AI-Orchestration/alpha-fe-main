@@ -3,7 +3,7 @@ import type { KpiValue, OperationsSnapshot, ProjectServiceLevel, ProjectStage } 
 import { formatDuration, formatKpiValue } from './serviceLevelFormat';
 import { Pager, pageOf, useFitRows } from './fitRows';
 import { dateOnly, dateTime, StatePill } from './slaCells';
-import { headRow, row, SectionTitle, Segmented, StatusText, table, th } from './ui';
+import { headRow, linkButton, row, SectionTitle, Segmented, StatusText, table, th } from './ui';
 
 /**
  * Every active project against its agreed service levels, and the dates it was
@@ -80,58 +80,72 @@ export function deliveryRows(snapshot: Pick<OperationsSnapshot, 'projects' | 'mi
 }
 export type DeliveryRow = ReturnType<typeof deliveryRows>[number];
 
-const ROW = 52;
-const DATE_ROW = 44;
+const ROW = 64;
+const DATE_ROW = 56;
 
 function rateTone(value: number | null, target: number | null): string {
   if (value === null || target === null) return 'text-content-muted';
   return value >= target ? 'text-content' : 'text-status-danger';
 }
 
+/**
+ * Measured projects first, those missing targets at the top. Projects with nothing to measure yet (no live site and
+ * no finished requests) are folded into one line under the table, so they do not bury the ones that are.
+ */
 function LevelsTable({ projects, kpis, showWorkspace }: Readonly<{ projects: ProjectServiceLevel[]; kpis: KpiValue[]; showWorkspace: boolean }>) {
   const [page, setPage] = useState(0);
-  const [box, rows] = useFitRows<HTMLDivElement>(ROW, { reserved: 36 });
+  const [showUnmeasured, setShowUnmeasured] = useState(false);
+  const [box, rows] = useFitRows<HTMLDivElement>(ROW, { reserved: 40 });
   const targets = requestTargets(kpis);
-  const shown = pageOf(byAttention(projects), page, rows);
+  const unmeasured = projects.filter(project => project.attained === null);
+  const listed = byAttention(showUnmeasured ? projects : projects.filter(project => project.attained !== null));
+  const shown = pageOf(listed, page, rows);
+  const empty = projects.length ? 'No project is measured yet.' : 'No active projects yet.';
   const rate = (value: number | null, target: number | null) => <span className={`tabular-nums ${rateTone(value, target)}`}>{formatKpiValue(value, '%')}</span>;
   return <>
+    {unmeasured.length > 0 && <p className="shrink-0 pt-3 text-[14px] text-content-muted">
+      <span className="text-content-secondary">{plural(unmeasured.length, 'project')} not measured yet</span> (no live site or finished requests):{' '}
+      {unmeasured.map(project => project.projectName).join(', ')}.{' '}
+      <button type="button" className={linkButton} onClick={() => { setShowUnmeasured(value => !value); setPage(0); }}>
+        {showUnmeasured ? 'Hide them from the table' : 'Show them in the table'}</button>
+    </p>}
     <div ref={box} className="mt-3 overflow-x-auto overflow-y-hidden fit:min-h-0 fit:flex-1">
-      {!projects.length ? <p className="py-6 text-xs text-content-muted">No active projects yet.</p> : <table className={`${table} min-w-[860px]`}>
+      {!listed.length ? <p className="py-6 text-[14px] text-content-muted">{empty}</p> : <table className={`${table} min-w-[860px]`}>
         <thead><tr className={headRow}>
           <th className={th}>Project</th><th className={th}>Live sites up</th>
           <th className={th}>Replied on time{targets.response !== null ? ` · ≥ ${targets.response}%` : ''}</th>
           <th className={th}>Finished on time{targets.resolution !== null ? ` · ≥ ${targets.resolution}%` : ''}</th>
           <th className={th}>Open requests and tasks</th><th className={th}>Result</th>
         </tr></thead>
-        <tbody>{shown.visible.map(project => <tr key={project.projectId} className={`${row} h-[3.25rem]`}>
+        <tbody>{shown.visible.map(project => <tr key={project.projectId} className={`${row} h-16`}>
           <td className="max-w-[240px] pr-4"><div className="truncate font-medium text-content">{project.projectName}</div>
-            <div className="truncate text-[11px] text-content-muted">{[stageLine(project, showWorkspace), project.slaSource === 'contract' ? (project.slaVersion ? `Contract v${project.slaVersion}` : 'Contract') : 'Company standard'].filter(Boolean).join(' · ')}</div></td>
+            <div className="truncate text-[12px] text-content-muted">{[stageLine(project, showWorkspace), project.slaSource === 'contract' ? (project.slaVersion ? `Contract v${project.slaVersion}` : 'Contract') : 'Company standard'].filter(Boolean).join(' · ')}</div></td>
           <td className="whitespace-nowrap pr-4">{project.availability === null ? <span className="text-content-muted">No live site</span>
-            : <>{rate(project.availability, project.agreed.availabilityTarget)}<span className="text-[11px] text-content-muted"> of {project.agreed.availabilityTarget}%</span></>}</td>
+            : <>{rate(project.availability, project.agreed.availabilityTarget)}<span className="text-[12px] text-content-muted"> of {project.agreed.availabilityTarget}%</span></>}</td>
           <td className="pr-4">{project.responseCompliance === null ? <span className="text-content-muted">No replies yet</span> : rate(project.responseCompliance, targets.response)}
-            {project.firstResponseMinutes !== null && <div className="text-[11px] text-content-muted">first reply avg {formatDuration(project.firstResponseMinutes)}</div>}</td>
+            {project.firstResponseMinutes !== null && <div className="text-[12px] text-content-muted">first reply avg {formatDuration(project.firstResponseMinutes)}</div>}</td>
           <td className="pr-4">{project.resolutionCompliance === null ? <span className="text-content-muted">None finished</span> : rate(project.resolutionCompliance, targets.resolution)}</td>
           <td className="max-w-[240px] pr-4 text-content-secondary">
             <div className="truncate tabular-nums">{project.requests ? plural(project.requests.open, 'open request') : 'No requests'}
               {project.requests?.atRisk ? <span className="text-status-warning"> · {project.requests.atRisk} due soon</span> : null}</div>
-            <div className={`truncate text-[11px] tabular-nums ${project.tasks?.overdue ? 'text-status-warning' : 'text-content-muted'}`}>Tasks: {taskCell(project.tasks)}</div></td>
+            <div className={`truncate text-[12px] tabular-nums ${project.tasks?.overdue ? 'text-status-warning' : 'text-content-muted'}`}>Tasks: {taskCell(project.tasks)}</div></td>
           <td className="max-w-[240px]"><AgreementMark attained={project.attained} missed={missedTargets(project, targets)} /></td>
         </tr>)}</tbody>
       </table>}
     </div>
-    <Pager page={shown.page} pages={shown.pages} size={rows} total={projects.length} noun="projects" onPage={setPage} />
+    <Pager page={shown.page} pages={shown.pages} size={rows} total={listed.length} noun="projects" onPage={setPage} />
   </>;
 }
 
 function DatesTable({ deliveries }: Readonly<{ deliveries: DeliveryRow[] }>) {
   const [page, setPage] = useState(0);
-  const [box, rows] = useFitRows<HTMLDivElement>(DATE_ROW, { reserved: 36 });
+  const [box, rows] = useFitRows<HTMLDivElement>(DATE_ROW, { reserved: 40 });
   const shown = pageOf(deliveries, page, rows);
   return <>
     <div ref={box} className="mt-3 overflow-x-auto overflow-y-hidden fit:min-h-0 fit:flex-1">
-      {!deliveries.length ? <p className="py-6 text-xs text-content-muted">No project or milestone has a target date yet. Dates are set on each project.</p> : <table className={`${table} min-w-[720px]`}>
+      {!deliveries.length ? <p className="py-6 text-[14px] text-content-muted">No project or milestone has a target date yet. Dates are set on each project.</p> : <table className={`${table} min-w-[720px]`}>
         <thead><tr className={headRow}><th className={th}>Delivery</th><th className={th}>Project</th><th className={th}>Target date</th><th className={th}>Finished</th><th className={th}>Result</th></tr></thead>
-        <tbody>{shown.visible.map(item => <tr key={item.id} className={`${row} h-11`}>
+        <tbody>{shown.visible.map(item => <tr key={item.id} className={`${row} h-14`}>
           <td className="max-w-[260px] truncate pr-4 font-medium text-content">{item.title}</td>
           <td className="max-w-[220px] truncate pr-4 text-content-secondary">{item.projectName}</td>
           <td className="whitespace-nowrap pr-4 text-content-secondary">{dateOnly(item.targetDate)}</td>

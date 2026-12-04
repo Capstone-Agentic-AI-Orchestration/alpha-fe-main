@@ -58,7 +58,7 @@ function defaultLabel(policies: OperationsTicketPolicy[], priority: TicketPriori
 /** A settings section: its name and what it does on the left, its fields on the right. */
 export function FormRow({ title, description, children }: Readonly<{ title: string; description: string; children: ReactNode }>) {
   return <section className="grid gap-x-10 gap-y-3 border-t border-divider py-6 first:border-0 first:pt-0 lg:grid-cols-[260px_minmax(0,1fr)]">
-    <div><h2 className="text-sm font-semibold text-content">{title}</h2><p className="mt-1 text-[11px] text-content-muted">{description}</p></div>
+    <div><h2 className="text-[16px] font-semibold text-content">{title}</h2><p className="mt-1 text-[12px] text-content-muted">{description}</p></div>
     <div className="min-w-0">{children}</div>
   </section>;
 }
@@ -127,17 +127,17 @@ export function TargetsView({ snapshot, kpis, canManage, onSaved, notify, showCo
 
   const disabled = !canManage || saving;
   return <div className="pb-16">
-    {!canManage && <p className="mb-6 text-[11px] text-content-muted">Only workspace managers can change targets.</p>}
+    {!canManage && <p className="mb-6 text-[12px] text-content-muted">Only workspace managers can change targets.</p>}
 
     <FormRow title="Live site uptime" description="For every live site over a rolling 30 days. A project's contract can agree its own.">
       <div className="flex flex-wrap items-center gap-2">
         <label htmlFor="ops-target" className="sr-only">Live site uptime target, percent</label>
         <input id="ops-target" className={`${control} w-24 tabular-nums`} type="number" min="90" max="100" step="0.1" value={uptime}
           onChange={event => setUptime(event.target.value)} disabled={disabled} />
-        <span className="text-xs text-content-secondary">%</span>
-        <span className="text-[11px] text-content-muted">Default 99.9%</span>
+        <span className="text-[14px] text-content-secondary">%</span>
+        <span className="text-[12px] text-content-muted">Default 99.9%</span>
       </div>
-      <p className="mt-3 text-[11px] text-content-muted">Live sites are checked every minute and UAT client previews every 5 minutes. An outage opens after 2 failed checks in a row and closes after 2 passes; 90 days of checks are kept.</p>
+      <p className="mt-3 text-[12px] text-content-muted">Live sites are checked every minute and UAT client previews every 5 minutes. An outage opens after 2 failed checks in a row and closes after 2 passes; 90 days of checks are kept.</p>
     </FormRow>
 
     <FormRow title="Request reply and finish times" description="For the whole company; a project's contract overrides them. A blank priority uses the default shown under it. The timer pauses while a request waits on the client.">
@@ -162,40 +162,40 @@ export function TargetsView({ snapshot, kpis, canManage, onSaved, notify, showCo
                     <option value="minutes">minutes</option><option value="hours">hours</option><option value="days">days</option>
                   </select>
                 </div>
-                <div className="mt-1 h-4 text-[11px] text-content-muted">
+                <div className="mt-1 h-4 text-[12px] text-content-muted">
                   {defaultLabel(snapshot.ticketPolicies, priority, field === 'response' ? 'responseMinutes' : 'resolutionMinutes', !draft.amount.trim())}</div>
               </td>;
             })}
           </tr>)}</tbody>
         </table>
       </div>
-      <p className="mt-3 text-[11px] text-content-muted">Each request's priority is set on the Requests view.</p>
+      <p className="mt-3 text-[12px] text-content-muted">Each request's priority is set on the Requests view.</p>
     </FormRow>
 
     <FormRow title="Metric targets" description="What each service level and supporting indicator should reach, for every workspace. Leave one empty to use the built-in default shown. Live sites up uses the uptime target above.">
-      {!kpis ? <p className="text-xs text-content-muted">Measuring service levels…</p> : <div className="overflow-x-auto">
+      {!kpis ? <p className="text-[14px] text-content-muted">Measuring service levels…</p> : <div className="overflow-x-auto">
         <table className={`${table} min-w-[560px]`}>
           <thead><tr className={headRow}><th className={th}>Metric</th><th className={th}>Last 30 days</th><th className={th}>Target in use</th><th className={th}>Your target</th></tr></thead>
-          <tbody>{metricKpis.map(kpi => <tr key={kpi.id} className={`${row} h-11`}>
-            <td className="pr-4"><span className="text-content">{kpi.label}</span>{showCodes && <> <span className="font-mono text-[11px] text-content-muted">{kpi.code}</span></>}</td>
+          <tbody>{metricKpis.map(kpi => <tr key={kpi.id} className={`${row} h-14`}>
+            <td className="pr-4"><span className="text-content">{kpi.label}</span>{showCodes && <> <span className="font-mono text-[12px] text-content-muted">{kpi.code}</span></>}</td>
             <td className="pr-4 tabular-nums text-content-secondary">{formatKpiValue(kpi.value, kpi.unit)}</td>
-            <td className="pr-4 text-content-secondary">{formatTarget(kpi)}{targetSourceLabel(kpi.targetSource) ? <span className="text-[11px] text-content-muted"> · {targetSourceLabel(kpi.targetSource)}</span> : null}</td>
+            <td className="pr-4 text-content-secondary">{formatTarget(kpi)}{targetSourceLabel(kpi.targetSource) ? <span className="text-[12px] text-content-muted"> · {targetSourceLabel(kpi.targetSource)}</span> : null}</td>
             <td><span className="inline-flex items-center gap-1.5 whitespace-nowrap">
               <input type="number" min={0} step="any" inputMode="decimal" aria-label={`Target for ${kpi.label}`} disabled={disabled}
                 value={kpiDrafts[kpi.id] ?? ''}
                 onChange={event => setKpiDrafts(current => ({ ...current, [kpi.id]: event.target.value }))} className={`${control} w-24 tabular-nums`} />
-              <span className="text-[11px] text-content-muted">{UNIT_SUFFIX[kpi.unit]}</span></span></td>
+              <span className="text-[12px] text-content-muted">{UNIT_SUFFIX[kpi.unit]}</span></span></td>
           </tr>)}</tbody>
         </table>
       </div>}
     </FormRow>
 
     <FormRow title="Delivery dates" description="Projects and milestones are measured against these dates. They are set on each project.">
-      <p className="text-xs text-content-secondary">{snapshot.milestones.length} milestones across {snapshot.projects.length} projects. See them, with whether each was on time, under Projects › Milestone dates.</p>
+      <p className="text-[14px] text-content-secondary">{snapshot.milestones.length} milestones across {snapshot.projects.length} projects. See them, with whether each was on time, under Projects › Milestone dates.</p>
     </FormRow>
 
     {canManage && <div className="sticky bottom-0 -mx-5 flex flex-wrap items-center justify-end gap-3 border-t border-divider bg-canvas/95 px-5 py-3 backdrop-blur lg:-mx-7 lg:px-7">
-      <span className="mr-auto text-[11px] text-content-muted" aria-live="polite">{changes ? `${changes} unsaved ${changes === 1 ? 'change' : 'changes'}` : 'All targets saved'}</span>
+      <span className="mr-auto text-[12px] text-content-muted" aria-live="polite">{changes ? `${changes} unsaved ${changes === 1 ? 'change' : 'changes'}` : 'All targets saved'}</span>
       <button type="button" className={quietButton} disabled={!changes || saving} onClick={discard}>Discard</button>
       <button type="button" className={primaryButton} disabled={!changes || saving} onClick={() => void save()}>{saving ? 'Saving…' : 'Save targets'}</button>
     </div>}

@@ -20,7 +20,7 @@ function waitingOn(ticket: OperationsTicket): string {
 }
 
 function Fact({ label, children }: Readonly<{ label: string; children: React.ReactNode }>) {
-  return <div className="min-w-0"><dt className="text-[11px] text-content-muted">{label}</dt><dd className="mt-0.5 truncate text-xs text-content">{children}</dd></div>;
+  return <div className="min-w-0"><dt className="text-[12px] text-content-muted">{label}</dt><dd className="mt-0.5 truncate text-[14px] text-content">{children}</dd></div>;
 }
 
 function Messages({ ticketId }: Readonly<{ ticketId: string }>) {
@@ -37,16 +37,16 @@ function Messages({ ticketId }: Readonly<{ ticketId: string }>) {
     return () => { current = false; };
   }, [api, ticketId]);
 
-  if (error) return <p className="text-xs text-status-danger">The messages could not be loaded: {error}</p>;
-  if (!messages) return <p className="text-xs text-content-muted">Loading messages…</p>;
-  if (!messages.length) return <p className="text-xs text-content-muted">No messages on this request yet.</p>;
+  if (error) return <p className="text-[14px] text-status-danger">The messages could not be loaded: {error}</p>;
+  if (!messages) return <p className="text-[14px] text-content-muted">Loading messages…</p>;
+  if (!messages.length) return <p className="text-[14px] text-content-muted">No messages on this request yet.</p>;
   return <ol className="space-y-3">{messages.map(message => {
     const fromClient = message.authorKind === 'client';
     return <li key={message.id} className={`max-w-[85%] rounded-md border border-divider px-3 py-2 ${fromClient ? '' : 'ml-auto bg-surface-high/50'}`}>
-      <div className="flex items-baseline justify-between gap-3 text-[11px] text-content-muted">
+      <div className="flex items-baseline justify-between gap-3 text-[12px] text-content-muted">
         <span className="font-medium text-content-secondary">{fromClient ? 'Client' : 'Project manager'}</span><span>{dateTime(message.createdAt)}</span>
       </div>
-      <p className="mt-1 whitespace-pre-wrap break-words text-xs text-content">{message.body}</p>
+      <p className="mt-1 whitespace-pre-wrap break-words text-[14px] text-content">{message.body}</p>
     </li>;
   })}</ol>;
 }
@@ -63,13 +63,13 @@ export function RequestDetail({ ticket, showWorkspace, onClose }: Readonly<{ tic
         <Fact label={ticket.done ? 'Marked done' : 'Closed'}>{ticket.closedAt ? dateTime(ticket.closedAt) : 'Not yet'}</Fact>
       </dl>
       <div className="grid grid-cols-2 gap-6 border-y border-divider py-3">
-        <div><div className="mb-1 text-[11px] text-content-muted">First reply</div><SlaMetricCell metric={ticket.response} /></div>
-        <div><div className="mb-1 text-[11px] text-content-muted">Finish</div><SlaMetricCell metric={ticket.resolution} /></div>
+        <div><div className="mb-1 text-[12px] text-content-muted">First reply</div><SlaMetricCell metric={ticket.response} /></div>
+        <div><div className="mb-1 text-[12px] text-content-muted">Finish</div><SlaMetricCell metric={ticket.resolution} /></div>
       </div>
       <section aria-labelledby="request-messages">
         <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-          <h3 id="request-messages" className="text-xs font-semibold text-content">Messages with the client</h3>
-          <span className="text-[11px] text-content-muted">Read-only. {ticket.ownerLogin ? `Replies come from ${ownerLabel(ticket.ownerLogin)}.` : 'Replies come from the project manager.'}</span>
+          <h3 id="request-messages" className="text-[14px] font-semibold text-content">Messages with the client</h3>
+          <span className="text-[12px] text-content-muted">Read-only. {ticket.ownerLogin ? `Replies come from ${ownerLabel(ticket.ownerLogin)}.` : 'Replies come from the project manager.'}</span>
         </div>
         <Messages ticketId={ticket.id} />
       </section>

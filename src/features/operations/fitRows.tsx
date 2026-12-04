@@ -49,7 +49,7 @@ export function Pager({ page, pages, size, total, noun, onPage }: Readonly<{
   if (pages <= 1) return null;
   const first = page * size + 1;
   const button = 'rounded-md border border-divider p-1 text-content-secondary hover:bg-surface-high disabled:opacity-40';
-  return <div className="flex shrink-0 items-center justify-end gap-2 pt-2 text-[11px] text-content-muted">
+  return <div className="flex shrink-0 items-center justify-end gap-2 pt-2 text-[12px] text-content-muted">
     <span className="tabular-nums">{first}–{Math.min(total, first + size - 1)} of {total} {noun}</span>
     <button type="button" aria-label="Previous page" className={button} disabled={page === 0} onClick={() => onPage(page - 1)}><ChevronLeft className="h-3.5 w-3.5" /></button>
     <button type="button" aria-label="Next page" className={button} disabled={page >= pages - 1} onClick={() => onPage(page + 1)}><ChevronRight className="h-3.5 w-3.5" /></button>
