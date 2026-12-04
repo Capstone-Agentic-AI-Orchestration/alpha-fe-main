@@ -17,12 +17,34 @@ export function dateOnly(value: string | null | undefined): string {
   return Number.isNaN(time.getTime()) ? value : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(time);
 }
 
+/** "45m", "8h", "1h 25m", "2d", "4d 15h": the smaller unit only when it is not zero. */
 export function compactDuration(minutes: number | null): string {
   if (minutes === null) return '—';
-  if (minutes < 60) return `${minutes}m`;
-  const hours = Math.floor(minutes / 60);
+  const whole = Math.round(minutes);
+  if (whole < 60) return `${whole}m`;
+  const hours = Math.floor(whole / 60);
   const days = Math.floor(hours / 24);
-  return days ? `${days}d ${hours % 24}h` : `${hours}h ${minutes % 60}m`;
+  if (days) return hours % 24 ? `${days}d ${hours % 24}h` : `${days}d`;
+  return whole % 60 ? `${hours}h ${whole % 60}m` : `${hours}h`;
+}
+
+/**
+ * A request code short enough to read in a list: "TKT-1D5533CE" for the stored
+ * "TKT-" and 32 characters. Shorter codes are kept as they are.
+ */
+export function shortReference(reference: string): string {
+  return /^[A-Z]+-[A-F0-9]{16,}$/.test(reference) ? reference.slice(0, reference.indexOf('-') + 9) : reference;
+}
+
+/** A request's short code. Hovering shows the full code, and copying the short code copies the full one. */
+export function TicketReference({ reference, className = '' }: Readonly<{ reference: string; className?: string }>) {
+  const short = shortReference(reference);
+  const copyFull = (event: React.ClipboardEvent) => {
+    if (short === reference || window.getSelection()?.toString().trim() !== short) return;
+    event.preventDefault();
+    event.clipboardData.setData('text/plain', reference);
+  };
+  return <span title={reference} onCopy={copyFull} className={`mr-1.5 font-mono text-[11px] font-normal text-content-muted ${className}`}>{short}</span>;
 }
 
 const STATE_TONE: Record<string, Tone> = {
@@ -43,13 +65,35 @@ export function StatePill({ state, children }: { state: string; children?: React
   return <StatusText tone={stateTone(state)}>{children ?? STATE_LABEL[state] ?? state.replace(/_/g, ' ')}</StatusText>;
 }
 
-/** One request clock: its state, and the time used against the target ("2h 10m / 8h"). Past its target it is Overdue while it runs, Late once stopped. */
-export const SlaMetricCell: React.FC<{ metric: OperationsTicketSlaMetric }> = ({ metric }) => (
-  <div className="flex flex-col gap-0.5">
-    <StatePill state={metric.state}>{metric.state === 'breached' && metric.stoppedAt === null ? 'Overdue' : undefined}</StatePill>
-    <span className="pl-3 text-[11px] tabular-nums text-content-muted">{compactDuration(metric.elapsedMinutes)}{metric.targetMinutes ? ` / ${compactDuration(metric.targetMinutes)}` : ''}</span>
-  </div>
-);
+/**
+ * One request clock in words: "Overdue by 4d 15h" while it runs past its target,
+ * "Late by 2h" once stopped past it, "Due in 3h" before it, "On time" when met.
+ * The detail is the target, or how long a met clock took.
+ */
+export function clockStatus(metric: OperationsTicketSlaMetric): { text: string; detail: string | null; tone: Tone } {
+  const { elapsedMinutes: elapsed, targetMinutes: target } = metric;
+  const difference = elapsed !== null && target !== null ? compactDuration(Math.abs(elapsed - target)) : null;
+  const targetText = target !== null ? `Target ${compactDuration(target)}` : null;
+  switch (metric.state) {
+    case 'breached': {
+      const word = metric.stoppedAt === null ? 'Overdue' : 'Late';
+      return { text: difference ? `${word} by ${difference}` : word, detail: targetText, tone: 'danger' };
+    }
+    case 'at_risk': return { text: difference ? `Due in ${difference}` : 'Due soon', detail: targetText, tone: 'warning' };
+    case 'on_track': return { text: difference ? `Due in ${difference}` : 'On track', detail: targetText, tone: 'success' };
+    case 'met': return { text: 'On time', detail: elapsed !== null && target !== null ? `Took ${compactDuration(elapsed)} of ${compactDuration(target)}` : targetText, tone: 'success' };
+    default: return { text: 'No target', detail: null, tone: 'muted' };
+  }
+}
+
+/** One request clock: its state in words, with the target underneath. */
+export const SlaMetricCell: React.FC<{ metric: OperationsTicketSlaMetric }> = ({ metric }) => {
+  const clock = clockStatus(metric);
+  return <div className="flex flex-col gap-0.5">
+    <StatusText tone={clock.tone}>{clock.text}</StatusText>
+    {clock.detail && <span className="pl-3 text-[11px] tabular-nums text-content-muted">{clock.detail}</span>}
+  </div>;
+};
 
 /** Past a reply or finish target (an SLA breach). */
 export const isLate = (ticket: OperationsTicket) => ticket.response.state === 'breached' || ticket.resolution.state === 'breached';
@@ -63,14 +107,15 @@ export function worstClock(ticket: OperationsTicket): { name: 'Reply' | 'Finish'
     ? { name: 'Finish', metric: ticket.resolution } : { name: 'Reply', metric: ticket.response };
 }
 
-/** Who a request waits on. The clock stops while it waits on the client. */
-export function waitingLabel(ticket: Pick<OperationsTicket, 'closedAt' | 'waitingOn'>): string {
-  if (ticket.closedAt) return 'Finished';
-  return ticket.waitingOn === 'client' ? 'Client (timer paused)' : 'Your team';
-}
-
 export function priorityLabel(priority: TicketPriority): string {
   return priority === 'none' ? 'No priority' : priority.charAt(0).toUpperCase() + priority.slice(1);
+}
+
+/** The project a request belongs to, or null when it has none or its name only repeats the request's title. */
+export function projectOf(ticket: Pick<OperationsTicket, 'projectName' | 'title'>): string | null {
+  const project = ticket.projectName?.trim();
+  if (!project || project.toLowerCase() === ticket.title.trim().toLowerCase()) return null;
+  return project;
 }
 
 /** Which targets a request is measured against, in words. */

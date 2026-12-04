@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { RefreshCw } from 'lucide-react';
+import { loadFromStorage, saveToStorage } from '@/shared/lib/storage';
 
 /**
  * The Operations Center's shared pieces, so every view reads the same way
@@ -27,6 +28,17 @@ const WORD: Record<Tone, string> = { danger: 'text-status-danger', warning: 'tex
 
 export function Dot({ tone }: Readonly<{ tone: Tone }>) {
   return <span aria-hidden="true" className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${DOT[tone]}`} />;
+}
+
+const CODES_KEY = 'operations.showCodes';
+
+/**
+ * Whether the ITIL codes (M1–M9, S1–S6) show beside each metric. Off by default and remembered on this device.
+ * The Operations Center holds it once, so every view follows the switch on the overview.
+ */
+export function useShowCodes() {
+  const [show, setShow] = useState(() => loadFromStorage<boolean>(CODES_KEY, false));
+  return [show, () => setShow(value => { saveToStorage(CODES_KEY, !value); return !value; })] as const;
 }
 
 /** A status as a coloured dot and a word. Late and due soon keep their colour in the word too, so they stand out in a list. */
@@ -63,28 +75,22 @@ export function Segmented<T extends string>({ label, options, value, onChange }:
 }
 
 /**
- * The view's name and what it covers. Live status and the last update sit in
- * the same quiet line; the workspace filter and a refresh button on the right.
+ * The view's name on the left; on the right, when it was last updated (with a
+ * green dot while changes arrive live), the workspace filter and a refresh button.
  */
-export function ViewHeader({ title, scopeName, live, updated, workspaces, workspace, onWorkspace, refreshing, onRefresh }: Readonly<{
-  title: string; scopeName: string; live: boolean; updated: string | null;
+export function ViewHeader({ title, live, updated, workspaces, workspace, onWorkspace, refreshing, onRefresh }: Readonly<{
+  title: string; live: boolean; updated: string | null;
   workspaces: Array<{ id: string; name: string }>; workspace: string; onWorkspace: (id: string) => void;
   refreshing: boolean; onRefresh: () => void;
 }>) {
   return <header className="shrink-0 border-b border-divider bg-canvas px-5 py-3 lg:px-7">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="min-w-0">
-        <h1 className="text-base font-semibold tracking-tight text-content">{title}</h1>
-        <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px] text-content-muted">
-          <span>Operations Center · {scopeName}</span>
-          <span aria-hidden="true">·</span>
-          <span className="inline-flex items-center gap-1.5" title={live ? 'Changes to requests, tasks, stages and outages appear within seconds.' : 'Refreshes every minute.'}>
-            <Dot tone={live ? 'success' : 'muted'} />{live ? 'Live' : 'Refreshes every minute'}
-          </span>
-          {updated && <><span aria-hidden="true">·</span><span>Updated {updated}</span></>}
-        </p>
-      </div>
+      <h1 className="min-w-0 truncate text-base font-semibold tracking-tight text-content">{title}</h1>
       <div className="flex items-center gap-2">
+        {updated && <span className="inline-flex items-center gap-1.5 text-[11px] text-content-muted"
+          title={live ? 'Live: changes to requests, tasks, stages and outages appear within seconds.' : 'Refreshes every minute.'}>
+          {live && <Dot tone="success" />}Updated {updated}
+        </span>}
         {workspaces.length > 1 && <>
           <label className="sr-only" htmlFor="ops-workspace">Workspace</label>
           <select id="ops-workspace" className={control} value={workspace} onChange={event => onWorkspace(event.target.value)}>

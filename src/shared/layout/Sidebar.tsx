@@ -489,9 +489,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 : <>
                     {canManageIssues && actionRow({ label: 'New task', icon: <Edit3 className="h-4 w-4" />, compact, shortcut: 'C', onClick: onOpenNewIssue })}
                     {groups.map(group => navGroup(group, compact, closeIfFloating))}
-                    {/* On the web an admin has no AI pages; say where they are instead of leaving them missing. */}
-                    {role === 'admin' && !aiFeaturesEnabled(role) && !compact
-                      && <p className="px-2 pt-3 text-[11px] leading-snug text-content-muted">Agents and Integrations are in the Alpha desktop app.</p>}
                   </>}
           </div>
 

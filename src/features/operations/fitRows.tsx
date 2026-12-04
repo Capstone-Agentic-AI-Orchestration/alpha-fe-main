@@ -9,6 +9,9 @@ export const FIT_QUERY = '(min-width: 1024px) and (min-height: 700px)';
 
 /**
  * How many fixed-height rows fit in a box that the layout sizes to the window.
+ * Heights are given in pixels at a 16px root font size, as the rows' Tailwind
+ * classes are in rem (h-12 is 48); they are scaled to the page's actual root
+ * size, which is 15px or 14px in this app, so no row-sized gap is left unused.
  * On smaller screens (where the page scrolls), in tests and on the server it
  * keeps the fallback.
  */
@@ -19,7 +22,10 @@ export function useFitRows<T extends HTMLElement>(rowHeight: number, { reserved 
     const element = ref.current;
     if (!element || typeof ResizeObserver === 'undefined' || typeof window.matchMedia !== 'function') return;
     const media = window.matchMedia(FIT_QUERY);
-    const measure = () => setRows(media.matches ? Math.max(1, Math.floor((element.clientHeight - reserved) / rowHeight)) : fallback);
+    const measure = () => {
+      const remScale = (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) / 16;
+      setRows(media.matches ? Math.max(1, Math.floor((element.clientHeight - reserved * remScale) / (rowHeight * remScale))) : fallback);
+    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);

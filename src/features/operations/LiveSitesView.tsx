@@ -1,13 +1,14 @@
+import { useState } from 'react';
 import { ExternalLink } from 'lucide-react';
 import type { OperationsDeployment, OperationsIncident, OperationsSnapshot, OperationsTarget } from '@/shared/types/operations';
 import { CustomDomainSites } from './CustomDomainSites';
 import { compactDuration, dateOnly, dateTime } from './slaCells';
-import { headRow, row, SectionTitle, StatusText, table, th, type Tone } from './ui';
+import { headRow, row, SectionTitle, Segmented, StatusText, table, th, type Tone } from './ui';
 
 /**
  * Live and staging sites, their outages and their releases: the "Live sites &
- * releases" view. Anything down right now is said first; the rest are flat
- * tables with the same header style as every other view.
+ * releases" view. Anything down right now is said first, above three tabs:
+ * the sites with their outage history, the releases, and custom domain setup.
  */
 
 function deploymentState(status: string): { label: string; tone: Tone } {
@@ -104,36 +105,47 @@ export function ReleaseTable({ deployments, showWorkspace }: Readonly<{ deployme
   </div>;
 }
 
+type Tab = 'sites' | 'releases' | 'domains';
+
 export function LiveSitesView({ snapshot, showWorkspace }: Readonly<{ snapshot: OperationsSnapshot; showWorkspace: boolean }>) {
+  const [tab, setTab] = useState<Tab>('sites');
   const incidents = [...snapshot.incidents].sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
   const down = incidents.filter(incident => !incident.resolvedAt);
-  return <div className="space-y-8">
+  return <div className="space-y-6">
     {down.length > 0 && <section role="alert" aria-labelledby="down-heading" className="rounded-md border border-status-danger-border bg-status-danger-subtle px-4 py-3">
       <h2 id="down-heading" className="text-xs font-semibold text-status-danger">{down.length === 1 ? '1 site is down now' : `${down.length} sites are down now`}</h2>
       <ul className="mt-1 space-y-0.5 text-xs text-content">{down.map(incident => <li key={incident.id}>
         {incident.url.replace(/^https?:\/\//, '')}<span className="text-content-secondary"> · {incident.projectName} · down for {compactDuration(minutesBetween(incident.startedAt, null))}</span></li>)}</ul>
     </section>}
 
-    <section aria-labelledby="sites-heading" className="space-y-2">
-      <SectionTitle id="sites-heading" title="Monitored sites" description="Live and staging sites of projects in progress, checked every minute. Only live sites count toward uptime." />
-      <SitesTable targets={snapshot.targets} targetPercent={snapshot.summary.productionTargetPercent} showWorkspace={showWorkspace} />
-    </section>
+    <Segmented label="Live sites view" value={tab} onChange={setTab} options={[
+      { id: 'sites', label: 'Sites and outages', count: snapshot.targets.length },
+      { id: 'releases', label: 'Releases', count: snapshot.deployments.length },
+      { id: 'domains', label: 'Custom domains' },
+    ]} />
 
-    <section aria-labelledby="domains-heading" className="space-y-2">
+    {tab === 'sites' && <>
+      <section aria-labelledby="sites-heading" className="space-y-2">
+        <SectionTitle id="sites-heading" title="Monitored sites" description="Live and staging sites of projects in progress, checked every minute. Only live sites count toward uptime." />
+        <SitesTable targets={snapshot.targets} targetPercent={snapshot.summary.productionTargetPercent} showWorkspace={showWorkspace} />
+      </section>
+
+      <section aria-labelledby="outages-heading" className="space-y-2">
+        <SectionTitle id="outages-heading" title="Outage history" description="Last 90 days. An outage opens after 2 failed checks in a row and closes after 2 passed checks." />
+        <OutageList incidents={incidents} showWorkspace={showWorkspace} />
+      </section>
+    </>}
+
+    {tab === 'domains' && <section aria-labelledby="domains-heading" className="space-y-2">
       <SectionTitle id="domains-heading" title="Custom domains"
         description="Connect a domain the client bought, such as one from Z.com, to a live frontend. Alpha shows the DNS records to add and moves the site to the domain once it is live." />
       <CustomDomainSites targets={snapshot.targets} showWorkspace={showWorkspace} />
-    </section>
+    </section>}
 
-    <section aria-labelledby="outages-heading" className="space-y-2">
-      <SectionTitle id="outages-heading" title="Outage history" description="Last 90 days. An outage opens after 2 failed checks in a row and closes after 2 passed checks." />
-      <OutageList incidents={incidents} showWorkspace={showWorkspace} />
-    </section>
-
-    <section aria-labelledby="releases-heading" className="space-y-2">
+    {tab === 'releases' && <section aria-labelledby="releases-heading" className="space-y-2">
       <SectionTitle id="releases-heading" title="Releases" description="Imported from Render and Vercel."
         actions={<span className="text-[11px] text-content-muted">Last imported {dateTime(snapshot.lastDeploymentImportAt)}</span>} />
       <ReleaseTable deployments={snapshot.deployments} showWorkspace={showWorkspace} />
-    </section>
+    </section>}
   </div>;
 }
