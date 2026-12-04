@@ -11,8 +11,8 @@ import { KpiDetail, OverviewSkeleton, ServiceLevelOverview } from './ServiceLeve
 import { TargetsView } from './TargetsView';
 import { useOperationsApi } from './operationsApi';
 import { OPERATIONS_VIEWS, type OperationsView } from './operationsViews';
-import { dateOnly, priorityLabel, SlaMetricCell, slaSourceLabel, StatePill } from './slaCells';
-import { headRow, row, table, th, ViewHeader } from './ui';
+import { dateOnly, priorityLabel, SlaMetricCell, slaSourceLabel, StatePill, TicketReference } from './slaCells';
+import { headRow, row, table, th, useShowCodes, ViewHeader } from './ui';
 
 /**
  * The Operations Center itself, given its data: the view's header, the view,
@@ -56,7 +56,7 @@ function DrillRecords({ target, snapshot, report, showWorkspace }: Readonly<{ ta
     ? <div className="overflow-x-auto"><table className={`${table} min-w-[640px]`}>
       <thead><tr className={headRow}><th className={th}>Request</th><th className={th}>Priority</th><th className={th}>First reply</th><th className={th}>Finish</th></tr></thead>
       <tbody>{tickets.map(ticket => <tr key={ticket.id} className={`${row} h-14`}>
-        <td className="max-w-[280px] pr-4"><div className="truncate text-content"><span className="mr-1.5 font-mono text-[11px] text-content-muted">{ticket.reference}</span>{ticket.title}</div>
+        <td className="max-w-[280px] pr-4"><div className="truncate text-content"><TicketReference reference={ticket.reference} />{ticket.title}</div>
           <div className="text-[11px] text-content-muted">Targets: {slaSourceLabel(ticket)}</div></td>
         <td className="pr-4 text-content-secondary">{priorityLabel(ticket.priority)}</td>
         <td className="pr-4"><SlaMetricCell metric={ticket.response} /></td>
@@ -103,12 +103,6 @@ function DrillRecords({ target, snapshot, report, showWorkspace }: Readonly<{ ta
   }
 }
 
-/** What the view covers: every workspace the reader oversees, or the one picked. */
-function scopeLabel(workspace: string, workspaces: Array<{ id: string; name: string }>): string {
-  if (workspace !== 'all') return workspaces.find(item => item.id === workspace)?.name ?? 'Workspace';
-  return workspaces.length > 1 ? 'All workspaces you oversee' : workspaces[0]?.name ?? 'Workspace';
-}
-
 export function OperationsCenter({ panel, onPanel, workspace, onWorkspace, data, reload, canManage, notify }: Readonly<{
   panel: OperationsView; onPanel: (view: OperationsView) => void;
   /** 'all' or one workspace id. */
@@ -121,10 +115,10 @@ export function OperationsCenter({ panel, onPanel, workspace, onWorkspace, data,
 }>) {
   const api = useOperationsApi();
   const [drill, setDrill] = useState<KpiId | null>(null);
+  const [showCodes, toggleCodes] = useShowCodes();
   const { snapshot, report, loading, refreshing, error, reportError, live } = data;
   const workspaces = useMemo(() => snapshot?.workspaces ?? [], [snapshot]);
   const showWorkspace = workspace === 'all' && workspaces.length > 1;
-  const scopeName = scopeLabel(workspace, workspaces);
   const view = OPERATIONS_VIEWS.find(item => item.id === panel) ?? OPERATIONS_VIEWS[0];
   const drillKpi = report?.kpis.find(kpi => kpi.id === drill) ?? null;
   const fits = FITS.has(panel);
@@ -138,7 +132,7 @@ export function OperationsCenter({ panel, onPanel, workspace, onWorkspace, data,
   const listLoading = <LoadingRows label={`Loading ${view.label.toLowerCase()}`} layout="table" rows={6} />;
 
   return <div className="flex h-full flex-col bg-canvas text-content-secondary">
-    <ViewHeader title={view.label} scopeName={scopeName} live={live} updated={updated} workspaces={workspaces} workspace={workspace} onWorkspace={onWorkspace}
+    <ViewHeader title={view.label} live={live} updated={updated} workspaces={workspaces} workspace={workspace} onWorkspace={onWorkspace}
       refreshing={refreshing} onRefresh={() => void reload(true, true)} />
 
     <main className={`min-h-0 flex-1 overflow-y-auto px-5 py-5 lg:px-7 ${fits ? 'flex flex-col gap-4' : 'space-y-6'}`}>
@@ -146,7 +140,8 @@ export function OperationsCenter({ panel, onPanel, workspace, onWorkspace, data,
       {!loading && !snapshot && !error && <p className="py-10 text-center text-xs text-content-muted">No operations data is available yet.</p>}
 
       {panel === 'overview' && <ReportGate report={report} error={reportError} shownError={error} loading={<OverviewSkeleton />} onRetry={retry}>
-        {measured => <ServiceLevelOverview report={measured} tickets={snapshot?.tickets ?? []} onDrill={setDrill} onOpen={onPanel} showWorkspace={showWorkspace} />}
+        {measured => <ServiceLevelOverview report={measured} tickets={snapshot?.tickets ?? []} onDrill={setDrill} onOpen={onPanel} showWorkspace={showWorkspace}
+          showCodes={showCodes} onToggleCodes={toggleCodes} />}
       </ReportGate>}
 
       {panel === 'requests' && (snapshot
@@ -160,15 +155,15 @@ export function OperationsCenter({ panel, onPanel, workspace, onWorkspace, data,
       {panel === 'sites' && (snapshot ? <LiveSitesView snapshot={snapshot} showWorkspace={showWorkspace} /> : loading && listLoading)}
 
       {panel === 'improvement' && <ReportGate report={report} error={reportError} shownError={error} loading={listLoading} onRetry={retry}>
-        {measured => <ImprovementPanel report={measured} canManage={canManage} onSaved={() => reload(true)} notify={notify} onEditTargets={() => onPanel('targets')} />}
+        {measured => <ImprovementPanel report={measured} canManage={canManage} onSaved={() => reload(true)} notify={notify} onEditTargets={() => onPanel('targets')} showCodes={showCodes} />}
       </ReportGate>}
 
       {panel === 'targets' && (snapshot
-        ? <TargetsView snapshot={snapshot} kpis={report?.kpis ?? null} canManage={canManage} onSaved={() => reload(true)} notify={notify} />
+        ? <TargetsView snapshot={snapshot} kpis={report?.kpis ?? null} canManage={canManage} onSaved={() => reload(true)} notify={notify} showCodes={showCodes} />
         : loading && listLoading)}
 
       {snapshot && report && <Modal isOpen={drillKpi !== null} onClose={() => setDrill(null)} maxWidth="max-w-4xl"
-        title={drillKpi ? `${drillKpi.label} · ${drillKpi.code}` : 'Records'} subtitle={drillKpi?.formula}>
+        title={drillKpi ? (showCodes ? `${drillKpi.label} · ${drillKpi.code}` : drillKpi.label) : 'Records'} subtitle={drillKpi?.formula}>
         {drillKpi && <>
           <KpiDetail kpi={drillKpi} />
           {WITH_RECORDS.has(drillKpi.id) && <div className="mt-6"><h3 className="mb-1 text-xs font-semibold text-content">Records</h3>

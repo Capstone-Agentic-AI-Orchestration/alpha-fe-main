@@ -8,6 +8,7 @@ import { KpiDetail } from './ServiceLevelOverview';
 import { ProjectLevels } from './ProjectLevels';
 import { ImprovementPanel } from './ImprovementPanel';
 import { priorityLocked, RequestMonitor } from './RequestMonitor';
+import { clockStatus, compactDuration, shortReference } from './slaCells';
 
 const weeks = (values: Array<number | null>) => values.map((value, index) => ({
   from: new Date(Date.UTC(2026, 9, 7 + index * 7)).toISOString(), to: new Date(Date.UTC(2026, 9, 14 + index * 7)).toISOString(), value,
@@ -79,35 +80,44 @@ const tickets = [
 ];
 
 describe('service level dashboard', () => {
-  const overview = () => renderToStaticMarkup(<ServiceLevelOverview report={report} tickets={tickets} onDrill={vi.fn()} onOpen={vi.fn()} showWorkspace />);
+  const overview = () => renderToStaticMarkup(<ServiceLevelOverview report={report} tickets={tickets} onDrill={vi.fn()} onOpen={vi.fn()} showWorkspace onToggleCodes={vi.fn()} />);
 
   it('leads with contracts met, and keeps the ITIL codes out of the way until asked for', () => {
     const contracts = { ...report, kpis: [...report.kpis, kpi({ id: 'sla_attainment', code: 'M8', label: 'Contracts met', value: 66.7, sampleSize: 3, target: 100, gap: 33.3, change: null, series: null })] };
     const html = renderToStaticMarkup(<ServiceLevelOverview report={contracts} tickets={tickets} onDrill={vi.fn()} onOpen={vi.fn()} />);
     expect(html).toContain('Contracts met');
     expect(html).toContain('2 of 3');
-    // Grouped by subject; the codes and their legend only show once the reader turns them on.
-    expect(html).toContain('aria-label="Client requests"');
+    // One row of service levels; the codes and their legend only show once the reader turns them on.
+    expect(html).toContain('aria-label="Service levels"');
     expect(html).not.toContain('>M2<');
     expect(html).not.toContain('M1–M9 measure service levels');
   });
 
+  it('keeps Contracts met to a quiet link until a contract records service levels', () => {
+    const unmeasured = { ...report, kpis: [...report.kpis, kpi({ id: 'sla_attainment', code: 'M8', label: 'Contracts met', value: null, sampleSize: 0, target: 100, gap: null, change: null, series: null })] };
+    const html = renderToStaticMarkup(<ServiceLevelOverview report={unmeasured} tickets={tickets} onDrill={vi.fn()} onOpen={vi.fn()} />);
+    expect(html).toContain('Contracts met: not measured yet');
+  });
+
   it('shows each service level with its value, target and status in plain words', () => {
     const html = overview();
-    for (const shown of ['Response SLA compliance', '92.5%', '≥ 95%', '+3 points', 'Target missed', 'Not measured yet', 'Service levels met', '0 of 2',
-      '1 not measured yet', 'Show ITIL codes', 'Supporting indicators']) expect(html).toContain(shown);
+    for (const shown of ['Response SLA compliance', '92.5%', '≥ 95%', '+3 points this week', 'Target missed', 'Not measured yet', 'Service levels met', '0 of 2',
+      '1 not measured yet', 'Show ITIL codes', 'More indicators']) expect(html).toContain(shown);
     // The plain sentence and the empty hint are on the card for hover, and in full in its detail view.
     expect(html).toContain('title="Client requests that got a first reply within their target time."');
     expect(html).not.toContain('pts');
   });
 
-  it('lists the requests needing attention, late first, and the projects missing targets', () => {
+  it('says what needs attention first, lists the requests late first, and names what each project is missing', () => {
     const html = overview();
     expect(html).toContain('Requests needing attention');
     expect(html.indexOf('Fix login')).toBeLessThan(html.indexOf('Export to CSV'));
     expect(html).not.toContain('Old request');
-    for (const shown of ['1 late', '0 due soon', '2 open', 'Overdue', 'waiting on the client (timer paused)', 'View all 3',
-      'Northstar · Development', '3 open requests', '1 due soon', '2 tasks overdue', 'Missing targets', 'View all 1']) expect(html).toContain(shown);
+    for (const shown of ['Needs attention', '1 late request', '1 of 1 project missing targets', 'Below target:', '2 open', 'Reply overdue by 6h 30m',
+      'Waiting on the client (timer paused)', 'View all 3', 'Northstar · Development', '3 open requests', '1 due soon', '2 tasks overdue',
+      'Replies 90% on time · 1 late request', 'View all 1']) expect(html).toContain(shown);
+    // A request's project is left out when it is the request's title, and nothing says "waiting on your team".
+    expect(html).not.toContain('waiting on your team');
     expect(html).not.toMatch(/breach/i);
   });
 
@@ -122,7 +132,7 @@ describe('service level dashboard', () => {
   it('shows every project against its agreement on the Projects view', () => {
     const html = renderToStaticMarkup(<ProjectLevels projects={report.projects} kpis={report.kpis} showWorkspace />);
     for (const shown of ['Projects: promised vs actual', 'Contract', 'Northstar · Development', '75% on time of 4 · 2 overdue', 'first reply avg 1.3 h',
-      'Missing targets']) expect(html).toContain(shown);
+      'Replies 90% on time · 1 late request']) expect(html).toContain(shown);
   });
 
   it('shows trends with targets, the gap table and the improvement register', () => {
@@ -137,16 +147,29 @@ describe('service level dashboard', () => {
 });
 
 describe('request monitor', () => {
-  it('lists open requests first, with who they wait on, their targets and their timeline', () => {
+  it('lists open requests, with their project, who they wait on, their clocks in words and their timeline', () => {
     const html = renderToStaticMarkup(<RequestMonitor tickets={tickets} showWorkspace canManage={false} onPriorityChange={vi.fn()} />);
-    for (const shown of ['Export to CSV', 'Fix login', 'Client (timer paused)', 'Your team', 'Targets: Built-in default', 'Northstar', '1h 30m / 8h',
-      'Overdue', 'Medium']) expect(html).toContain(shown);
-    // The Open filter hides the finished request; the counts show every filter. Late counts the open overdue and the finished late request.
+    for (const shown of ['Export to CSV', 'Fix login', 'Waiting on the client (timer paused)', 'Shop · Northstar', 'Target 8h',
+      'Overdue by 6h 30m', 'Due in 6h 30m', 'Medium']) expect(html).toContain(shown);
+    // The built-in targets are the usual case, so only a contract's targets are named.
+    expect(html).not.toContain('Built-in default');
+    // The Open filter hides the finished request; the counts show every filter. Late counts open requests only.
     expect(html).not.toContain('Old request');
     expect(html).toMatch(/Open <span[^>]*>2<\/span>/);
-    expect(html).toMatch(/Late <span[^>]*>2<\/span>/);
+    expect(html).toMatch(/Late <span[^>]*>1<\/span>/);
     expect(html).toMatch(/Finished <span[^>]*>1<\/span>/);
     expect(html).toMatch(/Waiting on client <span[^>]*>1<\/span>/);
+  });
+
+  it('shortens the stored request codes and says each clock in words', () => {
+    expect(shortReference('TKT-1D5533CEFB1F450E855CBD375678AF6A')).toBe('TKT-1D5533CE');
+    expect(shortReference('TKT-1')).toBe('TKT-1');
+    expect(compactDuration(480)).toBe('8h');
+    expect(compactDuration(2880)).toBe('2d');
+    expect(compactDuration(1500)).toBe('1d 1h');
+    expect(clockStatus({ state: 'breached', elapsedMinutes: 1440, targetMinutes: 480, stoppedAt: null }).text).toBe('Overdue by 16h');
+    expect(clockStatus({ state: 'breached', elapsedMinutes: 600, targetMinutes: 480, stoppedAt: '2026-12-02T01:00:00Z' }).text).toBe('Late by 2h');
+    expect(clockStatus({ state: 'met', elapsedMinutes: 85, targetMinutes: 480, stoppedAt: '2026-12-02T01:00:00Z' }).detail).toBe('Took 1h 25m of 8h');
   });
 });
 
@@ -156,8 +179,8 @@ describe('recorded results stay as they were', () => {
     expect(priorityLocked(tickets[1])).toMatch(/missed a target/);
     expect(priorityLocked(tickets[2])).toMatch(/Finished/);
     const html = renderToStaticMarkup(<RequestMonitor tickets={tickets} showWorkspace canManage onPriorityChange={vi.fn()} />);
-    expect(html).toContain('aria-label="Priority for TKT-1"');
-    expect(html).not.toContain('aria-label="Priority for TKT-2"');
+    expect(html).toContain('aria-label="Priority for Export to CSV"');
+    expect(html).not.toContain('aria-label="Priority for Fix login"');
   });
 
   it('does not count Contracts met again inside Service levels met', () => {

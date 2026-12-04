@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { KpiValue, OperationsSnapshot, OperationsTicketPolicy, TicketPriority } from '@/shared/types/operations';
+import type { KpiUnit, KpiValue, OperationsSnapshot, OperationsTicketPolicy, TicketPriority } from '@/shared/types/operations';
 import { useOperationsApi } from './operationsApi';
 import { formatKpiValue, formatTarget, targetSourceLabel } from './serviceLevelFormat';
 import { priorityLabel } from './slaCells';
@@ -13,17 +13,46 @@ import { control, headRow, primaryButton, quietButton, row, table, th } from './
  */
 
 const PRIORITIES: TicketPriority[] = ['urgent', 'high', 'medium', 'low', 'none'];
-type PolicyDrafts = Record<string, { response: string; resolution: string }>;
+
+/** Request targets are stored in minutes and entered in the unit that reads naturally: 1 hour, 8 hours, 2 days. */
+type TimeUnit = 'minutes' | 'hours' | 'days';
+const UNIT_MINUTES: Record<TimeUnit, number> = { minutes: 1, hours: 60, days: 1440 };
+interface Duration { amount: string; unit: TimeUnit }
+type PolicyField = 'response' | 'resolution';
+type PolicyDrafts = Record<string, Record<PolicyField, Duration>>;
+
+/** Minutes in the largest unit they divide into evenly: 1440 is 1 day, 90 stays 90 minutes. */
+function toDuration(minutes: number): Duration {
+  if (minutes % 1440 === 0) return { amount: String(minutes / 1440), unit: 'days' };
+  if (minutes % 60 === 0) return { amount: String(minutes / 60), unit: 'hours' };
+  return { amount: String(minutes), unit: 'minutes' };
+}
+const EMPTY: Duration = { amount: '', unit: 'hours' };
+/** The minutes a draft stands for, as text so an empty draft and a saved one compare simply ('' when empty). */
+const draftMinutes = (draft: Duration | undefined) => (draft?.amount.trim() ? String(Number(draft.amount) * UNIT_MINUTES[draft.unit]) : '');
+/** "1 hour", "8 hours", "2 days". */
+function durationWords(minutes: number): string {
+  const { amount, unit } = toDuration(minutes);
+  return `${amount} ${amount === '1' ? unit.slice(0, -1) : unit}`;
+}
+
+/** What a metric's target is counted in, shown after its box. */
+const UNIT_SUFFIX: Record<KpiUnit, string> = { '%': '%', count: 'requests', minutes: 'minutes', score: 'out of 5', rounds: 'rounds', days: 'days' };
+
 const savedKpiTarget = (kpi: KpiValue) => (kpi.targetSource === 'set' && kpi.target !== null ? String(kpi.target) : '');
 const savedPolicies = (policies: OperationsTicketPolicy[]): PolicyDrafts => Object.fromEntries(PRIORITIES.map(priority => {
   const policy = policies.find(item => item.priority === priority && !item.isDefault);
-  return [priority, { response: policy ? String(policy.responseMinutes) : '', resolution: policy ? String(policy.resolutionMinutes) : '' }];
+  return [priority, { response: policy ? toDuration(policy.responseMinutes) : EMPTY, resolution: policy ? toDuration(policy.resolutionMinutes) : EMPTY }];
 }));
 
-/** "Default 480" for a priority still on the built-in targets; "Not set" for one without any. */
-function placeholder(policies: OperationsTicketPolicy[], priority: TicketPriority, field: 'responseMinutes' | 'resolutionMinutes'): string {
+/**
+ * The note under a target box: "Default 8 hours" for a priority with built-in targets, "No target when empty"
+ * for an empty box without one, and nothing under a target the company has saved.
+ */
+function defaultLabel(policies: OperationsTicketPolicy[], priority: TicketPriority, field: 'responseMinutes' | 'resolutionMinutes', empty: boolean): string | null {
   const policy = policies.find(item => item.priority === priority && item.isDefault);
-  return policy ? `Default ${policy[field]}` : 'Not set';
+  if (policy) return `Default ${durationWords(policy[field])}`;
+  return empty ? 'No target when empty' : null;
 }
 
 function FormRow({ title, description, children }: Readonly<{ title: string; description: string; children: ReactNode }>) {
@@ -33,10 +62,12 @@ function FormRow({ title, description, children }: Readonly<{ title: string; des
   </section>;
 }
 
-export function TargetsView({ snapshot, kpis, canManage, onSaved, notify }: Readonly<{
+export function TargetsView({ snapshot, kpis, canManage, onSaved, notify, showCodes = false }: Readonly<{
   snapshot: OperationsSnapshot; kpis: KpiValue[] | null; canManage: boolean;
   onSaved: () => Promise<void> | void;
   notify: (message: string, detail?: string, tone?: 'success' | 'error') => void;
+  /** Whether the ITIL codes show beside each metric (the switch is on the overview). */
+  showCodes?: boolean;
 }>) {
   const api = useOperationsApi();
   const savedUptime = String(snapshot.summary.productionTargetPercent);
@@ -52,7 +83,8 @@ export function TargetsView({ snapshot, kpis, canManage, onSaved, notify }: Read
 
   const saved = useMemo(() => savedPolicies(snapshot.ticketPolicies), [snapshot.ticketPolicies]);
   const uptimeChanged = uptime.trim() !== savedUptime;
-  const policiesChanged = PRIORITIES.filter(priority => policies[priority]?.response !== saved[priority]?.response || policies[priority]?.resolution !== saved[priority]?.resolution);
+  const policiesChanged = PRIORITIES.filter(priority => draftMinutes(policies[priority]?.response) !== draftMinutes(saved[priority]?.response)
+    || draftMinutes(policies[priority]?.resolution) !== draftMinutes(saved[priority]?.resolution));
   // Availability's target is the live site uptime target above; it has no second target here.
   const metricKpis = (kpis ?? []).filter(kpi => kpi.id !== 'availability');
   const kpisChanged = metricKpis.filter(kpi => (kpiDrafts[kpi.id] ?? '') !== savedKpiTarget(kpi));
@@ -69,11 +101,11 @@ export function TargetsView({ snapshot, kpis, canManage, onSaved, notify }: Read
     if (uptimeChanged && (!Number.isFinite(target) || target < 90 || target > 100)) return notify('Check the uptime target', 'Use a percentage from 90 to 100.', 'error');
     const values = PRIORITIES.flatMap(priority => {
       const draft = policies[priority];
-      if (!draft?.response.trim() && !draft?.resolution.trim()) return [];
-      return [{ priority, responseMinutes: Number(draft.response), resolutionMinutes: Number(draft.resolution) }];
+      if (!draftMinutes(draft?.response) && !draftMinutes(draft?.resolution)) return [];
+      return [{ priority, responseMinutes: Number(draftMinutes(draft?.response)), resolutionMinutes: Number(draftMinutes(draft?.resolution)) }];
     });
     if (policiesChanged.length && values.some(value => !Number.isInteger(value.responseMinutes) || value.responseMinutes < 1 || !Number.isInteger(value.resolutionMinutes) || value.resolutionMinutes < 1)) {
-      return notify('Check the request targets', 'Enter a whole number of minutes for both targets on each priority you set.', 'error');
+      return notify('Check the request targets', 'Enter both targets on each priority you set, as a whole number of minutes or a time in hours or days (for example 1.5 hours).', 'error');
     }
     const kpiValues = kpisChanged.map(kpi => ({ kpi: kpi.id, value: kpiDrafts[kpi.id]?.trim() ? Number(kpiDrafts[kpi.id]) : null }));
     if (kpiValues.some(item => item.value !== null && (!Number.isFinite(item.value) || item.value < 0))) return notify('Check the metric targets', 'Use a number of 0 or more, or leave it empty.', 'error');
@@ -81,7 +113,7 @@ export function TargetsView({ snapshot, kpis, canManage, onSaved, notify }: Read
     try {
       if (uptimeChanged) await api.setUptimeTarget(target);
       if (policiesChanged.length) {
-        const removed = PRIORITIES.filter(priority => !policies[priority]?.response.trim() && !policies[priority]?.resolution.trim());
+        const removed = PRIORITIES.filter(priority => !draftMinutes(policies[priority]?.response) && !draftMinutes(policies[priority]?.resolution));
         await api.setTicketPolicies(values, removed);
       }
       if (kpiValues.length) await api.setKpiTargets(kpiValues);
@@ -107,19 +139,32 @@ export function TargetsView({ snapshot, kpis, canManage, onSaved, notify }: Read
       <p className="mt-3 text-[11px] text-content-muted">Each site is checked every minute. An outage opens after 2 failed checks in a row and closes after 2 passes; 90 days of checks are kept.</p>
     </FormRow>
 
-    <FormRow title="Request reply and finish times" description="In minutes, for the whole company; a project's contract overrides them. A blank priority uses the default shown. The timer pauses while a request waits on the client.">
+    <FormRow title="Request reply and finish times" description="For the whole company; a project's contract overrides them. A blank priority uses the default shown under it. The timer pauses while a request waits on the client.">
       <div className="overflow-x-auto">
-        <table className={`${table} min-w-[420px] max-w-xl`}>
+        <table className={`${table} min-w-[520px] max-w-2xl`}>
           <thead><tr className={headRow}><th className={th}>Priority</th><th className={th}>First reply</th><th className={th}>Finish</th></tr></thead>
-          <tbody>{PRIORITIES.map(priority => <tr key={priority} className={`${row} h-11`}>
+          <tbody>{PRIORITIES.map(priority => <tr key={priority} className={`${row} h-16`}>
             <td className="pr-4 text-content-secondary">{priorityLabel(priority)}</td>
-            {(['response', 'resolution'] as const).map(field => <td key={field} className="pr-4 last:pr-0">
-              <input aria-label={`${priorityLabel(priority)} ${field === 'response' ? 'first reply' : 'finish'} target in minutes`} className={`${control} w-32 tabular-nums`}
-                type="number" min="1" disabled={disabled}
-                placeholder={placeholder(snapshot.ticketPolicies, priority, field === 'response' ? 'responseMinutes' : 'resolutionMinutes')}
-                value={policies[priority]?.[field] ?? ''}
-                onChange={event => setPolicies(current => ({ ...current, [priority]: { response: current[priority]?.response ?? '', resolution: current[priority]?.resolution ?? '', [field]: event.target.value } }))} />
-            </td>)}
+            {(['response', 'resolution'] as const).map(field => {
+              const draft = policies[priority]?.[field] ?? EMPTY;
+              const name = `${priorityLabel(priority)} ${field === 'response' ? 'first reply' : 'finish'} target`;
+              const update = (next: Partial<Duration>) => setPolicies(current => {
+                const drafts = current[priority] ?? { response: EMPTY, resolution: EMPTY };
+                return { ...current, [priority]: { ...drafts, [field]: { ...drafts[field], ...next } } };
+              });
+              return <td key={field} className="py-2 pr-4 last:pr-0">
+                <div className="flex items-center gap-1.5">
+                  <input aria-label={name} className={`${control} w-20 tabular-nums`} type="number" min="0" step="any" disabled={disabled}
+                    value={draft.amount} onChange={event => update({ amount: event.target.value })} />
+                  <select aria-label={`${name} unit`} className={control} disabled={disabled} value={draft.unit}
+                    onChange={event => update({ unit: event.target.value as TimeUnit })}>
+                    <option value="minutes">minutes</option><option value="hours">hours</option><option value="days">days</option>
+                  </select>
+                </div>
+                <div className="mt-1 h-4 text-[11px] text-content-muted">
+                  {defaultLabel(snapshot.ticketPolicies, priority, field === 'response' ? 'responseMinutes' : 'resolutionMinutes', !draft.amount.trim())}</div>
+              </td>;
+            })}
           </tr>)}</tbody>
         </table>
       </div>
@@ -131,12 +176,14 @@ export function TargetsView({ snapshot, kpis, canManage, onSaved, notify }: Read
         <table className={`${table} min-w-[560px]`}>
           <thead><tr className={headRow}><th className={th}>Metric</th><th className={th}>Last 30 days</th><th className={th}>Target in use</th><th className={th}>Your target</th></tr></thead>
           <tbody>{metricKpis.map(kpi => <tr key={kpi.id} className={`${row} h-11`}>
-            <td className="pr-4"><span className="text-content">{kpi.label}</span> <span className="font-mono text-[11px] text-content-muted">{kpi.code}</span></td>
+            <td className="pr-4"><span className="text-content">{kpi.label}</span>{showCodes && <> <span className="font-mono text-[11px] text-content-muted">{kpi.code}</span></>}</td>
             <td className="pr-4 tabular-nums text-content-secondary">{formatKpiValue(kpi.value, kpi.unit)}</td>
             <td className="pr-4 text-content-secondary">{formatTarget(kpi)}{targetSourceLabel(kpi.targetSource) ? <span className="text-[11px] text-content-muted"> · {targetSourceLabel(kpi.targetSource)}</span> : null}</td>
-            <td><input type="number" min={0} step="any" inputMode="decimal" aria-label={`Target for ${kpi.label}`} disabled={disabled}
-              placeholder={kpi.target === null ? 'No target' : `Uses ${kpi.target}`} value={kpiDrafts[kpi.id] ?? ''}
-              onChange={event => setKpiDrafts(current => ({ ...current, [kpi.id]: event.target.value }))} className={`${control} w-32 tabular-nums`} /></td>
+            <td><span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+              <input type="number" min={0} step="any" inputMode="decimal" aria-label={`Target for ${kpi.label}`} disabled={disabled}
+                value={kpiDrafts[kpi.id] ?? ''}
+                onChange={event => setKpiDrafts(current => ({ ...current, [kpi.id]: event.target.value }))} className={`${control} w-24 tabular-nums`} />
+              <span className="text-[11px] text-content-muted">{UNIT_SUFFIX[kpi.unit]}</span></span></td>
           </tr>)}</tbody>
         </table>
       </div>}

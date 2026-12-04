@@ -82,10 +82,12 @@ const clock = (state: TicketSlaState, elapsed: number, target: number | null, st
   ({ state, elapsedMinutes: elapsed, targetMinutes: target, stoppedAt: stoppedMinutesAgo === null ? null : ago(stoppedMinutesAgo) });
 
 let ticketNumber = 140;
+/** A code in the production format: "TKT-" and 32 hexadecimal characters. */
+const referenceFor = (number: number) => `TKT-${(Math.imul(number, 0x9e3779b1) >>> 0).toString(16).toUpperCase().padStart(8, '0')}4E1B8C2D7A90F3156B2C8D4E`;
 function ticket(patch: Partial<OperationsTicket> & Pick<OperationsTicket, 'title' | 'priority' | 'response' | 'resolution'>, project: [string, string, string]): OperationsTicket {
   ticketNumber += 1;
   return {
-    id: `preview-ticket-${ticketNumber}`, reference: `REQ-${ticketNumber}`, status: 'under_review', slaSource: 'contract', slaVersion: 1,
+    id: `preview-ticket-${ticketNumber}`, reference: referenceFor(ticketNumber), status: 'under_review', slaSource: 'contract', slaVersion: 1,
     projectId: project[0], projectName: project[1], workspaceId: project[2] === 'Northstar' ? 'ws-northstar' : 'ws-harbor', workspaceName: project[2],
     startedAt: ago(600), firstResponseAt: null, closedAt: null, done: false, waitingOn: 'team', ...patch,
   };

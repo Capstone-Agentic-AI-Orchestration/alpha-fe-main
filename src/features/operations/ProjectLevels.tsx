@@ -14,10 +14,40 @@ export const STAGE_LABEL: Record<ProjectStage, string> = {
   unset: 'Stage not set', poc: 'Proof of concept', contract: 'Proof of concept', development: 'Development', completed: 'Completed',
 };
 
-/** Whether a project met every target it was measured against in the period. */
-export function AgreementMark({ attained }: Readonly<{ attained: boolean | null }>) {
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
+
+/** The reply and finish targets every project's rates are read against. */
+export function requestTargets(kpis: KpiValue[]) {
+  return {
+    response: kpis.find(kpi => kpi.id === 'response_compliance')?.target ?? null,
+    resolution: kpis.find(kpi => kpi.id === 'resolution_compliance')?.target ?? null,
+  };
+}
+
+/** Which of its targets a project is missing, in words: "Uptime 98.2%", "Replies 50% on time", "2 late requests". */
+export function missedTargets(project: ProjectServiceLevel, targets: ReturnType<typeof requestTargets>): string[] {
+  const missed: string[] = [];
+  if (project.availability !== null && project.availability < project.agreed.availabilityTarget) missed.push(`Uptime ${formatKpiValue(project.availability, '%')}`);
+  if (project.responseCompliance !== null && targets.response !== null && project.responseCompliance < targets.response) {
+    missed.push(`Replies ${formatKpiValue(project.responseCompliance, '%')} on time`);
+  }
+  if (project.resolutionCompliance !== null && targets.resolution !== null && project.resolutionCompliance < targets.resolution) {
+    missed.push(`Finished ${formatKpiValue(project.resolutionCompliance, '%')} on time`);
+  }
+  if (project.breaches) missed.push(plural(project.breaches, 'late request'));
+  return missed;
+}
+
+/** Whether a project met every target it was measured against in the period, naming up to `limit` of what it missed. */
+export function AgreementMark({ attained, missed = [], limit = 2 }: Readonly<{ attained: boolean | null; missed?: string[]; limit?: number }>) {
   if (attained === null) return <StatusText tone="muted">Not measured</StatusText>;
-  return attained ? <StatusText tone="success">Meeting targets</StatusText> : <StatusText tone="danger">Missing targets</StatusText>;
+  if (attained) return <StatusText tone="success">Meeting targets</StatusText>;
+  const shown = missed.slice(0, limit).join(' · ');
+  return <span title={missed.join(' · ') || undefined} className="inline-flex min-w-0 max-w-full">
+    <StatusText tone="danger" className="min-w-0 max-w-full">
+      <span className="truncate">{shown || 'Missing targets'}{missed.length > limit ? ` +${missed.length - limit} more` : ''}</span>
+    </StatusText>
+  </span>;
 }
 
 /** Projects missing targets first, then those not measured, then by overdue tasks and open requests. */
@@ -61,8 +91,7 @@ function rateTone(value: number | null, target: number | null): string {
 function LevelsTable({ projects, kpis, showWorkspace }: Readonly<{ projects: ProjectServiceLevel[]; kpis: KpiValue[]; showWorkspace: boolean }>) {
   const [page, setPage] = useState(0);
   const [box, rows] = useFitRows<HTMLDivElement>(ROW, { reserved: 36 });
-  const responseTarget = kpis.find(kpi => kpi.id === 'response_compliance')?.target ?? null;
-  const resolutionTarget = kpis.find(kpi => kpi.id === 'resolution_compliance')?.target ?? null;
+  const targets = requestTargets(kpis);
   const shown = pageOf(byAttention(projects), page, rows);
   const rate = (value: number | null, target: number | null) => <span className={`tabular-nums ${rateTone(value, target)}`}>{formatKpiValue(value, '%')}</span>;
   return <>
@@ -70,22 +99,23 @@ function LevelsTable({ projects, kpis, showWorkspace }: Readonly<{ projects: Pro
       {!projects.length ? <p className="py-6 text-xs text-content-muted">No active projects yet.</p> : <table className={`${table} min-w-[860px]`}>
         <thead><tr className={headRow}>
           <th className={th}>Project</th><th className={th}>Live sites up</th>
-          <th className={th}>Replied on time{responseTarget !== null ? ` · ≥ ${responseTarget}%` : ''}</th>
-          <th className={th}>Finished on time{resolutionTarget !== null ? ` · ≥ ${resolutionTarget}%` : ''}</th>
-          <th className={th}>Requests</th><th className={th}>Tasks</th><th className={th}>Result</th>
+          <th className={th}>Replied on time{targets.response !== null ? ` · ≥ ${targets.response}%` : ''}</th>
+          <th className={th}>Finished on time{targets.resolution !== null ? ` · ≥ ${targets.resolution}%` : ''}</th>
+          <th className={th}>Open requests and tasks</th><th className={th}>Result</th>
         </tr></thead>
-        <tbody>{shown.visible.map(project => <tr key={project.projectId} className={`${row} h-[52px]`}>
+        <tbody>{shown.visible.map(project => <tr key={project.projectId} className={`${row} h-[3.25rem]`}>
           <td className="max-w-[240px] pr-4"><div className="truncate font-medium text-content">{project.projectName}</div>
             <div className="truncate text-[11px] text-content-muted">{[stageLine(project, showWorkspace), project.slaSource === 'contract' ? (project.slaVersion ? `Contract v${project.slaVersion}` : 'Contract') : 'Company standard'].filter(Boolean).join(' · ')}</div></td>
-          <td className="pr-4">{rate(project.availability, project.agreed.availabilityTarget)}<span className="text-[11px] text-content-muted"> of {project.agreed.availabilityTarget}%</span></td>
-          <td className="pr-4">{rate(project.responseCompliance, responseTarget)}
+          <td className="pr-4">{project.availability === null ? <span className="text-content-muted">No live site</span>
+            : <>{rate(project.availability, project.agreed.availabilityTarget)}<span className="text-[11px] text-content-muted"> of {project.agreed.availabilityTarget}%</span></>}</td>
+          <td className="pr-4">{rate(project.responseCompliance, targets.response)}
             {project.firstResponseMinutes !== null && <div className="text-[11px] text-content-muted">first reply avg {formatDuration(project.firstResponseMinutes)}</div>}</td>
-          <td className="pr-4">{rate(project.resolutionCompliance, resolutionTarget)}</td>
-          <td className="pr-4 text-content-secondary"><span className="tabular-nums">{project.requests ? `${project.requests.open} open` : '—'}</span>
-            {project.requests?.atRisk ? <span className="text-status-warning"> · {project.requests.atRisk} due soon</span> : null}
-            {project.breaches ? <span className="text-status-danger"> · {project.breaches} late</span> : null}</td>
-          <td className={`pr-4 tabular-nums ${project.tasks?.overdue ? 'text-status-warning' : 'text-content-secondary'}`}>{taskCell(project.tasks)}</td>
-          <td><AgreementMark attained={project.attained} /></td>
+          <td className="pr-4">{rate(project.resolutionCompliance, targets.resolution)}</td>
+          <td className="max-w-[240px] pr-4 text-content-secondary">
+            <div className="truncate tabular-nums">{project.requests ? plural(project.requests.open, 'open request') : 'No requests'}
+              {project.requests?.atRisk ? <span className="text-status-warning"> · {project.requests.atRisk} due soon</span> : null}</div>
+            <div className={`truncate text-[11px] tabular-nums ${project.tasks?.overdue ? 'text-status-warning' : 'text-content-muted'}`}>Tasks: {taskCell(project.tasks)}</div></td>
+          <td className="max-w-[240px]"><AgreementMark attained={project.attained} missed={missedTargets(project, targets)} /></td>
         </tr>)}</tbody>
       </table>}
     </div>

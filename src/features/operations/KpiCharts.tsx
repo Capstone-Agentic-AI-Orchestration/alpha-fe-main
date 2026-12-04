@@ -6,13 +6,15 @@ import { formatKpiValue } from './serviceLevelFormat';
  * Single-series charts for the service-level metrics. One series needs no
  * legend: the title names it. The line is 2px, markers ≥ 8px, the grid is
  * recessive, and the target is a dashed reference line (its value is in the chart caption, so it never collides).
+ * The trend chart labels the top and bottom of its scale, so a small dip does not read as a cliff.
  * Every point has a hover tooltip with its week and value.
  */
 
 const weekLabel = (point: KpiPoint) => new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(new Date(point.from));
 
-interface Scale { x: (index: number) => number; y: (value: number) => number }
-function scale(points: KpiPoint[], target: number | null, width: number, height: number, pad: { x: number; top: number; bottom: number }): Scale {
+interface Padding { left: number; right: number; top: number; bottom: number }
+interface Scale { x: (index: number) => number; y: (value: number) => number; min: number; max: number }
+function scale(points: KpiPoint[], target: number | null, unit: KpiUnit, width: number, height: number, pad: Padding): Scale {
   const values = points.map(point => point.value).filter((value): value is number => value !== null);
   if (target !== null) values.push(target);
   let min = Math.min(...values); let max = Math.max(...values);
@@ -20,10 +22,14 @@ function scale(points: KpiPoint[], target: number | null, width: number, height:
   if (min === max) { min -= 1; max += 1; }
   const span = max - min;
   min -= span * 0.12; max += span * 0.12;
-  const step = points.length > 1 ? (width - pad.x * 2) / (points.length - 1) : 0;
+  // The scale stays within what the unit allows: no negative counts or times, no rate above 100%.
+  if (values.every(value => value >= 0)) min = Math.max(0, min);
+  if (unit === '%') max = Math.min(100, max);
+  const step = points.length > 1 ? (width - pad.left - pad.right) / (points.length - 1) : 0;
   return {
-    x: index => pad.x + index * step,
+    x: index => pad.left + index * step,
     y: value => pad.top + (1 - (value - min) / (max - min)) * (height - pad.top - pad.bottom),
+    min, max,
   };
 }
 
@@ -44,7 +50,7 @@ export function KpiSparkline({ points, unit, label }: Readonly<{ points: KpiPoin
   const width = 112; const height = 28;
   const measured = points.filter(point => point.value !== null);
   if (measured.length < 2) return <span className="text-[10px] text-content-muted">{measured.length ? 'One week measured' : 'No weekly history yet'}</span>;
-  const s = scale(points, null, width, height, { x: 4, top: 4, bottom: 4 });
+  const s = scale(points, null, unit, width, height, { left: 4, right: 4, top: 4, bottom: 4 });
   const lastIndex = points.map(point => point.value !== null).lastIndexOf(true);
   return <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" className="overflow-visible"
     aria-label={`${label}, last ${points.length} weeks: ${points.map(point => formatKpiValue(point.value, unit)).join(', ')}`}>
@@ -64,9 +70,10 @@ export function KpiSparkline({ points, unit, label }: Readonly<{ points: KpiPoin
 export function KpiTrendChart({ points, unit, target, label }: Readonly<{ points: KpiPoint[]; unit: KpiUnit; target: number | null; label: string }>) {
   const id = useId();
   const [hover, setHover] = useState<number | null>(null);
-  const width = 320; const height = 132;
-  const pad = { x: 10, top: 12, bottom: 22 };
-  const s = scale(points, target, width, height, pad);
+  const width = 320; const height = 120;
+  const pad = { left: 44, right: 10, top: 10, bottom: 22 };
+  const s = scale(points, target, unit, width, height, pad);
+  const plotWidth = width - pad.left - pad.right;
   const measured = points.some(point => point.value !== null);
   const active = hover === null ? null : points[hover] ?? null;
   return <div className="relative">
@@ -74,9 +81,11 @@ export function KpiTrendChart({ points, unit, target, label }: Readonly<{ points
       onMouseLeave={() => setHover(null)}>
       <title id={id}>{`${label} by week: ${points.map(point => `${weekLabel(point)} ${formatKpiValue(point.value, unit)}`).join('; ')}`
         + (target !== null ? `; target ${formatKpiValue(target, unit)}` : '')}</title>
-      <line x1={pad.x} x2={width - pad.x} y1={height - pad.bottom} y2={height - pad.bottom} stroke="rgb(var(--ui-divider))" strokeWidth={1} />
+      <line x1={pad.left} x2={width - pad.right} y1={height - pad.bottom} y2={height - pad.bottom} stroke="rgb(var(--ui-divider))" strokeWidth={1} />
+      {measured && [s.max, s.min].map(value => <text key={value} x={pad.left - 6} y={s.y(value) + 3} textAnchor="end" className="fill-content-muted" fontSize={9}>
+        {formatKpiValue(value, unit)}</text>)}
       {target !== null && <g>
-        <line x1={pad.x} x2={width - pad.x} y1={s.y(target)} y2={s.y(target)} stroke="rgb(var(--ui-text-muted))" strokeWidth={1} strokeDasharray="4 4" />
+        <line x1={pad.left} x2={width - pad.right} y1={s.y(target)} y2={s.y(target)} stroke="rgb(var(--ui-text-muted))" strokeWidth={1} strokeDasharray="4 4" />
       </g>}
       {measured && paths(points, s).map((d, index) => <path key={index} d={d} fill="none" stroke="rgb(var(--ui-action))" strokeWidth={2}
         strokeLinecap="round" strokeLinejoin="round" />)}
@@ -86,7 +95,7 @@ export function KpiTrendChart({ points, unit, target, label }: Readonly<{ points
           stroke="rgb(var(--ui-surface))" strokeWidth={2} />}
         {(points.length - 1 - index) % 2 === 0 && <text x={s.x(index)} y={height - 6} textAnchor="middle"
           className="fill-content-muted" fontSize={9}>{weekLabel(point)}</text>}
-        <rect x={s.x(index) - (width - pad.x * 2) / (points.length * 2)} y={0} width={(width - pad.x * 2) / points.length} height={height}
+        <rect x={s.x(index) - plotWidth / (points.length * 2)} y={0} width={plotWidth / points.length} height={height}
           fill="transparent" onMouseEnter={() => setHover(index)} />
       </g>)}
       {!measured && <text x={width / 2} y={height / 2} textAnchor="middle" className="fill-content-muted" fontSize={11}>No weekly data yet</text>}
