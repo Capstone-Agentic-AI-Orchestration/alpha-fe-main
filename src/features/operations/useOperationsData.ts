@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiService } from '@/shared/services/apiService';
 import { supabase } from '@/shared/lib/supabase';
-import type { OperationsProbeSample, OperationsSnapshot, ServiceLevelReport } from '@/shared/types/operations';
+import type { OperationsDailyChecks, OperationsProbeSample, OperationsSnapshot, ServiceLevelReport } from '@/shared/types/operations';
 
 /**
  * The Operations Center's data for one scope ('all' or a workspace id).
@@ -10,8 +10,8 @@ import type { OperationsProbeSample, OperationsSnapshot, ServiceLevelReport } fr
  * the page refetches (bypassing the server's one-minute cache) a few seconds
  * later, so a burst of changes costs one read. While the channel is up the
  * page also refreshes every 5 minutes, for uptime checks (not announced);
- * without it, every minute. Each site's recent checks come with the first
- * load only; later snapshots reuse them.
+ * without it, every minute. Each site's recent checks and checks per day come
+ * with the first load only; later snapshots reuse them.
  */
 const LIVE_POLL_MS = 300_000;
 const POLL_MS = 60_000;
@@ -19,10 +19,14 @@ const SETTLE_MS = 3_000;
 
 const message = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
 
-/** The snapshot with each site's recent checks from the first load, when this one left them out. */
-function withHistory(data: OperationsSnapshot, history: Map<string, OperationsProbeSample[]>): OperationsSnapshot {
-  for (const target of data.targets) if (target.recentSamples) history.set(target.id, target.recentSamples);
-  return { ...data, targets: data.targets.map(target => ({ ...target, recentSamples: history.get(target.id) ?? [] })) };
+interface SiteHistory { recentSamples: OperationsProbeSample[]; dailyChecks: OperationsDailyChecks[] }
+
+/** The snapshot with each site's recent checks and checks per day from the first load, when this one left them out. */
+function withHistory(data: OperationsSnapshot, history: Map<string, SiteHistory>): OperationsSnapshot {
+  for (const target of data.targets) {
+    if (target.recentSamples) history.set(target.id, { recentSamples: target.recentSamples, dailyChecks: target.dailyChecks ?? [] });
+  }
+  return { ...data, targets: data.targets.map(target => ({ ...target, ...(history.get(target.id) ?? { recentSamples: [], dailyChecks: [] }) })) };
 }
 
 export function useOperationsData(workspace: string, enabled: boolean) {
@@ -33,7 +37,7 @@ export function useOperationsData(workspace: string, enabled: boolean) {
   const [error, setError] = useState<string | null>(null);
   const [reportError, setReportError] = useState<string | null>(null);
   const [live, setLive] = useState(false);
-  const history = useRef(new Map<string, OperationsProbeSample[]>());
+  const history = useRef(new Map<string, SiteHistory>());
 
   const load = useCallback(async (quiet = false, fresh = false) => {
     if (!enabled) return;

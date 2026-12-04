@@ -1,5 +1,5 @@
 import type {
-  KpiId, KpiPoint, KpiValue, OperationsIncident, OperationsProbeSample, OperationsSnapshot, OperationsTicket,
+  KpiId, KpiPoint, KpiValue, OperationsDailyChecks, OperationsIncident, OperationsProbeSample, OperationsSnapshot, OperationsTicket,
   OperationsTicketSlaMetric, ServiceLevelReport, TicketSlaState,
 } from '@/shared/types/operations';
 
@@ -20,6 +20,14 @@ function weeks(values: Array<number | null>): KpiPoint[] {
     from: new Date(NOW - (values.length - index) * 7 * 86_400_000).toISOString(),
     to: new Date(NOW - (values.length - index - 1) * 7 * 86_400_000).toISOString(), value,
   }));
+}
+
+/** A site's checks per day for its last `days` days (UTC), all passed except the failed checks given per days-ago. */
+function daily(days: number, failed: Record<number, number> = {}): OperationsDailyChecks[] {
+  return Array.from({ length: Math.min(days, 30) }, (_, index) => {
+    const daysAgo = Math.min(days, 30) - 1 - index;
+    return { day: new Date(NOW - daysAgo * 86_400_000).toISOString().slice(0, 10), checks: 1440, passed: 1440 - (failed[daysAgo] ?? 0) };
+  });
 }
 
 type Kpi = Omit<KpiValue, 'gap'> & { gap?: number | null };
@@ -176,15 +184,15 @@ export function previewSnapshot(): OperationsSnapshot {
     ],
     targets: [
       { id: 't1', projectId: 'p-shop', projectName: 'Northstar shop', workspaceName: 'Northstar', repository: 'northstar/shop', environment: 'production', kind: 'domain', provider: 'vercel',
-        url: 'https://shop.northstar.example', checkPath: '/', targetPercent: 99.9, lastCheckedAt: ago(1), coverageStart: ago(90 * 1440), samples30d: 43_200, uptimePercent30d: 99.98, recentSamples: samples() },
+        url: 'https://shop.northstar.example', checkPath: '/', targetPercent: 99.9, lastCheckedAt: ago(1), coverageStart: ago(90 * 1440), samples30d: 43_200, uptimePercent30d: 99.98, recentSamples: samples(), dailyChecks: daily(90, { 2: 6 }) },
       { id: 't2', projectId: 'p-booking', projectName: 'Clinic booking', workspaceName: 'Harbor Labs', repository: 'harbor/booking', environment: 'production', kind: 'service', provider: 'render',
-        url: 'https://booking-api.onrender.com', checkPath: '/health', targetPercent: 99.5, lastCheckedAt: ago(1), coverageStart: ago(60 * 1440), samples30d: 43_180, uptimePercent30d: 99.95, recentSamples: samples([], 1.4) },
+        url: 'https://booking-api.onrender.com', checkPath: '/health', targetPercent: 99.5, lastCheckedAt: ago(1), coverageStart: ago(60 * 1440), samples30d: 43_180, uptimePercent30d: 99.95, recentSamples: samples([], 1.4), dailyChecks: daily(60) },
       { id: 't3', projectId: 'p-inventory', projectName: 'Inventory sync', workspaceName: 'Harbor Labs', repository: 'harbor/inventory-api', environment: 'production', kind: 'service', provider: 'render',
-        url: 'https://inventory-api.onrender.com', checkPath: '/health', targetPercent: 99.9, lastCheckedAt: ago(1), coverageStart: ago(40 * 1440), samples30d: 43_150, uptimePercent30d: 99.61, recentSamples: samples([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35]) },
+        url: 'https://inventory-api.onrender.com', checkPath: '/health', targetPercent: 99.9, lastCheckedAt: ago(1), coverageStart: ago(40 * 1440), samples30d: 43_150, uptimePercent30d: 99.61, recentSamples: samples([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35]), dailyChecks: daily(40, { 0: 34, 6: 108, 12: 3 }) },
       { id: 't4', projectId: 'p-portal', projectName: 'Member portal', workspaceName: 'Northstar', repository: 'northstar/portal', environment: 'staging', kind: 'service', provider: 'vercel',
-        url: 'https://portal-uat.vercel.app', checkPath: '/', targetPercent: null, lastCheckedAt: ago(1), coverageStart: ago(12 * 1440), samples30d: 17_280, uptimePercent30d: 99.7, recentSamples: samples([20]) },
+        url: 'https://portal-uat.vercel.app', checkPath: '/', targetPercent: null, lastCheckedAt: ago(1), coverageStart: ago(12 * 1440), samples30d: 17_280, uptimePercent30d: 99.7, recentSamples: samples([20]), dailyChecks: daily(12, { 0: 3 }) },
       { id: 't5', projectId: 'p-portal', projectName: 'Member portal', workspaceName: 'Northstar', repository: 'northstar/portal', environment: 'production', kind: 'domain', provider: 'vercel',
-        url: 'https://members.northstar.example', checkPath: '/', targetPercent: 99.9, lastCheckedAt: null, coverageStart: null, samples30d: 0, uptimePercent30d: null, recentSamples: [] },
+        url: 'https://members.northstar.example', checkPath: '/', targetPercent: 99.9, lastCheckedAt: null, coverageStart: null, samples30d: 0, uptimePercent30d: null, recentSamples: [], dailyChecks: [] },
     ],
     incidents,
     ticketPolicies: [

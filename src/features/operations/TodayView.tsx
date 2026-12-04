@@ -3,6 +3,7 @@ import { deploymentState, type SitesTab } from './LiveSitesView';
 import type { ReportsTab } from './ReportsView';
 import type { RequestFilter } from './RequestMonitor';
 import { ownerLabel } from './RequestDetail';
+import { OwnerLoadChart } from './SlaCharts';
 import { compactDuration, isDueSoon, isLate } from './slaCells';
 import { Dot, quietButton, StatusText, type Tone } from './ui';
 
@@ -125,7 +126,8 @@ export function TodayView({ snapshot, report, onAction }: Readonly<{
   const liveDown = snapshot.incidents.some(incident => !incident.resolvedAt && incident.environment === 'production');
   let heading = 'All clear';
   if (items.length) heading = `${items.length} ${items.length === 1 ? 'thing needs' : 'things need'} your attention`;
-  return <section aria-labelledby="today-heading">
+  return <div className="space-y-8">
+  <section aria-labelledby="today-heading">
     <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
       <h2 id="today-heading" className="text-[18px] font-semibold text-content">{heading}</h2>
       {liveSites.length > 0 && !liveDown && <StatusText tone="success">All {plural(liveSites.length, 'live site')} up</StatusText>}
@@ -140,5 +142,7 @@ export function TodayView({ snapshot, report, onAction }: Readonly<{
         <button key={label} type="button" className={quietButton} onClick={() => onAction(action)}>{label}</button>)}</div>
     </li>)}</ul>
       : <p className="mt-3 text-[16px] text-content-secondary">Nothing needs you right now.</p>}
-  </section>;
+  </section>
+  <OwnerLoadChart tickets={snapshot.tickets} onOwner={owner => onAction({ kind: 'requests', filter: 'open', owner })} />
+  </div>;
 }
