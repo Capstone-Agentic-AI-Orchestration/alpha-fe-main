@@ -1,3 +1,5 @@
+import type { MonorepoAppId } from './index';
+
 export type OperationsEnvironment = 'production' | 'staging';
 export type TicketPriority = 'urgent' | 'high' | 'medium' | 'low' | 'none';
 export type TicketSlaState = 'unconfigured' | 'on_track' | 'at_risk' | 'met' | 'breached';
@@ -19,6 +21,9 @@ export interface OperationsProbeSample { checkedAt: string; ok: boolean; latency
 export interface OperationsTarget {
   id: string; projectId: string; projectName: string; repository: string; environment: OperationsEnvironment;
   workspaceName?: string | null;
+  workspaceId?: string;
+  /** A Vercel site's app of a monorepo (`web`), or null for a repository that is one app. */
+  app?: MonorepoAppId | null;
   kind: 'service' | 'domain'; provider: 'render' | 'vercel'; url: string; checkPath: string;
   targetPercent: number | null; lastCheckedAt: string | null; coverageStart: string | null; samples30d: number;
   /** The last 48 checks: sent with the first load; a refresh sends null and the page keeps what it has. */

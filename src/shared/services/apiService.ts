@@ -237,6 +237,11 @@ function forApp(path: string, app?: MonorepoAppId): string {
   return `${path}${path.includes('?') ? '&' : '?'}app=${app}`;
 }
 
+/** A request into a named workspace instead of the active one; the active one when none is named. */
+function inWorkspace(workspaceId?: string): Record<string, string> {
+  return workspaceId ? { 'X-Workspace-Id': workspaceId } : {};
+}
+
 /** A query string from the defined values, or nothing. */
 function query(params: Record<string, string | number | undefined>): string {
   const pairs = Object.entries(params)
@@ -1473,26 +1478,32 @@ export const apiService = {
   },
   getRepoHostingEnv: (projectId: string, repo: string, app?: MonorepoAppId) =>
     fetchJson<HostingEnvList>(forApp(`${projectRepoPath(projectId, repo)}/hosting/env`, app)),
-  /** A Vercel frontend's custom domains: where each stands and the DNS records it needs. */
-  getRepoCustomDomains: (projectId: string, repo: string, app?: MonorepoAppId) =>
-    fetchJson<CustomDomainsView>(forApp(`${projectRepoPath(projectId, repo)}/hosting/domains`, app)),
+  /**
+   * A Vercel frontend's custom domains: where each stands and the DNS records it needs.
+   * Every domain call takes the project's workspace when it is not the active one -- the
+   * Operations Center lists sites from every workspace an admin belongs to.
+   */
+  getRepoCustomDomains: (projectId: string, repo: string, app?: MonorepoAppId, workspaceId?: string) =>
+    fetchJson<CustomDomainsView>(forApp(`${projectRepoPath(projectId, repo)}/hosting/domains`, app), { headers: inWorkspace(workspaceId) }),
   /** Connect a client's domain to production (a bare domain also gets its www). PM and admin only. */
-  addRepoCustomDomain: (projectId: string, repo: string, domain: string, app?: MonorepoAppId) =>
+  addRepoCustomDomain: (projectId: string, repo: string, domain: string, app?: MonorepoAppId, workspaceId?: string) =>
     fetchJson<CustomDomainsView>(`${projectRepoPath(projectId, repo)}/hosting/domains`, {
       method: 'POST',
+      headers: inWorkspace(workspaceId),
       body: JSON.stringify(app ? { domain, app } : { domain })
     }),
   /** Ask Vercel to check the domains again, and let the backend accept any that went live. PM and admin only. */
-  refreshRepoCustomDomains: (projectId: string, repo: string, app?: MonorepoAppId) =>
+  refreshRepoCustomDomains: (projectId: string, repo: string, app?: MonorepoAppId, workspaceId?: string) =>
     fetchJson<CustomDomainsView>(`${projectRepoPath(projectId, repo)}/hosting/domains/refresh`, {
       method: 'POST',
+      headers: inWorkspace(workspaceId),
       body: JSON.stringify(app ? { app } : {})
     }),
   /** Detach a domain (and its forwarding www). PM and admin only. */
-  removeRepoCustomDomain: (projectId: string, repo: string, domain: string, app?: MonorepoAppId) =>
+  removeRepoCustomDomain: (projectId: string, repo: string, domain: string, app?: MonorepoAppId, workspaceId?: string) =>
     fetchJson<CustomDomainsView>(
       `${projectRepoPath(projectId, repo)}/hosting/domains?${new URLSearchParams({ domain, ...(app ? { app } : {}) }).toString()}`,
-      { method: 'DELETE' }
+      { method: 'DELETE', headers: inWorkspace(workspaceId) }
     ),
   /**
    * Set variables on one environment. Values go in the body only -- never a
