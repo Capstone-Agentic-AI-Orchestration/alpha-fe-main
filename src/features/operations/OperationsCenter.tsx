@@ -121,6 +121,7 @@ export function OperationsCenter({ panel, onPanel, workspace, onWorkspace, data,
   const showWorkspace = workspace === 'all' && workspaces.length > 1;
   const view = OPERATIONS_VIEWS.find(item => item.id === panel) ?? OPERATIONS_VIEWS[0];
   const drillKpi = report?.kpis.find(kpi => kpi.id === drill) ?? null;
+  const drillCode = drillKpi && showCodes ? ` · ${drillKpi.code}` : '';
   const fits = FITS.has(panel);
   const updated = snapshot ? new Intl.DateTimeFormat(undefined, { timeStyle: 'short' }).format(new Date(snapshot.generatedAt)) : null;
 
@@ -163,7 +164,7 @@ export function OperationsCenter({ panel, onPanel, workspace, onWorkspace, data,
         : loading && listLoading)}
 
       {snapshot && report && <Modal isOpen={drillKpi !== null} onClose={() => setDrill(null)} maxWidth="max-w-4xl"
-        title={drillKpi ? (showCodes ? `${drillKpi.label} · ${drillKpi.code}` : drillKpi.label) : 'Records'} subtitle={drillKpi?.formula}>
+        title={drillKpi ? `${drillKpi.label}${drillCode}` : 'Records'} subtitle={drillKpi?.formula}>
         {drillKpi && <>
           <KpiDetail kpi={drillKpi} />
           {WITH_RECORDS.has(drillKpi.id) && <div className="mt-6"><h3 className="mb-1 text-xs font-semibold text-content">Records</h3>

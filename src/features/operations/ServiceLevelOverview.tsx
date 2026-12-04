@@ -83,11 +83,14 @@ function Headline({ kpis, contracts, onOpen }: Readonly<{ kpis: KpiValue[]; cont
   const projects = contracts?.sampleSize ?? 0;
   const metContracts = contracts?.value !== null && contracts?.value !== undefined && projects ? Math.round(contracts.value * projects / 100) : null;
   const big = 'whitespace-nowrap text-2xl font-semibold tabular-nums tracking-tight';
+  let levelsTone = 'text-status-danger';
+  if (!measured) levelsTone = 'text-content-muted';
+  else if (met === measured) levelsTone = 'text-status-success';
   return <div className="flex flex-wrap items-end gap-x-12 gap-y-2">
     <div className="py-1">
       <span className="block text-xs text-content-secondary">Service levels met</span>
       <span className="flex items-baseline gap-2">
-        <span className={`${big} ${!measured ? 'text-content-muted' : met === measured ? 'text-status-success' : 'text-status-danger'}`}>
+        <span className={`${big} ${levelsTone}`}>
           {measured ? `${met} of ${measured}` : '—'}</span>
         <span className="text-[11px] text-content-muted">{measured ? (unmeasured ? `${unmeasured} not measured yet` : 'all measured') : 'No service level has been measured against a target yet.'}</span>
       </span>
