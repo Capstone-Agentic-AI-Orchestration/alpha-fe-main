@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Maximize2, Minimize2 } from 'lucide-react';
+import { CheckCircle2, Maximize2, Minimize2 } from 'lucide-react';
 import { Button } from '@/shared/components/ui/button';
-import type { ClientProject } from './clientApi';
+import type { ClientProject, ClientReleaseApproval, clientTicketApi } from './clientApi';
 import { QaPreview } from './ProjectQaStudio';
+import { SignOffDialog } from './SignOffDialog';
+import { stageDay } from './stageDates';
 
 /**
  * The project's shared preview: the latest build the project manager published for the client,
@@ -30,4 +32,51 @@ export function ProjectPreviewFrame({ project, toolbarExtra, emptyAction }: Read
   const toolbarEnd = toolbarExtra || fullScreenButton ? <>{toolbarExtra}{fullScreenButton}</> : undefined;
   return <div ref={frame} className={'cx-preview-frame' + (shared ? '' : ' is-empty')}><QaPreview audience="client" toolbarEnd={toolbarEnd}
     emptyAction={emptyAction} preview={shared ? { branch: shared.branch, url: shared.url, embeddable: true, reason: null } : null} /></div>;
+}
+
+/**
+ * The client's sign-off that the shared preview may go live. Production promotion waits for it,
+ * and a newer shared build asks again. Shows nothing until the approval state is known.
+ */
+export function ReleaseApproval({ api, project, readOnly }: Readonly<{ api: typeof clientTicketApi; project: ClientProject; readOnly: boolean }>) {
+  const { workspaceId, projectId } = project;
+  const url = project.preview?.url;
+  // undefined: not known yet (loading, or the check failed).
+  const [approval, setApproval] = useState<ClientReleaseApproval | null | undefined>(undefined);
+  const [signing, setSigning] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let active = true;
+    setApproval(undefined);
+    if (url && typeof api.getReleaseApproval === 'function') {
+      void api.getReleaseApproval(workspaceId, projectId).then(value => { if (active) setApproval(value); }, () => undefined);
+    }
+    return () => { active = false; };
+  }, [api, workspaceId, projectId, url]);
+  if (!url || approval === undefined) return null;
+  if (approval) {
+    return <span className="cx-release-approved"><CheckCircle2 size={15} aria-hidden="true" />Approved for release · {stageDay(approval.approvedAt)}</span>;
+  }
+  if (readOnly) return null;
+  const approve = async (fullName: string) => {
+    setBusy(true); setError('');
+    try {
+      await api.approveRelease(workspaceId, projectId, { operationId: crypto.randomUUID(), fullName });
+      setSigning(false);
+      setApproval({ approvedAt: new Date().toISOString() });
+    } catch (cause) {
+      setError(cause instanceof Error && cause.message ? cause.message : 'Your approval was not saved. Try again.');
+    } finally { setBusy(false); }
+  };
+  return <>
+    <Button type="button" size="sm" className="cx-release-approve" onClick={() => setSigning(true)}>
+      <CheckCircle2 size={15} aria-hidden="true" />Approve for release</Button>
+    {signing && <SignOffDialog title="Approve this version for release" busy={busy} error={error} confirmLabel="Approve for release"
+      consent="I reviewed this version and approve it to go live."
+      onCancel={() => { setSigning(false); setError(''); }} onConfirm={fullName => void approve(fullName)}>
+      <p className="ps-copy">You are approving the version open in this preview. The project manager can then publish it to your live site.</p>
+      <p className="ps-copy">If something isn’t right yet, tell the project manager in the conversation instead.</p>
+    </SignOffDialog>}
+  </>;
 }

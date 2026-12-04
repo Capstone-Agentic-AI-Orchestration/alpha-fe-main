@@ -181,6 +181,9 @@ span.cx-button { pointer-events: none; }
 .cx-preview-frame .pqa-toolbar-end { flex: none; justify-content: flex-end; margin-left: auto; }
 .cx-preview-frame .cx-preview-full { display: inline-flex; align-items: center; gap: var(--client-space-2); padding: 0 var(--client-space-3); border: 1px solid var(--cx-line); border-radius: var(--client-radius-control); background: var(--cx-surface); color: var(--cx-ink); font-weight: var(--client-weight-semibold); cursor: pointer; }
 .cx-preview-frame .cx-preview-full:hover { background: var(--cx-raised); }
+.cx-preview-frame .cx-release-approve { display: inline-flex; align-items: center; gap: var(--client-space-2); padding: 0 var(--client-space-3); border: 0; border-radius: var(--client-radius-control); background: rgb(var(--ui-action)); color: rgb(var(--ui-on-action)); font-weight: var(--client-weight-semibold); white-space: nowrap; cursor: pointer; }
+.cx-preview-frame .cx-release-approve:hover { background: rgb(var(--ui-action-hover)); }
+.cx-preview-frame .cx-release-approved { display: inline-flex; align-items: center; gap: var(--client-space-1); padding: 0 var(--client-space-2); color: var(--cx-accent); font-weight: var(--client-weight-semibold); white-space: nowrap; }
 .cx-meta-action { color: var(--cx-attention); font-weight: var(--client-weight-medium); }
 .cx-row-time { color: var(--cx-faint); font-size: var(--client-type-meta); white-space: nowrap; }
 .cx-chat { position: sticky; top: var(--client-space-4); display: flex; max-height: calc(100dvh - 140px); min-height: 360px; flex-direction: column; }
