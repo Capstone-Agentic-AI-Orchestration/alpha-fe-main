@@ -63,8 +63,8 @@ export function RequestDetail({ ticket, showWorkspace, onClose }: Readonly<{ tic
         <Fact label={ticket.done ? 'Marked done' : 'Closed'}>{ticket.closedAt ? dateTime(ticket.closedAt) : 'Not yet'}</Fact>
       </dl>
       <div className="grid grid-cols-2 gap-6 border-y border-divider py-3">
-        <div><div className="mb-1 text-[12px] text-content-muted">First reply</div><SlaMetricCell metric={ticket.response} /></div>
-        <div><div className="mb-1 text-[12px] text-content-muted">Finish</div><SlaMetricCell metric={ticket.resolution} /></div>
+        <div><div className="mb-1 text-[12px] text-content-muted">First reply</div><SlaMetricCell metric={ticket.response} showDetail /></div>
+        <div><div className="mb-1 text-[12px] text-content-muted">Finish</div><SlaMetricCell metric={ticket.resolution} showDetail /></div>
       </div>
       <section aria-labelledby="request-messages">
         <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">

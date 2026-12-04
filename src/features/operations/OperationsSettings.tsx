@@ -40,7 +40,7 @@ function ProjectsCounted({ snapshot, canManage, onSaved, notify }: Readonly<{
     } finally { setSaving(null); }
   };
 
-  return <FormRow title="Projects counted" description="Leave out test and demo projects: their requests, sites and releases stop counting on Today, Requests, Live sites and Reports. The project itself is unchanged, and you can count it again at any time.">
+  return <FormRow title="Projects counted" description="Leave out test and demo projects so they stop counting. You can count them again later.">
     {!rows.length ? <p className="text-[14px] text-content-muted">No active projects yet.</p> : <div className="overflow-x-auto">
       <table className={`${table} min-w-[520px] max-w-3xl`}>
         <thead><tr className={headRow}><th className={th}>Project</th><th className={th}>In the Operations Center</th><th className={th}><span className="sr-only">Change</span></th></tr></thead>

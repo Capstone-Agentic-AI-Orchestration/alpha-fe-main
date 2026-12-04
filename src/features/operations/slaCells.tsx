@@ -17,6 +17,13 @@ export function dateOnly(value: string | null | undefined): string {
   return Number.isNaN(time.getTime()) ? value : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(time);
 }
 
+/** A moment as a short date for a list: "Nov 29". */
+export function shortDate(value: string | null | undefined): string {
+  if (!value) return '—';
+  const time = new Date(value);
+  return Number.isNaN(time.getTime()) ? '—' : new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(time);
+}
+
 /** "45m", "8h", "1h 25m", "2d", "4d 15h": the smaller unit only when it is not zero. */
 export function compactDuration(minutes: number | null): string {
   if (minutes === null) return '—';
@@ -86,12 +93,15 @@ export function clockStatus(metric: OperationsTicketSlaMetric): { text: string; 
   }
 }
 
-/** One request clock: its state in words, with the target underneath. */
-export const SlaMetricCell: React.FC<{ metric: OperationsTicketSlaMetric }> = ({ metric }) => {
+/**
+ * One request clock: its state in words. The target (or how long a met clock took) shows underneath with
+ * `showDetail`, and on hover otherwise, so a list does not repeat it on every row.
+ */
+export const SlaMetricCell: React.FC<{ metric: OperationsTicketSlaMetric; showDetail?: boolean }> = ({ metric, showDetail = false }) => {
   const clock = clockStatus(metric);
-  return <div className="flex flex-col gap-0.5">
+  return <div className="flex flex-col gap-0.5" title={showDetail ? undefined : clock.detail ?? undefined}>
     <StatusText tone={clock.tone}>{clock.text}</StatusText>
-    {clock.detail && <span className="pl-3 text-[12px] tabular-nums text-content-muted">{clock.detail}</span>}
+    {showDetail && clock.detail && <span className="pl-3 text-[12px] tabular-nums text-content-muted">{clock.detail}</span>}
   </div>;
 };
 

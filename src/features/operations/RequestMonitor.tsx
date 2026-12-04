@@ -2,7 +2,7 @@ import { Fragment, useMemo, useState } from 'react';
 import type { OperationsTicket, TicketPriority } from '@/shared/types/operations';
 import { Pager, pageOf, useFitRows } from './fitRows';
 import { ownerLabel } from './RequestDetail';
-import { dateTime, isDueSoon, isLate, priorityLabel, projectOf, SlaMetricCell, slaSourceLabel, TicketReference } from './slaCells';
+import { isDueSoon, isLate, priorityLabel, projectOf, shortDate, SlaMetricCell, slaSourceLabel, TicketReference } from './slaCells';
 import { headRow, linkButton, row, Segmented, table, th, type Tone } from './ui';
 
 /**
@@ -39,17 +39,14 @@ export function priorityLocked(ticket: OperationsTicket): string | null {
   return null;
 }
 
-/** "Shop · Waiting on the client (timer paused) · Received Dec 2 · First reply Dec 2 · Marked done Dec 3" */
+/** "Shop · Waiting on client · Received Dec 2", or "Finished Dec 3" once closed. The full timeline is in the request's detail. */
 function context(ticket: OperationsTicket, showWorkspace: boolean): string {
-  const steps = [
+  return [
     ticket.projectName ? projectOf(ticket) : 'No project',
     showWorkspace ? ticket.workspaceName : null,
-    !ticket.closedAt && ticket.waitingOn === 'client' ? 'Waiting on the client (timer paused)' : null,
-    `Received ${dateTime(ticket.startedAt)}`,
-  ].filter((step): step is string => Boolean(step));
-  if (ticket.firstResponseAt) steps.push(`First reply ${dateTime(ticket.firstResponseAt)}`);
-  if (ticket.closedAt) steps.push(`${ticket.done ? 'Marked done' : 'Closed'} ${dateTime(ticket.closedAt)}`);
-  return steps.join(' · ');
+    !ticket.closedAt && ticket.waitingOn === 'client' ? 'Waiting on client' : null,
+    ticket.closedAt ? `Finished ${shortDate(ticket.closedAt)}` : `Received ${shortDate(ticket.startedAt)}`,
+  ].filter(Boolean).join(' · ');
 }
 
 type Layout = 'owner' | 'list';
@@ -117,11 +114,10 @@ export function RequestMonitor({ tickets, showWorkspace, canManage, onPriorityCh
       {owner === undefined && <Segmented label="Arrange requests" value={layout} onChange={setLayout}
         options={[{ id: 'owner', label: 'By project manager' }, { id: 'list', label: 'One list' }]} />}
     </div>
-    <p className="mt-2 text-[12px] text-content-muted">
-      {owner !== undefined && <><span className="text-content-secondary">Showing {owner ? `${ownerLabel(owner)}'s requests` : 'requests with no project manager'}.</span>{' '}
-        <button type="button" className={linkButton} onClick={onClearOwner}>Show everyone's</button>{' · '}</>}
-      Late means an open request missed its reply or finish target; due soon means 80% of the time is used. Time waiting on the client is not counted.
-    </p>
+    {owner !== undefined && <p className="mt-2 text-[14px] text-content-secondary">
+      Showing {owner ? `${ownerLabel(owner)}'s requests` : 'requests with no project manager'}.{' '}
+      <button type="button" className={linkButton} onClick={onClearOwner}>Show everyone's</button>
+    </p>}
     <div ref={box} className={`mt-1 overflow-x-auto fit:min-h-0 fit:flex-1 ${grouped ? 'overflow-y-auto' : 'overflow-y-hidden'}`}>
       <table className={`${table} min-w-[860px]`}>
         <thead><tr className={headRow}>

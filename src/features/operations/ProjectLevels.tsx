@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import type { KpiValue, OperationsSnapshot, ProjectServiceLevel, ProjectStage } from '@/shared/types/operations';
-import { formatDuration, formatKpiValue } from './serviceLevelFormat';
+import { formatKpiValue } from './serviceLevelFormat';
 import { Pager, pageOf, useFitRows } from './fitRows';
 import { dateOnly, dateTime, StatePill } from './slaCells';
-import { headRow, linkButton, row, SectionTitle, Segmented, StatusText, table, th } from './ui';
+import { headRow, linkButton, row, Segmented, StatusText, table, th } from './ui';
 
 /**
  * Every active project against its agreed service levels, and the dates it was
@@ -38,16 +38,12 @@ export function missedTargets(project: ProjectServiceLevel, targets: ReturnType<
   return missed;
 }
 
-/** Whether a project met every target it was measured against in the period, naming up to `limit` of what it missed. */
-export function AgreementMark({ attained, missed = [], limit = 2 }: Readonly<{ attained: boolean | null; missed?: string[]; limit?: number }>) {
+/** Whether a project met every target it was measured against in the period. The columns show which; hovering names them. */
+export function AgreementMark({ attained, missed = [] }: Readonly<{ attained: boolean | null; missed?: string[] }>) {
   if (attained === null) return <StatusText tone="muted">Not measured</StatusText>;
   if (attained) return <StatusText tone="success">Meeting targets</StatusText>;
-  const shown = missed.slice(0, limit).join(' · ');
-  return <span title={missed.join(' · ') || undefined} className="inline-flex min-w-0 max-w-full">
-    <StatusText tone="danger" className="min-w-0 max-w-full">
-      <span className="truncate">{shown || 'Missing targets'}{missed.length > limit ? ` +${missed.length - limit} more` : ''}</span>
-    </StatusText>
-  </span>;
+  const label = missed.length ? `Missing ${plural(missed.length, 'target')}` : 'Missing targets';
+  return <span title={missed.join(' · ') || undefined}><StatusText tone="danger">{label}</StatusText></span>;
 }
 
 /** Projects missing targets first, then those not measured, then by overdue tasks and open requests. */
@@ -83,15 +79,21 @@ export type DeliveryRow = ReturnType<typeof deliveryRows>[number];
 const ROW = 64;
 const DATE_ROW = 56;
 
-/** Which targets a project is measured against: its contract (and version), or the company standard. */
-function agreementLabel(project: ProjectServiceLevel): string {
-  if (project.slaSource !== 'contract') return 'Company standard';
+/** A project measured against its own contract (and its version); the company standard is the usual case, so it is not named. */
+function contractLabel(project: ProjectServiceLevel): string | null {
+  if (project.slaSource !== 'contract') return null;
   return project.slaVersion ? `Contract v${project.slaVersion}` : 'Contract';
 }
 
 function rateTone(value: number | null, target: number | null): string {
   if (value === null || target === null) return 'text-content-muted';
   return value >= target ? 'text-content' : 'text-status-danger';
+}
+
+/** "Tasks 75% on time of 4 · 2 overdue", amber when any is overdue; nothing until a task is finished or overdue. */
+function TasksLine({ tasks }: Readonly<{ tasks: ProjectServiceLevel['tasks'] }>) {
+  if (!tasks || (!tasks.overdue && !tasks.completed)) return null;
+  return <div className={`truncate text-[12px] tabular-nums ${tasks.overdue ? 'text-status-warning' : 'text-content-muted'}`}>Tasks {taskCell(tasks)}</div>;
 }
 
 /**
@@ -103,38 +105,39 @@ function LevelsTable({ projects, kpis, showWorkspace }: Readonly<{ projects: Pro
   const [showUnmeasured, setShowUnmeasured] = useState(false);
   const [box, rows] = useFitRows<HTMLDivElement>(ROW, { reserved: 40 });
   const targets = requestTargets(kpis);
+  const uptimeTarget = kpis.find(kpi => kpi.id === 'availability')?.target ?? null;
   const unmeasured = projects.filter(project => project.attained === null);
   const listed = byAttention(showUnmeasured ? projects : projects.filter(project => project.attained !== null));
   const shown = pageOf(listed, page, rows);
   const empty = projects.length ? 'No project is measured yet.' : 'No active projects yet.';
   const rate = (value: number | null, target: number | null) => <span className={`tabular-nums ${rateTone(value, target)}`}>{formatKpiValue(value, '%')}</span>;
   return <>
-    {unmeasured.length > 0 && <p className="shrink-0 pt-3 text-[14px] text-content-muted">
-      <span className="text-content-secondary">{plural(unmeasured.length, 'project')} not measured yet</span> (no live site or finished requests):{' '}
-      {unmeasured.map(project => project.projectName).join(', ')}.{' '}
+    {unmeasured.length > 0 && <p className="shrink-0 pt-3 text-[14px] text-content-muted"
+      title="A project is measured once it has a live site or a finished request.">
+      <span className="text-content-secondary">Not measured yet:</span> {unmeasured.map(project => project.projectName).join(', ')}.{' '}
       <button type="button" className={linkButton} onClick={() => { setShowUnmeasured(value => !value); setPage(0); }}>
-        {showUnmeasured ? 'Hide them from the table' : 'Show them in the table'}</button>
+        {showUnmeasured ? 'Hide' : 'Show in table'}</button>
     </p>}
     <div ref={box} className="mt-3 overflow-x-auto overflow-y-hidden fit:min-h-0 fit:flex-1">
       {!listed.length ? <p className="py-6 text-[14px] text-content-muted">{empty}</p> : <table className={`${table} min-w-[860px]`}>
         <thead><tr className={headRow}>
-          <th className={th}>Project</th><th className={th}>Live sites up</th>
+          <th className={th}>Project</th><th className={th}>Live sites up{uptimeTarget !== null ? ` · ≥ ${uptimeTarget}%` : ''}</th>
           <th className={th}>Replied on time{targets.response !== null ? ` · ≥ ${targets.response}%` : ''}</th>
           <th className={th}>Finished on time{targets.resolution !== null ? ` · ≥ ${targets.resolution}%` : ''}</th>
-          <th className={th}>Open requests and tasks</th><th className={th}>Result</th>
+          <th className={th}>Open work</th><th className={th}>Result</th>
         </tr></thead>
         <tbody>{shown.visible.map(project => <tr key={project.projectId} className={`${row} h-16`}>
           <td className="max-w-[240px] pr-4"><div className="truncate font-medium text-content">{project.projectName}</div>
-            <div className="truncate text-[12px] text-content-muted">{[stageLine(project, showWorkspace), agreementLabel(project)].filter(Boolean).join(' · ')}</div></td>
+            <div className="truncate text-[12px] text-content-muted">{[stageLine(project, showWorkspace), contractLabel(project)].filter(Boolean).join(' · ')}</div></td>
           <td className="whitespace-nowrap pr-4">{project.availability === null ? <span className="text-content-muted">No live site</span>
-            : <>{rate(project.availability, project.agreed.availabilityTarget)}<span className="text-[12px] text-content-muted"> of {project.agreed.availabilityTarget}%</span></>}</td>
-          <td className="pr-4">{project.responseCompliance === null ? <span className="text-content-muted">No replies yet</span> : rate(project.responseCompliance, targets.response)}
-            {project.firstResponseMinutes !== null && <div className="text-[12px] text-content-muted">first reply avg {formatDuration(project.firstResponseMinutes)}</div>}</td>
+            : <>{rate(project.availability, project.agreed.availabilityTarget)}
+              {project.agreed.availabilityTarget !== uptimeTarget && <span className="text-[12px] text-content-muted"> of {project.agreed.availabilityTarget}%</span>}</>}</td>
+          <td className="pr-4">{project.responseCompliance === null ? <span className="text-content-muted">No replies yet</span> : rate(project.responseCompliance, targets.response)}</td>
           <td className="pr-4">{project.resolutionCompliance === null ? <span className="text-content-muted">None finished</span> : rate(project.resolutionCompliance, targets.resolution)}</td>
           <td className="max-w-[240px] pr-4 text-content-secondary">
             <div className="truncate tabular-nums">{project.requests ? plural(project.requests.open, 'open request') : 'No requests'}
               {project.requests?.atRisk ? <span className="text-status-warning"> · {project.requests.atRisk} due soon</span> : null}</div>
-            <div className={`truncate text-[12px] tabular-nums ${project.tasks?.overdue ? 'text-status-warning' : 'text-content-muted'}`}>Tasks: {taskCell(project.tasks)}</div></td>
+            <TasksLine tasks={project.tasks} /></td>
           <td className="max-w-[240px]"><AgreementMark attained={project.attained} missed={missedTargets(project, targets)} /></td>
         </tr>)}</tbody>
       </table>}
@@ -171,13 +174,11 @@ export function ProjectLevels({ projects, kpis, showWorkspace, deliveries }: Rea
 }>) {
   const [view, setView] = useState<'levels' | 'dates'>('levels');
   const late = deliveries?.filter(item => item.performance === 'late').length ?? 0;
-  return <section aria-labelledby="projects-heading" className="flex flex-col fit:min-h-0 fit:flex-1">
-    <SectionTitle id="projects-heading" title="Projects: promised vs actual"
-      description="Last 30 days. Each project is measured against the targets in its signed contract, or the company standard when it has none." />
-    {deliveries && <div className="mt-3"><Segmented label="Projects view" value={view} onChange={setView} options={[
+  return <section aria-label="Projects, last 30 days" className="flex flex-col fit:min-h-0 fit:flex-1">
+    {deliveries && <Segmented label="Projects view" value={view} onChange={setView} options={[
       { id: 'levels', label: 'Service levels', count: projects.length },
       { id: 'dates', label: late ? `Milestone dates · ${late} late` : 'Milestone dates' },
-    ]} /></div>}
+    ]} />}
     {view === 'dates' && deliveries ? <DatesTable deliveries={deliveries} /> : <LevelsTable projects={projects} kpis={kpis} showWorkspace={showWorkspace} />}
   </section>;
 }

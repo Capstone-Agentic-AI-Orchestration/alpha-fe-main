@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { KpiValue, OperationsSnapshot, ServiceLevelReport } from '@/shared/types/operations';
 import type { OperationsTicket } from '@/shared/types/operations';
-import { changeTone, formatDifference, formatKpiValue, formatTarget, gapLabel, kpiStatus, targetSourceLabel } from './serviceLevelFormat';
+import { changeTone, formatChange, formatDifference, formatKpiValue, formatTarget, gapLabel, kpiStatus, targetSourceLabel } from './serviceLevelFormat';
 import { ServiceLevelSummary } from './ServiceLevelOverview';
 import { KpiDetail } from './ServiceLevelOverview';
 import { todayItems, TodayView } from './TodayView';
@@ -52,6 +52,10 @@ describe('service level formatting', () => {
     expect(formatDifference(-8, 'minutes')).toBe('−8 min');
     expect(formatTarget({ target: 95, unit: '%', direction: 'higher' })).toBe('≥ 95%');
     expect(formatTarget({ target: 30, unit: 'minutes', direction: 'lower' })).toBe('≤ 30 min');
+    expect(formatChange(50, '%')).toBe('▲ 50 pts');
+    expect(formatChange(-1032, 'minutes')).toBe('▼ 17.2 h');
+    expect(formatChange(8, 'count')).toBe('▲ 8');
+    expect(formatChange(0, '%')).toBe('No change');
   });
 
   it('reads status, gap and change by whether higher is better', () => {
@@ -90,30 +94,35 @@ const snapshot = {
 describe('service level dashboard', () => {
   const overview = () => renderToStaticMarkup(<ServiceLevelSummary report={report} onDrill={vi.fn()} onToggleCodes={vi.fn()} />);
 
-  it('leads with contracts met, and keeps the ITIL codes out of the way until asked for', () => {
+  it('leads with how many targets are missed, and keeps the ITIL codes out of the way until asked for', () => {
     const contracts = { ...report, kpis: [...report.kpis, kpi({ id: 'sla_attainment', code: 'M8', label: 'Contracts met', value: 66.7, sampleSize: 3, target: 100, gap: 33.3, change: null, series: null })] };
     const html = renderToStaticMarkup(<ServiceLevelSummary report={contracts} onDrill={vi.fn()} />);
+    expect(html).toContain('Missing 3 of 3 targets');
     expect(html).toContain('Contracts met');
-    expect(html).toContain('2 of 3');
-    // One row of service levels; the codes and their legend only show once the reader turns them on.
     expect(html).toContain('aria-label="Service levels"');
     expect(html).not.toContain('>M2<');
-    expect(html).not.toContain('M1–M9 measure service levels');
   });
 
-  it('keeps Contracts met to a quiet link until a contract records service levels', () => {
+  it('names the measures with no data yet on one line, each saying what starts it on hover', () => {
     const unmeasured = { ...report, kpis: [...report.kpis, kpi({ id: 'sla_attainment', code: 'M8', label: 'Contracts met', value: null, sampleSize: 0, target: 100, gap: null, change: null, series: null })] };
     const html = renderToStaticMarkup(<ServiceLevelSummary report={unmeasured} onDrill={vi.fn()} />);
-    expect(html).toContain('Contracts met: not measured yet');
+    expect(html).toContain('Not measured yet:');
+    expect(html).toMatch(/title="Starts once a live site is hosted and checked\."[^>]*>Availability</);
+    expect(html).toMatch(/title="Needs projects with service levels recorded in their contract\."[^>]*>Contracts met</);
   });
 
-  it('shows each service level with its value, target and status in plain words', () => {
+  it('shows each measured service level as a row with its value, target and change from last week', () => {
     const html = overview();
-    for (const shown of ['Response SLA compliance', '92.5%', '≥ 95%', '+3 points this week', 'Target missed', 'Not measured yet', 'Service levels met', '0 of 2',
-      '1 not measured yet', 'Show ITIL codes', 'More indicators']) expect(html).toContain(shown);
-    // The plain sentence and the empty hint are on the card for hover, and in full in its detail view.
+    for (const shown of ['Response SLA compliance', '92.5%', '≥ 95%', '▲ 3 pts', 'Missing 2 of 2 targets', 'Show ITIL codes', 'More indicators']) expect(html).toContain(shown);
+    // What a measure means is on hover, and in full in its detail view.
     expect(html).toContain('title="Client requests that got a first reply within their target time."');
-    expect(html).not.toContain('pts');
+    expect(html).not.toContain('this week');
+  });
+
+  it('draws a trend only for measures with four or more weeks of data', () => {
+    const short = { ...report, kpis: report.kpis.map(item => ({ ...item, series: item.series ? weeks([null, null, null, null, null, null, 80, 92.5]) : null })) };
+    expect(renderToStaticMarkup(<ServiceLevelSummary report={short} onDrill={vi.fn()} />)).not.toContain('8 weeks');
+    expect(overview()).toContain('8 weeks');
   });
 
   it('puts late requests on Today by project manager, most first, each with the action that deals with it', () => {
@@ -121,7 +130,7 @@ describe('service level dashboard', () => {
     const owned = { ...snapshot, tickets: [ticket({}), late('a2', 'mara', '2026-12-01T05:00:00Z'), late('b1', null, '2026-12-01T03:00:00Z'), late('a1', 'mara', '2026-12-01T00:00:00Z')] } as OperationsSnapshot;
     const items = todayItems(owned, report, Date.parse('2026-12-02T10:00:00Z'));
     expect(items.map(item => item.title)).toEqual(['@mara has 2 late requests', '1 late request has no project manager', '2 tasks are overdue']);
-    expect(items[0].detail).toBe('Oldest received 1d 10h ago · Request a1, Request a2');
+    expect(items[0].detail).toBe('Oldest waiting 1d 10h');
     expect(items[0].actions.map(item => item.action)).toEqual([{ kind: 'ticket', ticketId: 'a1' }, { kind: 'requests', filter: 'late', owner: 'mara' }]);
     // One request needs no "See them": opening it is the action.
     expect(items[1].actions.map(item => item.label)).toEqual(['Open oldest']);
@@ -146,15 +155,12 @@ describe('service level dashboard', () => {
 
   it('shows every project against its agreement on the Projects view', () => {
     const html = renderToStaticMarkup(<ProjectLevels projects={report.projects} kpis={report.kpis} showWorkspace />);
-    for (const shown of ['Projects: promised vs actual', 'Contract', 'Northstar · Development', '75% on time of 4 · 2 overdue', 'first reply avg 1.3 h',
-      'Replies 90% on time · 1 late request']) expect(html).toContain(shown);
+    for (const shown of ['Contract', 'Northstar · Development', 'Tasks 75% on time of 4 · 2 overdue', 'Missing 2 targets', ' of 99.5%',
+      'title="Replies 90% on time · 1 late request"']) expect(html).toContain(shown);
   });
 
-  it('shows trends with targets, the gap table and the improvement register', () => {
+  it('shows the improvement register, each initiative with its metric before and after', () => {
     const html = renderToStaticMarkup(<ImprovementPanel report={report} canManage onSaved={vi.fn()} notify={vi.fn()} />);
-    expect(html).toContain('Trends');
-    expect(html).toContain('Target ≥ 95%');
-    expect(html).toContain('Targets and gaps');
     expect(html).toContain('Faster first replies');
     expect(html).toContain('80% → 92.5%');
     expect(html).toContain('Log an initiative');
@@ -166,7 +172,7 @@ describe('request monitor', () => {
     const html = renderToStaticMarkup(<RequestMonitor tickets={tickets} showWorkspace canManage={false} onPriorityChange={vi.fn()} onOpen={vi.fn()} filter="open" onFilter={vi.fn()} onClearOwner={vi.fn()} />);
     // A late request makes the list start grouped by project manager.
     expect(html).toContain('No project manager');
-    for (const shown of ['Export to CSV', 'Fix login', 'Waiting on the client (timer paused)', 'Shop · Northstar', 'Target 8h',
+    for (const shown of ['Export to CSV', 'Fix login', 'Waiting on client', 'Shop · Northstar', 'Target 8h',
       'Overdue by 6h 30m', 'Due in 6h 30m', 'Medium']) expect(html).toContain(shown);
     // The built-in targets are the usual case, so only a contract's targets are named.
     expect(html).not.toContain('Built-in default');
@@ -209,12 +215,12 @@ describe('recorded results stay as they were', () => {
     expect(html).not.toContain('aria-label="Priority for Fix login"');
   });
 
-  it('does not count Contracts met again inside Service levels met', () => {
+  it('counts Contracts met as one service level and lists missed ones before met ones', () => {
     const met = kpi({ id: 'sla_attainment', code: 'M8', label: 'Contracts met', value: 100, sampleSize: 2, target: 100, gap: 0, change: null, series: null });
     const html = renderToStaticMarkup(<ServiceLevelSummary report={{ ...report, kpis: [...report.kpis, met] }} onDrill={vi.fn()} />);
-    // Response compliance (missed) and at-risk (missed) are measured; Contracts met is its own headline.
-    expect(html).toContain('0 of 2');
-    expect(html).toContain('2 of 2');
+    // Response compliance and at-risk are missed; Contracts met is met.
+    expect(html).toContain('Missing 2 of 3 targets');
+    expect(html.indexOf('At-risk tickets')).toBeLessThan(html.indexOf('Contracts met'));
   });
 
   it('names where a target comes from in the same words everywhere', () => {
