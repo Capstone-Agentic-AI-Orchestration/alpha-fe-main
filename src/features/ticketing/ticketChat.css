@@ -208,6 +208,10 @@
 .ticket-chat__request-badge { margin-left: auto; }
 .ticket-chat__request-title { margin: 8px 0 0; color: rgb(var(--ui-text-primary)); font-size: 14px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
 .ticket-chat__request-body { margin: 4px 0 0; color: rgb(var(--ui-text-secondary)); font-size: 12.5px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ticket-chat__request-body.is-folded { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; }
+.ticket-chat__request-more { margin-top: 4px; padding: 0; border: 0; background: none; color: rgb(var(--ui-link)); font-size: 12px; font-weight: 600; cursor: pointer; }
+.ticket-chat__request-more:hover { color: rgb(var(--ui-link-hover)); text-decoration: underline; }
+.ticket-chat__request-more:focus-visible { outline: 2px solid rgb(var(--ui-focus)); outline-offset: 2px; border-radius: 4px; }
 .ticket-chat__request-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin-top: 9px;
   padding-top: 8px; border-top: 1px solid rgb(var(--ui-divider)); color: rgb(var(--ui-text-muted)); font-size: 10.5px; }
 .ticket-chat__request-foot .ticket-chat__actions { margin-left: 0; font-size: 12px; }

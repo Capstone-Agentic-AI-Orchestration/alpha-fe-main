@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, type FormEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ChevronDown, ClipboardList, CornerUpLeft, LockKeyhole, MessageSquare, Send, StickyNote, UserRound, Zap } from 'lucide-react';
 import { Button, type ButtonVariant } from '@/shared/components/ui/button';
 import { Card } from '@/shared/components/ui/card';
@@ -10,6 +10,9 @@ import { compactTicketReference } from './ticketUi';
 import './ticketChat.css';
 
 const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
+/** A request longer than this opens folded to a few lines; the full text is one click away. */
+const LONG_REQUEST_CHARACTERS = 320;
+const LONG_REQUEST_LINES = 5;
 
 /** 'system' marks a dated milestone (such as "Plan sent for your approval") shown between messages. */
 export type TicketChatAuthor = 'client' | 'pm' | 'note' | 'system';
@@ -150,6 +153,9 @@ function SystemUpdates({ group, showDay }: Readonly<{ group: TicketChatMessage[]
 /** A request made in the conversation: a card across the conversation, set apart from ordinary messages. */
 function RequestCard({ message, author, highlighted }: Readonly<{ message: TicketChatMessage; author: string; highlighted: boolean }>) {
   const label = author === 'You' ? 'you' : author;
+  const [expanded, setExpanded] = useState(false);
+  const long = message.body.length > LONG_REQUEST_CHARACTERS || message.body.split('\n').length > LONG_REQUEST_LINES;
+  const folded = long && !expanded;
   return <article className={`ticket-chat__request${highlighted ? ' is-highlighted' : ''}`} data-chat-id={message.id} data-message-kind="request"
     aria-label={label + ': ' + (message.heading ?? 'request') + ' at ' + clockTime(message.createdAt)}>
     <Card className="ticket-chat__request-surface">
@@ -160,7 +166,10 @@ function RequestCard({ message, author, highlighted }: Readonly<{ message: Ticke
         {message.badge && <span className="ticket-chat__request-badge">{message.badge}</span>}
       </header>
       {message.heading && <h3 className="ticket-chat__request-title">{message.heading}</h3>}
-      {message.body && <p className="ticket-chat__request-body">{message.body}</p>}
+      {message.body && <p className={'ticket-chat__request-body' + (folded ? ' is-folded' : '')}>{message.body}</p>}
+      {long && <button type="button" className="ticket-chat__request-more" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+        {expanded ? 'Show less' : 'Show more'}
+      </button>}
       <footer className="ticket-chat__request-foot">
         <span>Requested by {label} · <time dateTime={message.createdAt}>{clockTime(message.createdAt)}</time></span>
         {message.actions && <span className="ticket-chat__actions">{message.actions}</span>}
