@@ -183,7 +183,7 @@ describe('delivery under a published build', () => {
     const html = live('uat_prepare', [repo('acme/web-fe', fe, [], { devHead: 'a' }), repo('acme/web-be', be, [], { devHead: 'b' })],
       { authorization: { actorId: 'lloyd', grantedAt: '', paused: false, scope: 'dev' } });
     expect(html).toContain('2 pull requests are merged into dev.');
-    expect(html).toContain('Merged into dev, and dev CI passed. Promotion to UAT is next, from the Delivery panel.');
+    expect(html).toContain('Merged into dev, and dev CI passed. Promotion to UAT is next: ask in the chat, or use Deliver to UAT in the Delivery panel.');
     expect(html).toContain('· merged');
     expect(html).not.toMatch(mergeButton);
     expect(html).not.toContain('Not ready');
