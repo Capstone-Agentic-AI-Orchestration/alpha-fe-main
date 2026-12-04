@@ -14,6 +14,15 @@ const weekLabel = (point: KpiPoint) => new Intl.DateTimeFormat(undefined, { mont
 
 interface Padding { left: number; right: number; top: number; bottom: number }
 interface Scale { x: (index: number) => number; y: (value: number) => number; min: number; max: number }
+
+/** A round step for a span: 1, 2 or 5 times a power of ten, for about four intervals. Times step in whole hours once the span is two hours or more. */
+function roundStep(span: number, unit: KpiUnit): number {
+  if (unit === 'minutes' && span >= 120) return roundStep(span / 60, 'count') * 60;
+  const raw = span / 4;
+  const power = 10 ** Math.floor(Math.log10(raw));
+  return ([1, 2, 5, 10].find(candidate => raw / power <= candidate) ?? 10) * power;
+}
+
 function scale(points: KpiPoint[], target: number | null, unit: KpiUnit, width: number, height: number, pad: Padding): Scale {
   const values = points.map(point => point.value).filter((value): value is number => value !== null);
   if (target !== null) values.push(target);
@@ -22,6 +31,9 @@ function scale(points: KpiPoint[], target: number | null, unit: KpiUnit, width: 
   if (min === max) { min -= 1; max += 1; }
   const span = max - min;
   min -= span * 0.12; max += span * 0.12;
+  // Round ends, so the scale reads 0%–100% or 0–15 rather than 26.5%–96.8%.
+  const tick = roundStep(max - min, unit);
+  min = Math.floor(min / tick) * tick; max = Math.ceil(max / tick) * tick;
   // The scale stays within what the unit allows: no negative counts or times, no rate above 100%.
   if (values.every(value => value >= 0)) min = Math.max(0, min);
   if (unit === '%') max = Math.min(100, max);

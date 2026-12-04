@@ -3,12 +3,13 @@ import { AlertTriangle } from 'lucide-react';
 import { LoadingRows } from '@/shared/components/ui/skeleton';
 import { Modal } from '@/shared/components/Modal';
 import type { KpiId, OperationsSnapshot, OperationsTicket, ServiceLevelReport, TicketPriority } from '@/shared/types/operations';
-import { ImprovementPanel } from './ImprovementPanel';
-import { LiveSitesView, OutageList, ReleaseTable, SitesTable } from './LiveSitesView';
-import { deliveryRows, ProjectLevels } from './ProjectLevels';
-import { RequestMonitor } from './RequestMonitor';
-import { KpiDetail, OverviewSkeleton, ServiceLevelOverview } from './ServiceLevelOverview';
-import { TargetsView } from './TargetsView';
+import { LiveSitesView, OutageList, ReleaseTable, SitesTable, type SitesTab } from './LiveSitesView';
+import { OperationsSettings } from './OperationsSettings';
+import { ReportsView, type ReportsTab } from './ReportsView';
+import { RequestDetail } from './RequestDetail';
+import { RequestMonitor, type RequestFilter } from './RequestMonitor';
+import { KpiDetail, SummarySkeleton } from './ServiceLevelOverview';
+import { TodayView, type TodayAction } from './TodayView';
 import { useOperationsApi } from './operationsApi';
 import { OPERATIONS_VIEWS, type OperationsView } from './operationsViews';
 import { dateOnly, priorityLabel, SlaMetricCell, slaSourceLabel, StatePill, TicketReference } from './slaCells';
@@ -16,12 +17,13 @@ import { headRow, row, table, th, useShowCodes, ViewHeader } from './ui';
 
 /**
  * The Operations Center itself, given its data: the view's header, the view,
- * and a metric's detail dialog. OperationsCenterView connects it to the app
- * (who is reading, the live data); the development preview gives it sample data.
+ * a request opened in full and a metric's detail dialog. OperationsCenterView
+ * connects it to the app (who is reading, the live data); the development
+ * preview gives it sample data.
  */
 
-/** Views sized to the window on a desktop or projector (the `fit:` variant); the rest scroll. */
-const FITS = new Set<OperationsView>(['overview', 'requests', 'projects']);
+/** Views sized to the window on a desktop or projector (the `fit:` variant); the rest scroll. Reports fits on its Projects tab. */
+const FITS = new Set<OperationsView>(['today', 'requests']);
 /** Metrics with records behind them, listed in their detail view. */
 const WITH_RECORDS = new Set<KpiId>(['availability', 'sla_breaches', 'at_risk_tickets', 'milestone_on_time', 'mtrs_minutes', 'change_success',
   'response_compliance', 'resolution_compliance']);
@@ -116,6 +118,11 @@ export function OperationsCenter({ panel, onPanel, workspace, onWorkspace, data,
 }>) {
   const api = useOperationsApi();
   const [drill, setDrill] = useState<KpiId | null>(null);
+  const [openTicketId, setOpenTicketId] = useState<string | null>(null);
+  // Which list or tab each view shows, held here so Today can open a view where it matters.
+  const [requestFilter, setRequestFilter] = useState<RequestFilter>('open');
+  const [sitesTab, setSitesTab] = useState<SitesTab>('live');
+  const [reportsTab, setReportsTab] = useState<ReportsTab>('summary');
   const [showCodes, toggleCodes] = useShowCodes();
   const { snapshot, report, loading, refreshing, error, reportError, live } = data;
   const workspaces = useMemo(() => snapshot?.workspaces ?? [], [snapshot]);
@@ -123,12 +130,23 @@ export function OperationsCenter({ panel, onPanel, workspace, onWorkspace, data,
   const view = OPERATIONS_VIEWS.find(item => item.id === panel) ?? OPERATIONS_VIEWS[0];
   const drillKpi = report?.kpis.find(kpi => kpi.id === drill) ?? null;
   const drillCode = drillKpi && showCodes ? ` · ${drillKpi.code}` : '';
-  const fits = FITS.has(panel);
+  const openTicket = snapshot?.tickets.find(ticket => ticket.id === openTicketId) ?? null;
+  const fits = FITS.has(panel) || (panel === 'reports' && reportsTab === 'projects');
   const updated = snapshot ? new Intl.DateTimeFormat(undefined, { timeStyle: 'short' }).format(new Date(snapshot.generatedAt)) : null;
 
   const setPriority = async (ticketId: string, priority: TicketPriority) => {
     try { await api.setTicketPriority(ticketId, priority); await reload(true); notify('Request priority saved', undefined, 'success'); }
     catch (cause) { notify('The priority was not saved', cause instanceof Error ? cause.message : String(cause), 'error'); }
+  };
+  /** What a Today item's button does: open a request, or a view on the list or tab it points at. */
+  const act = (action: TodayAction) => {
+    switch (action.kind) {
+      case 'ticket': setOpenTicketId(action.ticketId); break;
+      case 'requests': setRequestFilter(action.filter); onPanel('requests'); break;
+      case 'sites': setSitesTab(action.tab); onPanel('sites'); break;
+      case 'reports': setReportsTab(action.tab); onPanel('reports'); break;
+      default: onPanel('settings');
+    }
   };
   const retry = () => void reload(true);
   const listLoading = <LoadingRows label={`Loading ${view.label.toLowerCase()}`} layout="table" rows={6} />;
@@ -141,28 +159,29 @@ export function OperationsCenter({ panel, onPanel, workspace, onWorkspace, data,
       {error && <Problem title="Operations data could not be loaded" detail={error} onRetry={() => void reload()} />}
       {!loading && !snapshot && !error && <p className="py-10 text-center text-xs text-content-muted">No operations data is available yet.</p>}
 
-      {panel === 'overview' && <ReportGate report={report} error={reportError} shownError={error} loading={<OverviewSkeleton />} onRetry={retry}>
-        {measured => <ServiceLevelOverview report={measured} tickets={snapshot?.tickets ?? []} onDrill={setDrill} onOpen={onPanel} showWorkspace={showWorkspace}
-          showCodes={showCodes} onToggleCodes={toggleCodes} />}
-      </ReportGate>}
+      {panel === 'today' && (snapshot
+        ? <TodayView snapshot={snapshot} report={report} showWorkspace={showWorkspace} onAction={act}
+          onViewRequests={() => act({ kind: 'requests', filter: 'open' })} onViewProjects={() => act({ kind: 'reports', tab: 'projects' })} />
+        : loading && listLoading)}
 
       {panel === 'requests' && (snapshot
-        ? <RequestMonitor tickets={snapshot.tickets} showWorkspace={showWorkspace} canManage={canManage} onPriorityChange={(id, priority) => void setPriority(id, priority)} />
+        ? <RequestMonitor tickets={snapshot.tickets} showWorkspace={showWorkspace} canManage={canManage} onPriorityChange={(id, priority) => void setPriority(id, priority)}
+          onOpen={setOpenTicketId} filter={requestFilter} onFilter={setRequestFilter} />
         : loading && listLoading)}
 
-      {panel === 'projects' && <ReportGate report={report} error={reportError} shownError={error} loading={listLoading} onRetry={retry}>
-        {measured => <ProjectLevels projects={measured.projects} kpis={measured.kpis} showWorkspace={showWorkspace} deliveries={snapshot ? deliveryRows(snapshot) : undefined} />}
+      {panel === 'sites' && (snapshot ? <LiveSitesView snapshot={snapshot} showWorkspace={showWorkspace} tab={sitesTab} onTab={setSitesTab} /> : loading && listLoading)}
+
+      {panel === 'reports' && <ReportGate report={report} error={reportError} shownError={error} loading={<SummarySkeleton />} onRetry={retry}>
+        {measured => <ReportsView tab={reportsTab} onTab={setReportsTab} report={measured} snapshot={snapshot} showWorkspace={showWorkspace}
+          showCodes={showCodes} onToggleCodes={toggleCodes} onDrill={setDrill} canManage={canManage} onSaved={() => reload(true)} notify={notify}
+          onEditTargets={() => onPanel('settings')} />}
       </ReportGate>}
 
-      {panel === 'sites' && (snapshot ? <LiveSitesView snapshot={snapshot} showWorkspace={showWorkspace} /> : loading && listLoading)}
-
-      {panel === 'improvement' && <ReportGate report={report} error={reportError} shownError={error} loading={listLoading} onRetry={retry}>
-        {measured => <ImprovementPanel report={measured} canManage={canManage} onSaved={() => reload(true)} notify={notify} onEditTargets={() => onPanel('targets')} showCodes={showCodes} />}
-      </ReportGate>}
-
-      {panel === 'targets' && (snapshot
-        ? <TargetsView snapshot={snapshot} kpis={report?.kpis ?? null} canManage={canManage} onSaved={() => reload(true)} notify={notify} showCodes={showCodes} />
+      {panel === 'settings' && (snapshot
+        ? <OperationsSettings snapshot={snapshot} kpis={report?.kpis ?? null} canManage={canManage} onSaved={() => reload(true)} notify={notify} showCodes={showCodes} />
         : loading && listLoading)}
+
+      <RequestDetail ticket={openTicket} showWorkspace={showWorkspace} onClose={() => setOpenTicketId(null)} />
 
       {snapshot && report && <Modal isOpen={drillKpi !== null} onClose={() => setDrill(null)} maxWidth="max-w-4xl"
         title={drillKpi ? `${drillKpi.label}${drillCode}` : 'Records'} subtitle={drillKpi?.formula}>

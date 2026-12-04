@@ -50,6 +50,8 @@ export interface OperationsTicket {
   /** Which SLA its clocks use: the project's contract SLA (version), the organisation standard, the defaults, or none. Older servers leave it out. */
   projectId?: string | null; slaSource?: 'contract' | 'standard' | 'default' | 'none'; slaVersion?: number | null;
   projectName?: string | null; workspaceId?: string | null; workspaceName?: string | null;
+  /** GitHub login of the project manager responsible for the request's project. Older servers leave it out. */
+  ownerLogin?: string | null;
   /** Ticked done in the project conversation (resolved without being closed). */
   done?: boolean;
   /** Who the next step is with: the client while the clocks are paused, the team otherwise; null once resolved. */
@@ -69,6 +71,8 @@ export interface OperationsExpense {
 export interface OperationsProjectDelivery {
   projectId: string; projectName: string; status: string;
   workspaceId?: string; workspaceName?: string;
+  /** GitHub login of the project manager who owns the project. Older servers leave it out. */
+  ownerLogin?: string | null;
   targetDate: string | null; completedAt: string | null;
   targetPerformance: 'on_track' | 'late' | 'upcoming' | 'unconfigured';
 }
@@ -80,11 +84,21 @@ export interface OperationsNotification {
   id: string; type: 'ops_incident'; title: string; message: string; read: boolean; archived?: boolean; timestamp: string;
   entityType: 'ops_incident'; entityId: string; eventType: 'opened' | 'resolved';
 }
+/** A project an admin left out of the Operations Center: its requests, sites and releases are not counted. */
+export interface OperationsExcludedProject {
+  projectId: string; projectName: string; workspaceId: string; workspaceName: string; excludedAt: string | null;
+}
+/** A message on a request that its client can see, for an admin to read. */
+export interface OperationsTicketMessage {
+  id: string; authorKind: string; body: string; createdAt: string | null;
+}
 export interface OperationsSnapshot {
   generatedAt: string; summary: OperationsSummary; projects: OperationsProjectDelivery[]; milestones: OperationsMilestone[];
   deployments: OperationsDeployment[]; targets: OperationsTarget[]; incidents: OperationsIncident[];
   ticketPolicies: OperationsTicketPolicy[]; ticketSlaConfigured: boolean; tickets: OperationsTicket[];
   notifications: OperationsNotification[]; lastDeploymentImportAt: string | null;
+  /** Projects an admin left out of the Operations Center (test and demo projects). Older servers leave it out. */
+  excludedProjects?: OperationsExcludedProject[];
   /** Every workspace the reader oversees (for the filter), and which one this snapshot covers ('all' or an id). */
   workspaces?: Array<{ id: string; name: string }>; scope?: string;
 }

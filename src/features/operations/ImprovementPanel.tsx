@@ -27,6 +27,8 @@ interface Props {
 }
 
 const measuredWeeks = (kpi: KpiValue) => (kpi.series ?? []).filter(point => point.value !== null).length;
+/** Weeks of data a metric needs before its trend is drawn: fewer reads as noise. */
+const TREND_WEEKS = 4;
 
 /** A metric's name, with its ITIL code when the codes are on. */
 function MetricName({ kpi, showCodes }: Readonly<{ kpi: KpiValue; showCodes: boolean }>) {
@@ -34,14 +36,14 @@ function MetricName({ kpi, showCodes }: Readonly<{ kpi: KpiValue; showCodes: boo
 }
 
 /**
- * One chart per metric with at least two measured weeks; the rest are named on one line until they have a trend.
+ * One chart per metric with at least four measured weeks; the rest are named on one line until they have a trend.
  * The number beside each chart is the same 30-day value as the overview; the latest week and its change sit under the chart.
  */
 function Trends({ kpis, showCodes }: Readonly<{ kpis: KpiValue[]; showCodes: boolean }>) {
   const [asTable, setAsTable] = useState(false);
   const weekly = kpis.filter(kpi => kpi.series);
-  const charted = weekly.filter(kpi => measuredWeeks(kpi) >= 2);
-  const waiting = weekly.filter(kpi => measuredWeeks(kpi) < 2);
+  const charted = weekly.filter(kpi => measuredWeeks(kpi) >= TREND_WEEKS);
+  const waiting = weekly.filter(kpi => measuredWeeks(kpi) < TREND_WEEKS);
   const weeks = weekly[0]?.series ?? [];
   return <section aria-labelledby="trends-heading">
     <div className="flex flex-wrap items-end justify-between gap-2">
@@ -86,8 +88,8 @@ function Trends({ kpis, showCodes }: Readonly<{ kpis: KpiValue[]; showCodes: boo
           </figure>;
         })}
       </div>
-      {!charted.length && <p className="mt-3 text-xs text-content-muted">No metric has two measured weeks yet.</p>}
-      {waiting.length > 0 && <p className="mt-5 text-[11px] text-content-muted">Not enough weekly data for a trend yet: {waiting.map(kpi => kpi.label).join(', ')}.</p>}
+      {!charted.length && <p className="mt-3 text-xs text-content-muted">Trends appear once a metric has {TREND_WEEKS} weeks of data. Until then, Service levels has the 30-day numbers.</p>}
+      {waiting.length > 0 && <p className="mt-5 text-[11px] text-content-muted">Fewer than {TREND_WEEKS} weeks of data so far: {waiting.map(kpi => kpi.label).join(', ')}.</p>}
     </>}
   </section>;
 }

@@ -40,7 +40,7 @@ const kpis: KpiValue[] = [
   kpi({ id: 'resolution_compliance', code: 'M3', label: 'Finished on time', unit: '%', direction: 'higher', group: 'slm', practice: SLM,
     formula: 'Resolution SLA compliance: requests finished within target ÷ requests finished × 100', summary: 'Client requests finished within their target time.',
     value: 90.5, sampleSize: 21, target: 90, targetSource: 'default', change: -1.2, series: weeks([88, 91, 93, 90, 89, 92, 91.7, 90.5]) }),
-  kpi({ id: 'sla_breaches', code: 'M4', label: 'Late requests', unit: 'count', direction: 'lower', group: 'slm', practice: SLM,
+  kpi({ id: 'sla_breaches', code: 'M4', label: 'Late in the last 30 days', unit: 'count', direction: 'lower', group: 'slm', practice: SLM,
     formula: 'SLA breaches: requests whose reply or finish time went past its target', summary: 'Requests that missed a reply or finish target in the last 30 days.',
     value: 3, sampleSize: 26, target: 0, targetSource: 'default', change: 1, series: weeks([4, 3, 2, 3, 1, 2, 2, 3]) }),
   kpi({ id: 'at_risk_tickets', code: 'M5', label: 'Requests due soon', unit: 'count', direction: 'lower', group: 'slm', practice: SLM,
@@ -82,6 +82,8 @@ const clock = (state: TicketSlaState, elapsed: number, target: number | null, st
   ({ state, elapsedMinutes: elapsed, targetMinutes: target, stoppedAt: stoppedMinutesAgo === null ? null : ago(stoppedMinutesAgo) });
 
 let ticketNumber = 140;
+/** The project manager who owns each sample project. */
+const OWNERS: Record<string, string> = { 'p-shop': 'mara-santos', 'p-booking': 'jun-reyes', 'p-portal': 'mara-santos', 'p-inventory': 'paolo-cruz' };
 /** A code in the production format: "TKT-" and 32 hexadecimal characters. */
 const referenceFor = (number: number) => `TKT-${(Math.imul(number, 0x9e3779b1) >>> 0).toString(16).toUpperCase().padStart(8, '0')}4E1B8C2D7A90F3156B2C8D4E`;
 function ticket(patch: Partial<OperationsTicket> & Pick<OperationsTicket, 'title' | 'priority' | 'response' | 'resolution'>, project: [string, string, string]): OperationsTicket {
@@ -89,6 +91,7 @@ function ticket(patch: Partial<OperationsTicket> & Pick<OperationsTicket, 'title
   return {
     id: `preview-ticket-${ticketNumber}`, reference: referenceFor(ticketNumber), status: 'under_review', slaSource: 'contract', slaVersion: 1,
     projectId: project[0], projectName: project[1], workspaceId: project[2] === 'Northstar' ? 'ws-northstar' : 'ws-harbor', workspaceName: project[2],
+    ownerLogin: OWNERS[project[0]],
     startedAt: ago(600), firstResponseAt: null, closedAt: null, done: false, waitingOn: 'team', ...patch,
   };
 }
@@ -147,10 +150,10 @@ export function previewSnapshot(): OperationsSnapshot {
     workspaces: [{ id: 'ws-northstar', name: 'Northstar' }, { id: 'ws-harbor', name: 'Harbor Labs' }],
     summary: { activeProjects: 5, deployments24h: 4, openIncidents: 1, monitoredTargets: 6, productionUptimePercent30d: 99.86, productionTargetPercent: 99.9 },
     projects: [
-      { projectId: 'p-shop', projectName: 'Northstar shop', status: 'active', workspaceName: 'Northstar', targetDate: day(20), completedAt: null, targetPerformance: 'upcoming' },
-      { projectId: 'p-booking', projectName: 'Clinic booking', status: 'active', workspaceName: 'Harbor Labs', targetDate: day(-3), completedAt: ago(2 * 1440), targetPerformance: 'late' },
-      { projectId: 'p-portal', projectName: 'Member portal', status: 'active', workspaceName: 'Northstar', targetDate: day(45), completedAt: null, targetPerformance: 'upcoming' },
-      { projectId: 'p-inventory', projectName: 'Inventory sync', status: 'active', workspaceName: 'Harbor Labs', targetDate: null, completedAt: null, targetPerformance: 'unconfigured' },
+      { projectId: 'p-shop', projectName: 'Northstar shop', status: 'active', workspaceId: 'ws-northstar', workspaceName: 'Northstar', ownerLogin: OWNERS['p-shop'], targetDate: day(20), completedAt: null, targetPerformance: 'upcoming' },
+      { projectId: 'p-booking', projectName: 'Clinic booking', status: 'active', workspaceId: 'ws-harbor', workspaceName: 'Harbor Labs', ownerLogin: OWNERS['p-booking'], targetDate: day(-3), completedAt: ago(2 * 1440), targetPerformance: 'late' },
+      { projectId: 'p-portal', projectName: 'Member portal', status: 'active', workspaceId: 'ws-northstar', workspaceName: 'Northstar', ownerLogin: OWNERS['p-portal'], targetDate: day(45), completedAt: null, targetPerformance: 'upcoming' },
+      { projectId: 'p-inventory', projectName: 'Inventory sync', status: 'active', workspaceId: 'ws-harbor', workspaceName: 'Harbor Labs', ownerLogin: OWNERS['p-inventory'], targetDate: null, completedAt: null, targetPerformance: 'unconfigured' },
     ],
     milestones: [
       { projectId: 'p-shop', projectName: 'Northstar shop', id: 'm1', title: 'Checkout and payments', targetDate: day(-12), completed: true, completedAt: ago(13 * 1440), targetPerformance: 'on_track' },

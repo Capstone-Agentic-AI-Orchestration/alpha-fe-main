@@ -1,7 +1,7 @@
 import type { ChatUsageSnapshot } from '@/features/chat/ChatUsage';
 import type { LocalPreview } from '@/shared/types/localPreview';
 import type { BoardRun, StartBoardRunBody } from '@/shared/types/boardRun';
-import type { ImprovementStatus, KpiId, OperationsNotification, OperationsSnapshot, OperationsExpense, ServiceLevelReport, TicketPriority } from '@/shared/types/operations';
+import type { ImprovementStatus, KpiId, OperationsNotification, OperationsSnapshot, OperationsExpense, OperationsTicketMessage, ServiceLevelReport, TicketPriority } from '@/shared/types/operations';
 
 /** An organization the signed-in person belongs to, as `GET /github/orgs` lists it. */
 export interface GitHubOrgMembership {
@@ -1087,6 +1087,8 @@ export const apiService = {
   createProjectExpense: (projectId: string, expense: Omit<OperationsExpense, 'id' | 'projectId' | 'projectName' | 'createdBy' | 'createdAt'>) => fetchJson<OperationsExpense>(`/operations/projects/${encodeURIComponent(projectId)}/expenses`, { method: 'POST', body: JSON.stringify(expense) }),
   deleteProjectExpense: (projectId: string, expenseId: string) => fetchJson<{ success: boolean }>(`/operations/projects/${encodeURIComponent(projectId)}/expenses/${encodeURIComponent(expenseId)}`, { method: 'DELETE' }),
   setOperationsTicketPriority: (ticketId: string, priority: TicketPriority) => fetchJson<{ success: boolean }>(`/operations/tickets/${encodeURIComponent(ticketId)}/priority`, { method: 'PATCH', body: JSON.stringify({ priority }) }),
+  getOperationsTicketMessages: (ticketId: string) => fetchJson<{ messages: OperationsTicketMessage[] }>(`/operations/tickets/${encodeURIComponent(ticketId)}/messages`, { cache: 'no-store' }),
+  setOperationsProjectExcluded: (workspaceId: string, projectId: string, excluded: boolean) => fetchJson<{ success: boolean }>(`/operations/projects/${encodeURIComponent(projectId)}/exclusion`, { method: 'PUT', body: JSON.stringify({ workspaceId, excluded }) }),
   startRun: (payload: { issueId: string; agentId: string; plan?: string[]; scenario?: string }) =>
     fetchJson<PrototypeRun>('/runs/start', { method: 'POST', body: JSON.stringify(payload) }),
   /** Settle a run waiting at the review gate. */

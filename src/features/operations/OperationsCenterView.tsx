@@ -11,8 +11,8 @@ import { OPERATIONS_VIEW_KEY, operationsViewOf, type OperationsView } from './op
  */
 export const OperationsCenterView: React.FC = () => {
   const { role, can, showToast } = useApp();
-  // The left panel picks the view; the overview's "View all" links move to Requests and Projects.
-  const [storedView, setPanel] = useTabSessionState<OperationsView>(OPERATIONS_VIEW_KEY, 'overview');
+  // The left panel picks the view; Today's buttons move to Requests, Live sites, Reports and Settings.
+  const [storedView, setPanel] = useTabSessionState<OperationsView>(OPERATIONS_VIEW_KEY, 'today');
   // 'all' or one workspace id: the Operations Center covers every workspace its reader oversees.
   const [workspace, setWorkspace] = useState('all');
   const canView = role === 'admin' && can('view_operations');

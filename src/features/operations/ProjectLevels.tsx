@@ -106,11 +106,11 @@ function LevelsTable({ projects, kpis, showWorkspace }: Readonly<{ projects: Pro
         <tbody>{shown.visible.map(project => <tr key={project.projectId} className={`${row} h-[3.25rem]`}>
           <td className="max-w-[240px] pr-4"><div className="truncate font-medium text-content">{project.projectName}</div>
             <div className="truncate text-[11px] text-content-muted">{[stageLine(project, showWorkspace), project.slaSource === 'contract' ? (project.slaVersion ? `Contract v${project.slaVersion}` : 'Contract') : 'Company standard'].filter(Boolean).join(' · ')}</div></td>
-          <td className="pr-4">{project.availability === null ? <span className="text-content-muted">No live site</span>
+          <td className="whitespace-nowrap pr-4">{project.availability === null ? <span className="text-content-muted">No live site</span>
             : <>{rate(project.availability, project.agreed.availabilityTarget)}<span className="text-[11px] text-content-muted"> of {project.agreed.availabilityTarget}%</span></>}</td>
-          <td className="pr-4">{rate(project.responseCompliance, targets.response)}
+          <td className="pr-4">{project.responseCompliance === null ? <span className="text-content-muted">No replies yet</span> : rate(project.responseCompliance, targets.response)}
             {project.firstResponseMinutes !== null && <div className="text-[11px] text-content-muted">first reply avg {formatDuration(project.firstResponseMinutes)}</div>}</td>
-          <td className="pr-4">{rate(project.resolutionCompliance, targets.resolution)}</td>
+          <td className="pr-4">{project.resolutionCompliance === null ? <span className="text-content-muted">None finished</span> : rate(project.resolutionCompliance, targets.resolution)}</td>
           <td className="max-w-[240px] pr-4 text-content-secondary">
             <div className="truncate tabular-nums">{project.requests ? plural(project.requests.open, 'open request') : 'No requests'}
               {project.requests?.atRisk ? <span className="text-status-warning"> · {project.requests.atRisk} due soon</span> : null}</div>

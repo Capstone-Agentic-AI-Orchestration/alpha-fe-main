@@ -5,6 +5,7 @@ import { Skeleton } from '@/shared/components/ui/skeleton';
 import { KpiTrendChart } from './KpiCharts';
 import { AgreementMark, byAttention, missedTargets, requestTargets, stageLine } from './ProjectLevels';
 import { useFitRows } from './fitRows';
+import { ownerLabel } from './RequestDetail';
 import { clockStatus, isDueSoon, isLate, projectOf, TicketReference, worstClock } from './slaCells';
 import {
   changeTone, EMPTY_HINT, targetSourceLabel, formatDifference, formatKpiValue, formatTarget, gapLabel, kpiStatus, sampleLabel, STATUS_LABEL, STATUS_TONE, type KpiStatus,
@@ -12,10 +13,10 @@ import {
 import { Dot, linkButton, StatusText, type Tone } from './ui';
 
 /**
- * The Operations Center overview, sized to fit the window: how many service
- * levels are met and what needs attention first, the service levels in one
- * row, the requests and projects to act on, and the supporting indicators
- * behind a toggle. Every metric opens its meaning, trend and records.
+ * The service levels and the lists Today shows. ServiceLevelSummary is the
+ * first tab of Reports: how many service levels are met, the service levels in
+ * one row and the supporting indicators behind a toggle; every metric opens its
+ * meaning, trend and records. RequestsList and ProjectsList are on Today.
  */
 
 const STATUS_DOT: Record<KpiStatus, Tone> = { met: 'success', missed: 'danger', unmeasured: 'muted', no_target: 'muted' };
@@ -108,34 +109,6 @@ function Headline({ kpis, contracts, onOpen }: Readonly<{ kpis: KpiValue[]; cont
   </div>;
 }
 
-/** What to act on first, each opening its list or its metric. */
-function NeedsAttention({ tickets, projects, kpis, onOpen, onDrill }: Readonly<{
-  tickets: OperationsTicket[]; projects: ProjectServiceLevel[]; kpis: KpiValue[];
-  onOpen: (view: 'requests' | 'projects') => void; onDrill: (id: KpiId) => void;
-}>) {
-  const open = tickets.filter(ticket => !ticket.closedAt);
-  const late = open.filter(isLate).length;
-  const soon = open.filter(isDueSoon).length;
-  const missingProjects = projects.filter(project => project.attained === false).length;
-  const belowTarget = kpis.filter(kpi => kpi.id !== HEADLINE && kpiStatus(kpi) === 'missed');
-  const items: Array<{ id: string; tone: Tone; label: string; view: 'requests' | 'projects' }> = [];
-  if (late) items.push({ id: 'late', tone: 'danger', label: plural(late, 'late request'), view: 'requests' });
-  if (soon) items.push({ id: 'soon', tone: 'warning', label: `${plural(soon, 'request')} due soon`, view: 'requests' });
-  if (missingProjects) items.push({ id: 'projects', tone: 'danger', label: `${missingProjects} of ${plural(projects.length, 'project')} missing targets`, view: 'projects' });
-  if (!items.length && !belowTarget.length) return <StatusText tone="success">Nothing needs attention right now</StatusText>;
-  const action = 'inline-flex items-center gap-1.5 rounded-sm hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-focus';
-  const word: Record<Tone, string> = { danger: 'text-status-danger', warning: 'text-status-warning', success: 'text-content-secondary', muted: 'text-content-muted' };
-  return <div role="group" aria-label="Needs attention" className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs">
-    <span className="text-content-muted">Needs attention</span>
-    {items.map(item => <button key={item.id} type="button" onClick={() => onOpen(item.view)} className={`${action} ${word[item.tone]}`}>
-      <Dot tone={item.tone} />{item.label}</button>)}
-    {belowTarget.length > 0 && <span className="inline-flex flex-wrap items-center gap-x-1.5">
-      <Dot tone="danger" /><span className="text-content-secondary">Below target:</span>
-      {belowTarget.map((kpi, index) => <button key={kpi.id} type="button" onClick={() => onDrill(kpi.id)} className={`${action} text-status-danger`}>
-        {kpi.label}{index < belowTarget.length - 1 ? ',' : ''}</button>)}
-    </span>}
-  </div>;
-}
 
 function ListHeader({ id, title, meta, action }: Readonly<{ id: string; title: string; meta: ReactNode; action: ReactNode }>) {
   return <div className="flex shrink-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b border-divider pb-2">
@@ -161,26 +134,32 @@ export function needingAttention(tickets: OperationsTicket[]): OperationsTicket[
 }
 
 const list = 'flex min-w-0 flex-col fit:min-h-[168px] fit:overflow-hidden';
+const rowButton = 'flex h-12 w-full items-center gap-3 rounded-sm text-left transition-colors hover:bg-surface-high/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus';
 
-function RequestsList({ tickets, showWorkspace, onViewAll }: Readonly<{ tickets: OperationsTicket[]; showWorkspace: boolean; onViewAll: () => void }>) {
+/** Open requests, most urgent first, each opening in full. */
+export function RequestsList({ tickets, showWorkspace, onViewAll, onOpenTicket }: Readonly<{
+  tickets: OperationsTicket[]; showWorkspace: boolean; onViewAll: () => void; onOpenTicket: (ticketId: string) => void;
+}>) {
   const [box, rows] = useFitRows<HTMLDivElement>(48, { fallback: 6 });
   const open = needingAttention(tickets);
   return <section aria-labelledby="attention-heading" className={list}>
-    <ListHeader id="attention-heading" title="Requests needing attention" meta={`${open.length} open`}
+    <ListHeader id="attention-heading" title="Open requests" meta={`${open.length} open, most urgent first`}
       action={<ViewAll label={`View all ${tickets.length}`} onClick={onViewAll} />} />
     <div ref={box} className="min-h-[96px] overflow-hidden fit:flex-1">
       {open.length ? <ul>{open.slice(0, rows).map(ticket => {
         const clock = worstClock(ticket);
         const status = clockStatus(clock.metric);
         const phrase = clock.metric.state === 'unconfigured' ? 'No target set' : `${clock.name} ${status.text.charAt(0).toLowerCase()}${status.text.slice(1)}`;
-        const context = [projectOf(ticket), showWorkspace ? ticket.workspaceName : null,
+        const context = [projectOf(ticket), showWorkspace ? ticket.workspaceName : null, ticket.ownerLogin ? ownerLabel(ticket.ownerLogin) : null,
           ticket.waitingOn === 'client' ? 'Waiting on the client (timer paused)' : null].filter(Boolean).join(' · ');
-        return <li key={ticket.id} className="flex h-12 items-center gap-3 border-b border-divider last:border-0">
-          <div className="min-w-0 flex-1">
-            <div className="truncate text-xs text-content"><TicketReference reference={ticket.reference} className="max-sm:hidden" />{ticket.title}</div>
-            {context && <div className="truncate text-[11px] text-content-muted">{context}</div>}
-          </div>
-          <StatusText tone={status.tone} className="shrink-0">{phrase}</StatusText>
+        return <li key={ticket.id} className="border-b border-divider last:border-0">
+          <button type="button" onClick={() => onOpenTicket(ticket.id)} className={rowButton}>
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-xs text-content"><TicketReference reference={ticket.reference} className="max-sm:hidden" />{ticket.title}</div>
+              {context && <div className="truncate text-[11px] text-content-muted">{context}</div>}
+            </div>
+            <StatusText tone={status.tone} className="shrink-0">{phrase}</StatusText>
+          </button>
         </li>;
       })}</ul> : <p className="py-6 text-xs text-content-muted">No open client requests.</p>}
     </div>
@@ -188,7 +167,12 @@ function RequestsList({ tickets, showWorkspace, onViewAll }: Readonly<{ tickets:
   </section>;
 }
 
-function ProjectsList({ projects, kpis, showWorkspace, onViewAll }: Readonly<{ projects: ProjectServiceLevel[]; kpis: KpiValue[]; showWorkspace: boolean; onViewAll: () => void }>) {
+/** Active projects, those missing targets first, naming what each misses. */
+export function ProjectsList({ projects, kpis, owners, showWorkspace, onViewAll }: Readonly<{
+  projects: ProjectServiceLevel[]; kpis: KpiValue[]; showWorkspace: boolean; onViewAll: () => void;
+  /** Each project's project manager, by project id. */
+  owners: ReadonlyMap<string, string | null | undefined>;
+}>) {
   const [box, rows] = useFitRows<HTMLDivElement>(48, { fallback: 6 });
   const sorted = byAttention(projects);
   const targets = requestTargets(kpis);
@@ -196,36 +180,34 @@ function ProjectsList({ projects, kpis, showWorkspace, onViewAll }: Readonly<{ p
     <ListHeader id="projects-panel-heading" title="Projects" meta={`${projects.length} active`}
       action={<ViewAll label={`View all ${projects.length}`} onClick={onViewAll} />} />
     <div ref={box} className="min-h-[96px] overflow-hidden fit:flex-1">
-      {sorted.length ? <ul>{sorted.slice(0, rows).map(project => <li key={project.projectId} className="flex h-12 items-center gap-3 border-b border-divider last:border-0">
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-xs font-medium text-content">{project.projectName}</div>
-          <div className="truncate text-[11px] text-content-muted">{stageLine(project, showWorkspace) || 'Stage not set'}
-            {project.requests ? ` · ${plural(project.requests.open, 'open request')}` : ''}
-            {project.requests?.atRisk ? <span className="text-status-warning"> · {project.requests.atRisk} due soon</span> : null}
-            {project.tasks?.overdue ? <span className="text-status-warning"> · {plural(project.tasks.overdue, 'task')} overdue</span> : null}</div>
-        </div>
-        <div className="flex min-w-0 max-w-[45%] justify-end"><AgreementMark attained={project.attained} missed={missedTargets(project, targets)} limit={1} /></div>
-      </li>)}</ul> : <p className="py-6 text-xs text-content-muted">No active projects yet.</p>}
+      {sorted.length ? <ul>{sorted.slice(0, rows).map(project => {
+        const owner = owners.get(project.projectId);
+        return <li key={project.projectId} className="flex h-12 items-center gap-3 border-b border-divider last:border-0">
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-xs font-medium text-content">{project.projectName}</div>
+            <div className="truncate text-[11px] text-content-muted">{[stageLine(project, showWorkspace) || 'Stage not set', owner ? ownerLabel(owner) : null].filter(Boolean).join(' · ')}
+              {project.requests ? ` · ${plural(project.requests.open, 'open request')}` : ''}
+              {project.tasks?.overdue ? <span className="text-status-warning"> · {plural(project.tasks.overdue, 'task')} overdue</span> : null}</div>
+          </div>
+          <div className="flex min-w-0 max-w-[45%] justify-end"><AgreementMark attained={project.attained} missed={missedTargets(project, targets)} limit={1} /></div>
+        </li>;
+      })}</ul> : <p className="py-6 text-xs text-content-muted">No active projects yet.</p>}
     </div>
     {sorted.length > rows && <button type="button" onClick={onViewAll} className={`${linkButton} shrink-0 self-start pt-1.5`}>+{sorted.length - rows} more</button>}
   </section>;
 }
 
-/** The overview's shape while it loads. */
-export function OverviewSkeleton() {
+/** The service levels' shape while they load. */
+export function SummarySkeleton() {
   return <div className="flex flex-col gap-6" aria-busy="true" aria-label="Measuring service levels">
-    <div className="space-y-2"><Skeleton className="h-3 w-24" /><Skeleton className="h-7 w-32" /><Skeleton className="h-3 w-80" /></div>
+    <div className="space-y-2"><Skeleton className="h-3 w-24" /><Skeleton className="h-7 w-32" /></div>
     <div className="grid grid-cols-2 gap-6 sm:grid-cols-4 xl:grid-cols-8">{Array.from({ length: 8 }, (_, index) => <div key={index} className="space-y-2"><Skeleton className="h-3 w-20" /><Skeleton className="h-6 w-16" /><Skeleton className="h-3 w-14" /></div>)}</div>
-    <div className="grid gap-8 lg:grid-cols-2">{[0, 1].map(index => <div key={index} className="space-y-3"><Skeleton className="h-4 w-48" />{Array.from({ length: 4 }, (_, row) => <Skeleton key={row} className="h-9 w-full" />)}</div>)}</div>
   </div>;
 }
 
-export function ServiceLevelOverview({ report, tickets, onDrill, onOpen, showWorkspace = false, showCodes = false, onToggleCodes }: Readonly<{
-  report: ServiceLevelReport; tickets: OperationsTicket[];
-  onDrill: (id: KpiId) => void;
-  /** Opens the full Requests or Projects view. */
-  onOpen: (view: 'requests' | 'projects') => void;
-  showWorkspace?: boolean;
+/** Reports › Service levels: how many are met, each one with its target, and the supporting indicators behind a toggle. */
+export function ServiceLevelSummary({ report, onDrill, showCodes = false, onToggleCodes }: Readonly<{
+  report: ServiceLevelReport; onDrill: (id: KpiId) => void;
   /** Whether the ITIL codes show, and the switch for every view (held by the Operations Center). */
   showCodes?: boolean; onToggleCodes?: () => void;
 }>) {
@@ -235,8 +217,8 @@ export function ServiceLevelOverview({ report, tickets, onDrill, onOpen, showWor
   const contracts = slm.find(kpi => kpi.id === HEADLINE);
   const levels = [...ORDER.flatMap(id => slm.filter(kpi => kpi.id === id)), ...slm.filter(kpi => kpi.id !== HEADLINE && !ORDER.includes(kpi.id))];
 
-  return <div className="flex flex-col gap-5 fit:min-h-0 fit:flex-1">
-    <section aria-labelledby="slm-heading" className="shrink-0 space-y-3">
+  return <div className="flex flex-col gap-5">
+    <section aria-labelledby="slm-heading" className="space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
         <div>
           <h2 id="slm-heading" className="sr-only">Service level management</h2>
@@ -247,19 +229,13 @@ export function ServiceLevelOverview({ report, tickets, onDrill, onOpen, showWor
           {onToggleCodes && <button type="button" onClick={onToggleCodes} aria-pressed={showCodes} className={linkButton}>{showCodes ? 'Hide ITIL codes' : 'Show ITIL codes'}</button>}
         </div>
       </div>
-      <NeedsAttention tickets={tickets} projects={report.projects} kpis={slm} onOpen={onOpen} onDrill={onDrill} />
       {showCodes && <p className="text-[11px] text-content-muted">M1–M9 measure service levels (ITIL Service Level Management). S1–S6 are supporting measures from other ITIL practices; they explain why a service level was met or missed. Open any metric for its formula, trend and records.</p>}
       <div role="group" aria-label="Service levels" className="grid grid-cols-[repeat(auto-fill,minmax(128px,1fr))] gap-x-6 gap-y-3 border-y border-divider py-3">
         {levels.map(kpi => <div key={kpi.id} className="min-w-0"><Stat kpi={kpi} onOpen={onDrill} showCode={showCodes} /></div>)}
       </div>
     </section>
 
-    <div className="grid gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] fit:min-h-[168px] fit:flex-1 fit:grid-rows-[minmax(168px,1fr)]">
-      <RequestsList tickets={tickets} showWorkspace={showWorkspace} onViewAll={() => onOpen('requests')} />
-      <ProjectsList projects={report.projects} kpis={report.kpis} showWorkspace={showWorkspace} onViewAll={() => onOpen('projects')} />
-    </div>
-
-    {supporting.length > 0 && <section className="shrink-0 border-t border-divider pt-3">
+    {supporting.length > 0 && <section>
       <button type="button" aria-expanded={showMore} onClick={() => setShowMore(value => !value)}
         className="inline-flex items-center gap-1 rounded-sm text-xs font-semibold text-content hover:text-link focus:outline-none focus-visible:ring-2 focus-visible:ring-focus">
         <ChevronRight className={`h-3.5 w-3.5 transition-transform ${showMore ? 'rotate-90' : ''}`} aria-hidden="true" />
