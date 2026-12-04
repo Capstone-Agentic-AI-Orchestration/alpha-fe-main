@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { Info, RefreshCw } from 'lucide-react';
 import { loadFromStorage, saveToStorage } from '@/shared/lib/storage';
 
 /**
@@ -51,13 +51,21 @@ export function StatusText({ tone, children, className = '' }: Readonly<{ tone: 
   return <span className={`inline-flex items-center gap-1.5 whitespace-nowrap text-[14px] ${WORD[tone]} ${className}`}><Dot tone={tone} />{children}</span>;
 }
 
-export function SectionTitle({ id, title, description, actions, small = false }: Readonly<{
-  id?: string; title: string; description?: ReactNode; actions?: ReactNode; small?: boolean;
+/** An explanation kept off the page: an ⓘ that shows it on hover, and reads it to a screen reader. */
+export function InfoTip({ text }: Readonly<{ text: string }>) {
+  return <span title={text} className="inline-flex shrink-0 cursor-help text-content-muted hover:text-content">
+    <Info className="h-3.5 w-3.5" aria-hidden="true" /><span className="sr-only">{text}</span>
+  </span>;
+}
+
+/** A section's name, with its explanation (when it has one) behind an ⓘ. */
+export function SectionTitle({ id, title, info, actions, small = false }: Readonly<{
+  id?: string; title: string; info?: string; actions?: ReactNode; small?: boolean;
 }>) {
   return <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
-    <div className="min-w-0">
+    <div className="flex min-w-0 items-center gap-1.5">
       <h2 id={id} className={`${small ? 'text-[14px]' : 'text-[16px]'} font-semibold text-content`}>{title}</h2>
-      {description && <p className="mt-1 text-[12px] text-content-muted">{description}</p>}
+      {info && <InfoTip text={info} />}
     </div>
     {actions && <div className="flex flex-wrap items-center gap-3">{actions}</div>}
   </div>;
@@ -80,21 +88,17 @@ export function Segmented<T extends string>({ label, options, value, onChange }:
 }
 
 /**
- * The view's name and the one question it answers on the left; on the right,
- * when it was last updated (with a green dot while changes arrive live), the
- * workspace filter and a refresh button.
+ * The view's name on the left; on the right, when it was last updated (with a
+ * green dot while changes arrive live), the workspace filter and a refresh button.
  */
-export function ViewHeader({ title, purpose, live, updated, workspaces, workspace, onWorkspace, refreshing, onRefresh }: Readonly<{
-  title: string; purpose: string; live: boolean; updated: string | null;
+export function ViewHeader({ title, live, updated, workspaces, workspace, onWorkspace, refreshing, onRefresh }: Readonly<{
+  title: string; live: boolean; updated: string | null;
   workspaces: Array<{ id: string; name: string }>; workspace: string; onWorkspace: (id: string) => void;
   refreshing: boolean; onRefresh: () => void;
 }>) {
   return <header className="shrink-0 border-b border-divider bg-canvas px-5 py-4 lg:px-8">
     <div className={`${pageWidth} flex flex-wrap items-center justify-between gap-3`}>
-      <div className="min-w-0">
-        <h1 className="truncate text-[20px] font-semibold tracking-tight text-content">{title}</h1>
-        <p className="mt-0.5 text-[14px] text-content-muted">{purpose}</p>
-      </div>
+      <h1 className="min-w-0 truncate text-[20px] font-semibold tracking-tight text-content">{title}</h1>
       <div className="flex items-center gap-2">
         {updated && <span className="inline-flex items-center gap-1.5 text-[12px] text-content-muted"
           title={live ? 'Live: changes to requests, tasks, stages and outages appear within seconds.' : 'Refreshes every minute.'}>

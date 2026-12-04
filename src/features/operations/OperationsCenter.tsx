@@ -155,7 +155,7 @@ export function OperationsCenter({ panel, onPanel, workspace, onWorkspace, data,
   const listLoading = <LoadingRows label={`Loading ${view.label.toLowerCase()}`} layout="table" rows={6} />;
 
   return <div className="flex h-full flex-col bg-canvas text-content-secondary">
-    <ViewHeader title={view.label} purpose={view.purpose} live={live} updated={updated} workspaces={workspaces} workspace={workspace} onWorkspace={onWorkspace}
+    <ViewHeader title={view.label} live={live} updated={updated} workspaces={workspaces} workspace={workspace} onWorkspace={onWorkspace}
       refreshing={refreshing} onRefresh={() => void reload(true, true)} />
 
     <main className={`min-h-0 flex-1 overflow-y-auto px-5 py-6 lg:px-8 ${fits ? 'flex flex-col' : ''}`}>
@@ -176,8 +176,7 @@ export function OperationsCenter({ panel, onPanel, workspace, onWorkspace, data,
 
       {panel === 'reports' && <ReportGate report={report} error={reportError} shownError={error} loading={<SummarySkeleton />} onRetry={retry}>
         {measured => <ReportsView tab={reportsTab} onTab={setReportsTab} report={measured} snapshot={snapshot} showWorkspace={showWorkspace}
-          showCodes={showCodes} onToggleCodes={toggleCodes} onDrill={setDrill} canManage={canManage} onSaved={() => reload(true)} notify={notify}
-          onEditTargets={() => onPanel('settings')} />}
+          showCodes={showCodes} onToggleCodes={toggleCodes} onDrill={setDrill} canManage={canManage} onSaved={() => reload(true)} notify={notify} />}
       </ReportGate>}
 
       {panel === 'settings' && (snapshot

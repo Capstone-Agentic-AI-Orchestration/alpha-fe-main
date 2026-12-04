@@ -51,20 +51,19 @@ function requestItems(open: OperationsTicket[], now: number): TodayItem[] {
     const oldest = tickets[0];
     const count = tickets.length;
     const verb = count === 1 ? 'has' : 'have';
-    const waited = oldest.startedAt ? `Oldest received ${compactDuration((now - Date.parse(oldest.startedAt)) / 60_000)} ago` : null;
-    const titles = tickets.slice(0, 3).map(ticket => ticket.title).join(', ') + (count > 3 ? ` and ${count - 3} more` : '');
+    const waited = oldest.startedAt ? `Oldest waiting ${compactDuration((now - Date.parse(oldest.startedAt)) / 60_000)}` : undefined;
     const actions: TodayItem['actions'] = [{ label: 'Open oldest', action: { kind: 'ticket', ticketId: oldest.id } }];
     if (count > 1) actions.push({ label: 'See them', action: { kind: 'requests', filter: 'late', owner } });
     return {
       id: `late-${owner ?? 'none'}`, tone: 'danger',
       title: owner ? `${ownerLabel(owner)} has ${plural(count, 'late request')}` : `${plural(count, 'late request')} ${verb} no project manager`,
-      detail: [waited, titles].filter(Boolean).join(' · '), actions,
+      detail: waited, actions,
     };
   });
   const soon = open.filter(isDueSoon);
   if (soon.length) {
     items.push({ id: 'soon', tone: 'warning', title: `${plural(soon.length, 'request')} ${isAre(soon.length)} due soon`,
-      detail: '80% of the time to a reply or finish target is used', actions: [{ label: 'See them', action: { kind: 'requests', filter: 'due_soon' } }] });
+      actions: [{ label: 'See them', action: { kind: 'requests', filter: 'due_soon' } }] });
   }
   return items;
 }
@@ -82,7 +81,7 @@ function siteItems(snapshot: OperationsSnapshot): TodayItem[] {
   }
   if (previewsDown.length) {
     items.push({ id: 'previews', tone: 'warning', title: `${plural(previewsDown.length, 'client preview')} ${isAre(previewsDown.length)} down`,
-      detail: `Clients cannot review or approve there: ${previewsDown.map(incident => incident.projectName).join(', ')}`,
+      detail: previewsDown.map(incident => incident.projectName).join(', '),
       actions: [{ label: 'Open client previews', action: { kind: 'sites', tab: 'previews' } }] });
   }
   const failed = latestLiveReleases(snapshot.deployments).filter(deployment => deploymentState(deployment.status).tone === 'danger');
@@ -140,6 +139,6 @@ export function TodayView({ snapshot, report, onAction }: Readonly<{
       <div className="flex shrink-0 flex-wrap gap-2">{item.actions.map(({ label, action }) =>
         <button key={label} type="button" className={quietButton} onClick={() => onAction(action)}>{label}</button>)}</div>
     </li>)}</ul>
-      : <p className="mt-3 text-[16px] text-content-secondary">No late requests, sites down, failed releases or missed dates. Everything is on track.</p>}
+      : <p className="mt-3 text-[16px] text-content-secondary">Nothing needs you right now.</p>}
   </section>;
 }

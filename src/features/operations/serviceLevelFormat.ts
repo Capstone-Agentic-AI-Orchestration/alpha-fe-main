@@ -43,6 +43,14 @@ export function formatTarget(kpi: Pick<KpiValue, 'target' | 'unit' | 'direction'
   return `${kpi.direction === 'higher' ? '≥' : '≤'} ${formatKpiValue(kpi.target, kpi.unit)}`;
 }
 
+/** A change from the week before as an arrow and its size: "▲ 50 pts", "▼ 17.2 h", "▲ 8"; "No change" at zero. */
+export function formatChange(change: number, unit: KpiUnit): string {
+  if (change === 0) return 'No change';
+  const arrow = change > 0 ? '▲' : '▼';
+  const size = Math.abs(change);
+  return unit === '%' ? `${arrow} ${trim(size, 1)} pts` : `${arrow} ${formatDifference(size, unit).slice(1)}`;
+}
+
 /** Where a metric's target comes from, in the same words everywhere: a contract, the company standard, or the built-in default. */
 export function targetSourceLabel(source: KpiValue['targetSource']): string | null {
   switch (source) {

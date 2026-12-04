@@ -1,15 +1,14 @@
 import { FormEvent, useMemo, useState } from 'react';
 import { DatePicker } from '@/shared/components/ui/date-picker';
 import { useOperationsApi } from './operationsApi';
-import { headRow, linkButton, primaryButton, quietButton, row, SectionTitle, StatusText, table, th } from './ui';
-import type { Improvement, ImprovementStatus, KpiId, KpiValue, ServiceLevelReport } from '@/shared/types/operations';
-import { KpiTrendChart } from './KpiCharts';
-import { changeTone, formatDifference, formatKpiValue, formatTarget, gapLabel, targetSourceLabel } from './serviceLevelFormat';
+import { primaryButton, quietButton, StatusText } from './ui';
+import type { Improvement, ImprovementStatus, KpiId, ServiceLevelReport } from '@/shared/types/operations';
+import { changeTone, formatDifference, formatKpiValue } from './serviceLevelFormat';
 
 /**
- * Continual Improvement: where each service level is heading (trend and change
- * from last week), where it should be (targets and the gap), and the
- * improvement register — each initiative's metric before and after.
+ * Continual Improvement: the improvement register. Each initiative names the
+ * metric it should move, with the metric's value when it was logged and when
+ * it was completed. Where each metric stands, and its trend, are on Service levels.
  */
 
 const control = 'rounded-md border border-divider bg-canvas px-2.5 py-1.5 text-[14px] text-content outline-none transition-colors focus:border-focus focus:ring-2 focus:ring-focus/20';
@@ -20,97 +19,8 @@ interface Props {
   canManage: boolean;
   onSaved: () => Promise<void> | void;
   notify: (message: string, detail?: string, tone?: 'success' | 'error') => void;
-  /** Opens the Targets view, where every target is edited. */
-  onEditTargets?: () => void;
-  /** Whether the ITIL codes show beside each metric (the switch is on the overview). */
+  /** Whether the ITIL codes show beside each metric (the switch is on Service levels). */
   showCodes?: boolean;
-}
-
-const measuredWeeks = (kpi: KpiValue) => (kpi.series ?? []).filter(point => point.value !== null).length;
-/** Weeks of data a metric needs before its trend is drawn: fewer reads as noise. */
-const TREND_WEEKS = 4;
-
-/** A metric's name, with its ITIL code when the codes are on. */
-function MetricName({ kpi, showCodes }: Readonly<{ kpi: KpiValue; showCodes: boolean }>) {
-  return <><span className="text-content">{kpi.label}</span>{showCodes && <> <span className="font-mono text-[12px] text-content-muted">{kpi.code}</span></>}</>;
-}
-
-/**
- * One chart per metric with at least four measured weeks; the rest are named on one line until they have a trend.
- * The number beside each chart is the same 30-day value as the overview; the latest week and its change sit under the chart.
- */
-function Trends({ kpis, showCodes }: Readonly<{ kpis: KpiValue[]; showCodes: boolean }>) {
-  const [asTable, setAsTable] = useState(false);
-  const weekly = kpis.filter(kpi => kpi.series);
-  const charted = weekly.filter(kpi => measuredWeeks(kpi) >= TREND_WEEKS);
-  const waiting = weekly.filter(kpi => measuredWeeks(kpi) < TREND_WEEKS);
-  const weeks = weekly[0]?.series ?? [];
-  return <section aria-labelledby="trends-heading">
-    <div className="flex flex-wrap items-end justify-between gap-2">
-      <div>
-        <h2 id="trends-heading" className="text-[16px] font-semibold text-content">Trends</h2>
-        <p className="mt-1 text-[12px] text-content-muted">Each metric by week, with its target. The number beside each chart covers the last 30 days; under it, the latest week and its change from the week before.</p>
-      </div>
-      <button type="button" className={linkButton} onClick={() => setAsTable(value => !value)} aria-pressed={asTable}>
-        {asTable ? 'Show as charts' : 'Show as table'}</button>
-    </div>
-    {asTable ? <div className="mt-3 overflow-x-auto">
-      <table className="w-full min-w-[760px] text-left text-[14px]">
-        <thead><tr className={headRow}>
-          <th className={th}>Metric</th>
-          {weeks.map(week => <th key={week.from} className={th}>{new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(new Date(week.from))}</th>)}
-          <th className={th}>Target</th>
-        </tr></thead>
-        <tbody>{weekly.map(kpi => <tr key={kpi.id} className="border-b border-divider last:border-0">
-          <td className="py-2 pr-3"><MetricName kpi={kpi} showCodes={showCodes} /></td>
-          {kpi.series!.map(point => <td key={point.from} className="py-2 pr-3 tabular-nums text-content-secondary">{formatKpiValue(point.value, kpi.unit)}</td>)}
-          <td className="py-2 tabular-nums text-content-secondary">{formatTarget(kpi)}</td>
-        </tr>)}</tbody>
-      </table>
-    </div> : <>
-      <div className="mt-4 grid grid-cols-1 gap-x-8 gap-y-7 md:grid-cols-2 xl:grid-cols-3">
-        {charted.map(kpi => {
-          const latest = kpi.series![kpi.series!.length - 1]?.value ?? null;
-          return <figure key={kpi.id} className="m-0 space-y-1.5">
-            <figcaption className="flex items-baseline justify-between gap-2 text-[14px] font-medium">
-              <span><MetricName kpi={kpi} showCodes={showCodes} /></span>
-              <span className="whitespace-nowrap tabular-nums text-content">{formatKpiValue(kpi.value, kpi.unit)}
-                <span className="ml-1 text-[12px] font-normal text-content-muted">30 days</span></span>
-            </figcaption>
-            <KpiTrendChart points={kpi.series!} unit={kpi.unit} target={kpi.target} label={kpi.label} />
-            <p className="flex flex-wrap items-center justify-between gap-x-3 text-[12px] text-content-muted">
-              <span className="inline-flex items-center gap-1.5">{kpi.target !== null && <>
-                <svg width="16" height="4" aria-hidden="true"><line x1="0" x2="16" y1="2" y2="2" stroke="rgb(var(--ui-text-muted))" strokeDasharray="4 3" /></svg>
-                Target {formatTarget(kpi)}</>}</span>
-              {latest !== null && <span className="tabular-nums">Latest week {formatKpiValue(latest, kpi.unit)}
-                {kpi.change !== null && <span className={`ml-1 ${changeTone(kpi.change, kpi.direction)}`}>{formatDifference(kpi.change, kpi.unit)}</span>}</span>}
-            </p>
-          </figure>;
-        })}
-      </div>
-      {!charted.length && <p className="mt-3 text-[14px] text-content-muted">Trends appear once a metric has {TREND_WEEKS} weeks of data. Until then, Service levels has the 30-day numbers.</p>}
-      {waiting.length > 0 && <p className="mt-5 text-[12px] text-content-muted">Fewer than {TREND_WEEKS} weeks of data so far: {waiting.map(kpi => kpi.label).join(', ')}.</p>}
-    </>}
-  </section>;
-}
-
-/** Where each metric stands against its target. Targets are edited on the Targets view. */
-function Gaps({ kpis, onEditTargets, showCodes }: Readonly<{ kpis: KpiValue[]; onEditTargets?: () => void; showCodes: boolean }>) {
-  return <section aria-labelledby="gaps-heading">
-    <SectionTitle id="gaps-heading" title="Targets and gaps" description="Where each metric is against where it should be, last 30 days."
-      actions={onEditTargets && <button type="button" className={linkButton} onClick={onEditTargets}>Edit targets</button>} />
-    <div className="mt-2 overflow-x-auto">
-      <table className={`${table} min-w-[560px]`}>
-        <thead><tr className={headRow}><th className={th}>Metric</th><th className={th}>Last 30 days</th><th className={th}>Target</th><th className={th}>Gap</th></tr></thead>
-        <tbody>{kpis.map(kpi => <tr key={kpi.id} className={`${row} h-10`}>
-          <td className="pr-4"><MetricName kpi={kpi} showCodes={showCodes} /></td>
-          <td className="pr-4 tabular-nums text-content-secondary">{formatKpiValue(kpi.value, kpi.unit)}</td>
-          <td className="pr-4 text-content-secondary">{formatTarget(kpi)}{targetSourceLabel(kpi.targetSource) ? <span className="text-[12px] text-content-muted"> · {targetSourceLabel(kpi.targetSource)}</span> : null}</td>
-          <td className={kpi.gap === null ? 'text-content-muted' : kpi.gap <= 0 ? 'text-content-secondary' : 'text-status-danger'}>{kpi.gap === null ? '—' : gapLabel(kpi)}</td>
-        </tr>)}</tbody>
-      </table>
-    </div>
-  </section>;
 }
 
 function Achieved({ value }: Readonly<{ value: boolean | null }>) {
@@ -151,10 +61,7 @@ function Register({ report, canManage, onSaved, notify, showCodes = false }: Rea
   const impacts = Object.entries(stats.impactByKpi) as Array<[KpiId, number]>;
   const code = (value: string) => (showCodes ? `${value} · ` : '');
   return <section aria-labelledby="register-heading" className="space-y-5">
-    <div>
-      <h2 id="register-heading" className="text-[16px] font-semibold text-content">Improvement register</h2>
-      <p className="mt-1 text-[12px] text-content-muted">Each initiative targets one metric. Its value is recorded when the initiative is logged and again when it is completed.</p>
-    </div>
+    <h2 id="register-heading" className="sr-only">Improvement register</h2>
     <dl className="grid grid-cols-2 gap-x-8 gap-y-3 sm:grid-cols-4">
       <div><dt className="text-[12px] text-content-muted">{code('M12')}In progress / proposed</dt>
         <dd className="text-[22px] font-semibold tabular-nums text-content">{stats.byStatus.in_progress} / {stats.byStatus.proposed}</dd></div>
@@ -202,7 +109,7 @@ function Register({ report, canManage, onSaved, notify, showCodes = false }: Rea
           })}
         </ul>
       </div>)}
-    {!report.improvements.length && <p className="text-[14px] text-content-muted">No initiatives yet. Log one against a metric that is below its target.</p>}
+    {!report.improvements.length && <p className="text-[14px] text-content-muted">No initiatives yet.</p>}
 
     {canManage && <form onSubmit={add} className="space-y-3 border-t border-divider pt-5">
       <h3 className="text-[14px] font-semibold text-content">Log an initiative</h3>
@@ -231,9 +138,5 @@ function Register({ report, canManage, onSaved, notify, showCodes = false }: Rea
 }
 
 export function ImprovementPanel(props: Readonly<Props>) {
-  return <div className="space-y-10">
-    <Trends kpis={props.report.kpis} showCodes={props.showCodes ?? false} />
-    <Gaps kpis={props.report.kpis} onEditTargets={props.onEditTargets} showCodes={props.showCodes ?? false} />
-    <Register {...props} />
-  </div>;
+  return <Register {...props} />;
 }

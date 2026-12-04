@@ -14,13 +14,12 @@ export type OperationsView = 'today' | 'requests' | 'sites' | 'reports' | 'setti
 /** The tab session key holding the view. */
 export const OPERATIONS_VIEW_KEY = 'operations.view';
 
-/** Each view answers one question, shown under its title. */
-export const OPERATIONS_VIEWS: ReadonlyArray<{ id: OperationsView; label: string; icon: LucideIcon; purpose: string }> = [
-  { id: 'today', label: 'Today', icon: ListChecks, purpose: 'What needs your attention right now?' },
-  { id: 'requests', label: 'Requests', icon: Inbox, purpose: 'Which client requests are late, and who should answer them?' },
-  { id: 'sites', label: 'Live sites & releases', icon: Globe2, purpose: 'Is anything down, and what was released?' },
-  { id: 'reports', label: 'Reports', icon: BarChart3, purpose: 'Are we keeping our promises to clients?' },
-  { id: 'settings', label: 'Settings', icon: Settings2, purpose: 'Which projects count, and what targets are they measured against?' },
+export const OPERATIONS_VIEWS: ReadonlyArray<{ id: OperationsView; label: string; icon: LucideIcon }> = [
+  { id: 'today', label: 'Today', icon: ListChecks },
+  { id: 'requests', label: 'Requests', icon: Inbox },
+  { id: 'sites', label: 'Live sites & releases', icon: Globe2 },
+  { id: 'reports', label: 'Reports', icon: BarChart3 },
+  { id: 'settings', label: 'Settings', icon: Settings2 },
 ];
 
 /** Views from before Today and Reports, so a tab saved on one opens where it moved. */
