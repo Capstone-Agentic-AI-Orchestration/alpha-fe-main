@@ -5,6 +5,7 @@ import { pmTicketApi, type PmProjectClientPreview } from './pmApi';
 import { pmProjectQaApi } from './pmProjectQaApi';
 import { qaError, type QaBuild } from './projectQaApi';
 import { Notice, QaPreview } from './ProjectQaStudio';
+import { stageDay } from './stageDates';
 
 /** Whether this UAT build is the one clients currently see. */
 export function sharedBuildState(build: QaBuild | null, shared: PmProjectClientPreview | null): 'none' | 'current' | 'newer' | 'unshared' {
@@ -67,6 +68,8 @@ export function PmProjectQaStudio({projectId,projectName,feedback}:{projectId:st
           {(shared||build)&&<div className="pqa-handoff">
             {shared&&<p>Shared with this project’s clients: <a href={shared.url} target="_blank" rel="noopener noreferrer">{shared.repository} · {shared.branch} <ExternalLink size={12}/></a></p>}
             {state==='current'&&<p className="pqa-success">Clients are seeing this UAT build.</p>}
+            {shared&&<ReleaseApprovalNote projectId={projectId} sharedUrl={shared.url} refresh={refresh}
+              client={clients.find(client=>client.clientId===clientId)}/>}
             {(state==='unshared'||state==='newer')&&build&&<>
               {state==='newer'&&<p>A newer UAT build is ready. Clients still see the one shared earlier.</p>}
               <label className="pqa-checkbox"><input type="checkbox" checked={ack} disabled={busy} onChange={event=>setAck(event.target.checked)}/> I tested this UAT build and it is ready for the client.</label>
@@ -79,4 +82,19 @@ export function PmProjectQaStudio({projectId,projectName,feedback}:{projectId:st
       </div>
     </>}
   </section>;
+}
+
+/** Whether the chosen client approved the shared build for release, which production promotion waits for. */
+function ReleaseApprovalNote({projectId,sharedUrl,refresh,client}:Readonly<{projectId:string;sharedUrl:string;refresh:number;
+  client:{clientId:string;displayName:string}|undefined}>) {
+  // undefined while unknown (loading, or the check failed).
+  const [approval,setApproval]=useState<{approvedAt:string}|null|undefined>(undefined);
+  const clientId=client?.clientId;
+  useEffect(()=>{let active=true;setApproval(undefined);if(!clientId)return;
+    void pmProjectQaApi.releaseApproval(projectId,clientId).then(result=>{if(active)setApproval(result.approval);},()=>undefined);
+    return()=>{active=false;};
+  },[projectId,clientId,sharedUrl,refresh]);
+  if(!client||approval===undefined)return null;
+  if(approval)return <p className="pqa-success">{client.displayName} approved the shared build for release on {stageDay(approval.approvedAt)}. You can promote it to production.</p>;
+  return <p>Waiting for {client.displayName} to approve the shared build for release. Production promotion opens once they do.</p>;
 }

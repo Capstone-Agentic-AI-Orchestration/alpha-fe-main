@@ -25,6 +25,15 @@ export interface ClientProjectPreview {
   branch: 'uat';
   url: string;
 }
+/** The client's approval of the shared preview for release. */
+export interface ClientReleaseApproval { approvedAt: string }
+function parseReleaseApproval(value: unknown): ClientReleaseApproval | null {
+  const approval = value && typeof value === 'object' ? (value as { approval?: unknown }).approval : undefined;
+  if (approval === null) return null;
+  const approvedAt = approval && typeof approval === 'object' ? (approval as { approvedAt?: unknown }).approvedAt : undefined;
+  if (typeof approvedAt !== 'string') throw new ClientTicketApiError(null, 'We could not read the response. Reload the page and try again.');
+  return { approvedAt };
+}
 export interface ClientProject {
   workspaceId: string;
   projectId: string;
@@ -451,6 +460,18 @@ export const clientTicketApi = {
   /** Asks for new work outside the contract. It costs additional; the PM answers whether they will do it. */
   requestChange(workspaceId: string, projectId: string, input: { operationId: string; title: string; description: string }) {
     return clientTicketApi.stageCommand(workspaceId, projectId, 'requests', input);
+  },
+  /** When the client approved the preview they can see now for release; null until they do, and again once a newer build is shared. */
+  async getReleaseApproval(workspaceId: string, projectId: string): Promise<ClientReleaseApproval | null> {
+    return parseReleaseApproval(await requestJson<unknown>(`/projects/${pathId(workspaceId)}/${pathId(projectId)}/uat/release-approval`));
+  },
+  /** Approves the shared preview for release, signed with the client's full name. Production waits for this. */
+  approveRelease(workspaceId: string, projectId: string, input: { operationId: string; fullName: string }) {
+    const path = `/projects/${pathId(workspaceId)}/${pathId(projectId)}/uat`;
+    return withOperationRecovery(
+      () => requestJson<unknown>(`${path}/release-approval`, { method: 'POST', body: JSON.stringify({ ...input, consent: true }) }),
+      () => requestJson<unknown>(`${path}/operations/${pathId(input.operationId)}`),
+    );
   },
   /** The project's one conversation: its thread, requests, their messages and checklist events. */
   async getProjectConversation(workspaceId: string, projectId: string) {

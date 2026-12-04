@@ -4,7 +4,7 @@ import { Button } from '@/shared/components/ui/button';
 import { LoadingRows } from '@/shared/components/ui/skeleton';
 import { ClientTicketApiError, clientTicketApi, type ClientProject, type ClientTicketDetail as ClientTicketRecord } from './clientApi';
 import { ClientRequestProgress, ClientRequestRail, CollapsibleRailCard, type ClientRequestRailProps } from './ClientTicketDetail';
-import { ProjectPreviewFrame } from './ClientProjectPreview';
+import { ProjectPreviewFrame, ReleaseApproval } from './ClientProjectPreview';
 import { ConversationTicketPicker, ProjectConversationChat, openRequestCount, useConversationJump, type ConversationAbout } from './ProjectConversationView';
 import { withUpdatedRequest, type ConversationRequest, type ProjectConversationTimeline, type RequestChecklistStatus } from './projectConversation';
 import type { ClientProjectView } from './clientWorkspaceTabs';
@@ -270,7 +270,8 @@ export function ClientProjectConversation(props: Readonly<ClientProjectConversat
       <div className={'cx-reqsplit is-preview' + (focused ? ' is-focus' : '') + (shared ? '' : ' is-empty')}>
         <section className="cx-reqchat cx-reqpreview" aria-labelledby="client-conversation-project-title">
           {head}
-          <ProjectPreviewFrame project={project} emptyAction={emptyAction} />
+          <ProjectPreviewFrame project={project} emptyAction={emptyAction}
+            toolbarExtra={shared && <ReleaseApproval api={api} project={project} readOnly={props.stageReadOnly ?? readOnly} />} />
         </section>
         {!focused && <aside className="cx-reqrail is-tabs" aria-label={`Conversation and requests for ${project.name}`}>
           <div className="cx-railtabs" role="tablist" aria-label="Beside the preview">
