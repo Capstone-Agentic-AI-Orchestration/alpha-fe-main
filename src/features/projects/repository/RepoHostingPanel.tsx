@@ -5,6 +5,7 @@ import { apiService, parseApiError } from '@/shared/services/apiService';
 import { HostingStatus, MonorepoAppId, PIPELINE_BRANCHES } from '@/shared/types';
 import { CopyButton } from '@/shared/components/CopyButton';
 import { describeRepoError, humanize, relativeTime, RunTone, RUN_TONE_CLASS } from './repoFormat';
+import { RepoCustomDomains } from './RepoCustomDomains';
 import { RefreshButton, RepoSection, SectionError, SectionLoading } from './SectionState';
 import { useRepoResource } from './useRepoResource';
 
@@ -42,6 +43,8 @@ interface RepoHostingPanelProps {
   app?: MonorepoAppId;
   /** Same permission as provisioning repositories; the server enforces it regardless. */
   canManage: boolean;
+  /** Connecting a client's domain to production: a project manager or admin. The server enforces it regardless. */
+  canManageDomains: boolean;
   onHostingChanged: () => void;
 }
 
@@ -74,12 +77,15 @@ const PartnerNote: React.FC<{ data: HostingStatus }> = ({ data }) => {
  * variables" — Alpha sets some of them itself (`managedByAlpha`), the rest
  * come from the platform, and none of them are ever re-readable once secret.
  */
-export const RepoHostingPanel: React.FC<RepoHostingPanelProps> = ({ projectId, repo, app, canManage, onHostingChanged }) => {
+export const RepoHostingPanel: React.FC<RepoHostingPanelProps> = ({ projectId, repo, app, canManage, canManageDomains, onHostingChanged }) => {
   const hosting = useRepoResource<HostingStatus>(
     () => apiService.getRepoHosting(projectId, repo, app),
     `${projectId}|${repo}|${app ?? ''}|hosting`
   );
   const data = hosting.data;
+  // Only a hosted frontend has a Vercel project to attach a client's domain to.
+  const hostedFrontend =
+    data?.role === 'frontend' && data.platform === 'vercel' && (data.state === 'ready' || data.state === 'partial');
 
   const [running, setRunning] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -112,46 +118,57 @@ export const RepoHostingPanel: React.FC<RepoHostingPanelProps> = ({ projectId, r
   };
 
   return (
-    <RepoSection
-      id={`repo-hosting-${repo}`}
-      title="Hosting"
-      icon={<Rocket className="h-3.5 w-3.5 text-link" aria-hidden />}
-      actions={
-        <>
-          {data?.platform && (
-            <span className="rounded bg-surface-raised px-1.5 py-0.5 font-mono text-[10px] text-content-secondary">
-              {PLATFORM_LABEL[data.platform]}
-            </span>
+    <>
+      <RepoSection
+        id={`repo-hosting-${repo}`}
+        title="Hosting"
+        icon={<Rocket className="h-3.5 w-3.5 text-link" aria-hidden />}
+        actions={
+          <>
+            {data?.platform ? (
+              <span className="rounded bg-surface-raised px-1.5 py-0.5 font-mono text-[10px] text-content-secondary">
+                {PLATFORM_LABEL[data.platform]}
+              </span>
+            ) : null}
+            {data ? (
+              <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${STATE_PILL[data.state].className}`}>
+                {STATE_PILL[data.state].label}
+              </span>
+            ) : null}
+            <RefreshButton onClick={hosting.reload} loading={hosting.loading} label="Refresh hosting" />
+          </>
+        }
+      >
+        {/* Only the set-up outcome is announced (role="alert" below); a live
+            region here would read the whole table out on every refresh. */}
+        <div aria-busy={hosting.loading}>
+          {hosting.loading && !data ? (
+            <SectionLoading label="Loading hosting…" />
+          ) : hosting.error ? (
+            <SectionError message={hosting.error} onRetry={hosting.reload} />
+          ) : !data ? (
+            <SectionError message="No hosting information yet." onRetry={hosting.reload} />
+          ) : (
+            <HostingBody
+              data={data}
+              canManage={canManage}
+              running={running}
+              actionError={actionError}
+              onSetUp={() => void runSetUp()}
+            />
           )}
-          {data && (
-            <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${STATE_PILL[data.state].className}`}>
-              {STATE_PILL[data.state].label}
-            </span>
-          )}
-          <RefreshButton onClick={hosting.reload} loading={hosting.loading} label="Refresh hosting" />
-        </>
-      }
-    >
-      {/* Only the set-up outcome is announced (role="alert" below); a live
-          region here would read the whole table out on every refresh. */}
-      <div aria-busy={hosting.loading}>
-        {hosting.loading && !data ? (
-          <SectionLoading label="Loading hosting…" />
-        ) : hosting.error ? (
-          <SectionError message={hosting.error} onRetry={hosting.reload} />
-        ) : !data ? (
-          <SectionError message="No hosting information yet." onRetry={hosting.reload} />
-        ) : (
-          <HostingBody
-            data={data}
-            canManage={canManage}
-            running={running}
-            actionError={actionError}
-            onSetUp={() => void runSetUp()}
-          />
-        )}
-      </div>
-    </RepoSection>
+        </div>
+      </RepoSection>
+      {hostedFrontend && (
+        <RepoCustomDomains
+          projectId={projectId}
+          repo={repo}
+          app={app}
+          canManage={canManageDomains}
+          onLiveDomainsChanged={hosting.reload}
+        />
+      )}
+    </>
   );
 };
 

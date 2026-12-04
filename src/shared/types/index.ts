@@ -551,6 +551,46 @@ export interface HostingTeardown {
   /** Found but left alone: linked to another repository, or still holding something else. */
   kept: string[];
   failed: string[];
+  /** Client domains that were connected to a removed Vercel project; their DNS records should be deleted. */
+  customDomains?: string[];
+}
+
+/**
+ * How far along a client's own domain is: its DNS does not reach Vercel yet,
+ * Vercel still wants the ownership record, the HTTPS certificate is being
+ * issued, or the site loads on it.
+ */
+export type CustomDomainState = 'waiting_dns' | 'verifying' | 'issuing_certificate' | 'live';
+
+/** One DNS record to add at the domain's registrar, written the way registrar screens ask for it. */
+export interface CustomDomainRecord {
+  type: 'A' | 'CNAME' | 'TXT';
+  /** Relative to the domain: `@` for the domain itself, `www`, `_vercel`. */
+  host: string;
+  value: string;
+  /** `routing` points the domain at Vercel; `ownership` proves this project may use it. */
+  purpose: 'routing' | 'ownership';
+}
+
+export interface CustomDomain {
+  name: string;
+  /** The domain this one forwards visitors to (`www` to the bare domain), or null when it serves the site. */
+  redirectsTo: string | null;
+  state: CustomDomainState;
+  records: CustomDomainRecord[];
+}
+
+/** `GET/POST/DELETE /projects/:id/repos/:owner/:name/hosting/domains` -- a Vercel frontend's own domains. */
+export interface CustomDomainsView {
+  repo: string;
+  app?: MonorepoAppId;
+  domains: CustomDomain[];
+  /** After a change: whether the paired backend now accepts the live domains. */
+  partnerWiring?: { ok: boolean; error?: string };
+  /** After a removal: what was detached, with the records the client should delete. */
+  removed?: CustomDomain[];
+  /** After adding: a problem with the `www` companion that did not stop the domain itself. */
+  warning?: string;
 }
 
 /** `DELETE /projects/:id/repos/:owner/:name`. */

@@ -30,7 +30,9 @@ export const RepoEnvEditor: React.FC<{
   app?: MonorepoAppId;
   canManageMain: boolean;
   canManagePreview: boolean;
-}> = ({ projectId, repo, app, canManageMain, canManagePreview }) => {
+  /** Connecting a client's domain to production: a project manager or admin. */
+  canManageDomains: boolean;
+}> = ({ projectId, repo, app, canManageMain, canManagePreview, canManageDomains }) => {
   const env = useRepoResource<HostingEnvList>(
     () => apiService.getRepoHostingEnv(projectId, repo, app),
     `${projectId}|${repo}|${app ?? ''}|env`
@@ -41,7 +43,14 @@ export const RepoEnvEditor: React.FC<{
   const canWrite = environment === 'main' ? canManageMain : canManagePreview;
 
   return <>
-    <RepoHostingPanel projectId={projectId} repo={repo} app={app} canManage={canManageMain} onHostingChanged={env.reload} />
+    <RepoHostingPanel
+      projectId={projectId}
+      repo={repo}
+      app={app}
+      canManage={canManageMain}
+      canManageDomains={canManageDomains}
+      onHostingChanged={env.reload}
+    />
     <RepoSection
       id={`repo-env-${repo}`}
       title="Variables"

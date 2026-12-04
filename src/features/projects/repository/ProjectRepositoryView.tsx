@@ -197,6 +197,7 @@ export const ProjectRepositoryView: React.FC<ProjectRepositoryViewProps> = ({
             tab={repoSection && tab !== 'runs' ? tab : null} idBase={idBase}
             canSetUpHosting={can('manage_deployments')}
             canManagePreviewEnv={can('manage_preview_env')}
+            canManageDomains={role === 'pm' || role === 'admin'}
           />
         </div>
       )}
@@ -211,7 +212,9 @@ const RepoPanel: React.FC<{
   idBase: string;
   canSetUpHosting: boolean;
   canManagePreviewEnv: boolean;
-}> = ({ projectId, repo, tab, idBase, canSetUpHosting, canManagePreviewEnv }) => {
+  /** A client's own domain on production is a release decision, like promotion: a PM's or an admin's. */
+  canManageDomains: boolean;
+}> = ({ projectId, repo, tab, idBase, canSetUpHosting, canManagePreviewEnv, canManageDomains }) => {
   const { projects } = useApp();
   // A monorepo hosts its frontend and backend separately; logs and variables are per app.
   const apps = useMemo(
@@ -268,6 +271,7 @@ const RepoPanel: React.FC<{
           app={app}
           canManageMain={canSetUpHosting}
           canManagePreview={canManagePreviewEnv}
+          canManageDomains={canManageDomains}
         />
       </>
     )
