@@ -1029,9 +1029,10 @@ export const apiService = {
     ),
 
   // Skills
-  getOrchestrationDelivery: (projectId: string, runId: string) =>
+  /** observe: false reads the saved record without asking GitHub again (for frequent polling). */
+  getOrchestrationDelivery: (projectId: string, runId: string, options: { observe?: boolean } = {}) =>
     fetchJson<import('../types/delivery').DeliveryResponse>(
-      `/projects/${encodeURIComponent(projectId)}/orchestrations/${encodeURIComponent(runId)}/delivery`),
+      `/projects/${encodeURIComponent(projectId)}/orchestrations/${encodeURIComponent(runId)}/delivery${options.observe === false ? '?observe=false' : ''}`),
   orchestrationDeliveryAction: (projectId: string, runId: string, action: import('../types/delivery').DeliveryAction, expectedRevision: number, key: string) =>
     fetchJson<import('../types/delivery').OrchestrationDelivery>(
       `/projects/${encodeURIComponent(projectId)}/orchestrations/${encodeURIComponent(runId)}/delivery/actions`,
