@@ -171,8 +171,9 @@ function CompletedNextStep({ projectId, orchestration, publications }: {
   }
   let next = '';
   if (publications.length && !merged) {
+    const [them, their] = many ? ['them', 'their'] : ['it', 'its'];
     next = automatic
-      ? `Alpha merges ${many ? 'them' : 'it'} into dev once ${many ? 'their' : 'its'} checks pass. `
+      ? `Alpha merges ${them} into dev once ${their} checks pass. `
       : 'Merge it into dev once its checks pass, here or by saying "merge it". ';
   }
   // While delivery loads the button waits, so a build Alpha already merged never flashes it. Without
