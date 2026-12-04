@@ -82,6 +82,7 @@ import {
   BuildBranchPreview,
   HealthResult,
   HostingEnvList,
+  CustomDomainsView,
   EnvChangeResult,
   RepoDeletionResult,
   ProjectArchiveResult,
@@ -1472,6 +1473,27 @@ export const apiService = {
   },
   getRepoHostingEnv: (projectId: string, repo: string, app?: MonorepoAppId) =>
     fetchJson<HostingEnvList>(forApp(`${projectRepoPath(projectId, repo)}/hosting/env`, app)),
+  /** A Vercel frontend's custom domains: where each stands and the DNS records it needs. */
+  getRepoCustomDomains: (projectId: string, repo: string, app?: MonorepoAppId) =>
+    fetchJson<CustomDomainsView>(forApp(`${projectRepoPath(projectId, repo)}/hosting/domains`, app)),
+  /** Connect a client's domain to production (a bare domain also gets its www). PM and admin only. */
+  addRepoCustomDomain: (projectId: string, repo: string, domain: string, app?: MonorepoAppId) =>
+    fetchJson<CustomDomainsView>(`${projectRepoPath(projectId, repo)}/hosting/domains`, {
+      method: 'POST',
+      body: JSON.stringify(app ? { domain, app } : { domain })
+    }),
+  /** Ask Vercel to check the domains again, and let the backend accept any that went live. PM and admin only. */
+  refreshRepoCustomDomains: (projectId: string, repo: string, app?: MonorepoAppId) =>
+    fetchJson<CustomDomainsView>(`${projectRepoPath(projectId, repo)}/hosting/domains/refresh`, {
+      method: 'POST',
+      body: JSON.stringify(app ? { app } : {})
+    }),
+  /** Detach a domain (and its forwarding www). PM and admin only. */
+  removeRepoCustomDomain: (projectId: string, repo: string, domain: string, app?: MonorepoAppId) =>
+    fetchJson<CustomDomainsView>(
+      `${projectRepoPath(projectId, repo)}/hosting/domains?${new URLSearchParams({ domain, ...(app ? { app } : {}) }).toString()}`,
+      { method: 'DELETE' }
+    ),
   /**
    * Set variables on one environment. Values go in the body only -- never a
    * URL -- and are never readable afterwards. `main` needs a project manager

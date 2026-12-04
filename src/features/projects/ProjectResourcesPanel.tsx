@@ -486,6 +486,9 @@ export const ProjectResourcesPanel: React.FC<ProjectResourcesPanelProps> = ({
     const notes = [
       result.hosting.removed.length ? `Removed ${result.hosting.removed.join(', ')}.` : 'No hosting was set up.',
       ...(result.hosting.kept.length ? [`Left alone: ${result.hosting.kept.join(', ')}.`] : []),
+      ...(result.hosting.customDomains?.length
+        ? [`Ask the client to delete the DNS records for ${result.hosting.customDomains.join(', ')} where the domain was bought.`]
+        : []),
       ...(result.localCopies.failed.length ? [`Remove by hand: ${result.localCopies.failed.join(', ')}.`] : [])
     ];
     showToast(`Deleted ${result.repo}`, notes.join(' '), 'success');
