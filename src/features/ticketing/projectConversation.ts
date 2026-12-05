@@ -158,7 +158,8 @@ function replyQuote(item: ConversationItem, asked: ReadonlyMap<string, string>):
 export function conversationChatMessages(items: readonly ConversationItem[], role: 'client' | 'pm',
   actionsFor?: (item: ConversationItem) => TicketChatMessage['actions']): TicketChatMessage[] {
   const asked = new Map(items.flatMap(item => item.kind === 'request' && item.request ? [[item.request.ticketId, item.body] as const] : []));
-  return items.filter(item => role === 'pm' || item.kind !== 'task_linked').map(item => {
+  // Private notes live in the Private notes panel on the right, never in the conversation itself.
+  return items.filter(item => item.kind !== 'note' && (role === 'pm' || item.kind !== 'task_linked')).map(item => {
     const actions = actionsFor?.(item);
     if (item.kind === 'stage_event' && item.stage) {
       const line = stageEventLine(item.stage, item.author, role);
