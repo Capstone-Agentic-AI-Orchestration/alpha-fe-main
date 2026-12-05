@@ -1,13 +1,8 @@
-import type { ConversationItem, ConversationRequest, ProjectDiscoverySummary } from './projectConversation';
+import type { ConversationItem, ConversationRequest } from './projectConversation';
 import type { ClientProjectProposal } from './clientApi';
 
 /** Fictional sample conversation for the local ticketing preview only. */
 export const PREVIEW_CONVERSATION_PROJECT = { workspaceId: 'preview-workspace', projectId: 'preview-project-ops', projectName: 'Operations Dashboard' };
-
-export const PREVIEW_DISCOVERY_SUMMARIES: ProjectDiscoverySummary[] = [{
-  ticketId: 'preview-proposal-ops-request', title: 'Operations Dashboard',
-  body: 'Give the operations team one place to review weekly sales on desktop and mobile. Start with the existing reporting data and confirm that the mobile filters work for the team before signing. Finance will join after the first release.',
-}];
 
 export const PREVIEW_DISCOVERY_PROPOSAL: ClientProjectProposal = {
   id: 'preview-proposal-inventory', title: 'Inventory alerts',

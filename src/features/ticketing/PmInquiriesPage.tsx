@@ -40,8 +40,7 @@ export function PmInquiriesPage() {
 
   // Starting a project: the inquiry being turned into one, and one operation per inquiry so a retry finishes the job.
   const [startFor, setStartFor] = useState<PmCentralIntakeItem | null>(null);
-  const [discoverySummary, setDiscoverySummary] = useState('');
-  const startOperations = useRef(new Map<string, { operationId: string; summary?: string }>());
+  const startOperations = useRef(new Map<string, string>());
   const started = useRef<PmIntakeProjectStart | null>(null);
 
   // Whether starting a project from a public inquiry also invites its sender to the client portal.
@@ -67,15 +66,12 @@ export function PmInquiriesPage() {
   const createFromInquiry = async (input: NewProjectInput): Promise<Project> => {
     const item = startFor;
     if (!item) throw new Error('This inquiry is no longer selected.');
-    const summary = item.kind === 'project_proposal' ? discoverySummary.trim() : undefined;
-    if (summary === '') throw new Error('Add a discovery summary before starting this project.');
     const invite = item.kind !== 'project_proposal' && inviteClient;
-    const pending = startOperations.current.get(item.id);
-    const operationId = pending?.operationId ?? crypto.randomUUID();
-    if (!pending) startOperations.current.set(item.id, { operationId, summary });
+    const operationId = startOperations.current.get(item.id) ?? crypto.randomUUID();
+    startOperations.current.set(item.id, operationId);
     const result = await pmTicketApi.startProjectFromIntake(item.id, operationId,
       { name: input.name, key: input.key, description: input.description, ...(input.targetDate ? { targetDate: input.targetDate.slice(0, 10) } : {}) },
-      item.kind === 'project_proposal' || invite, summary);
+      item.kind === 'project_proposal' || invite);
     startOperations.current.delete(item.id);
     started.current = result;
     invited.current = invite ? await sendInvite(result.ticketId) : null;
@@ -110,7 +106,6 @@ export function PmInquiriesPage() {
           started.current = null;
           invited.current = null;
           setInviteClient(Boolean(item.emailConfirmedAt));
-          setDiscoverySummary(startOperations.current.get(item.id)?.summary ?? '');
           setStartFor(item);
         }}
         onProjectStarted={(result, item, invite) => {
@@ -134,12 +129,7 @@ export function PmInquiriesPage() {
         ? 'Alpha creates the project, opens the request and lets this client see it. Set up repositories next.'
         : 'Alpha creates the project and opens the request. Set up repositories next.'}
       submitLabel="Start project"
-      extraFields={startFor?.kind === 'project_proposal' ? <label className="block space-y-2">
-        <span className="block text-xs font-medium text-content-secondary">Discovery summary <span className="text-link">*</span></span>
-        <span className="block text-xs text-content-muted">Visible to the client. Summarize the goal, who it serves, key constraints, and the next step.</span>
-        <textarea required rows={4} maxLength={1500} value={discoverySummary} onChange={event => setDiscoverySummary(event.target.value)}
-          className="w-full rounded-xl border border-divider bg-surface px-3.5 py-2.5 text-sm text-content outline-none focus-visible:ring-2 focus-visible:ring-link" />
-      </label> : startFor && <InviteClientOption email={startFor.email} confirmed={Boolean(startFor.emailConfirmedAt)} checked={inviteClient} onChange={setInviteClient} />}
+      extraFields={startFor && startFor.kind !== 'project_proposal' && <InviteClientOption email={startFor.email} confirmed={Boolean(startFor.emailConfirmedAt)} checked={inviteClient} onChange={setInviteClient} />}
       create={createFromInquiry}
       // "Open project" in the repository step, or saving without it, goes to the new project.
       onCreated={project => openProject(project.id)}

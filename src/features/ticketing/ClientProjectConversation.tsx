@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowLeft, ArrowRight, FileText, Flag, ListChecks, MessagesSquare, Monitor, PanelRightClose, PanelRightOpen } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Flag, ListChecks, MessagesSquare, Monitor, PanelRightClose, PanelRightOpen } from 'lucide-react';
 import { Button } from '@/shared/components/ui/button';
 import { LoadingRows } from '@/shared/components/ui/skeleton';
 import { ClientTicketApiError, clientTicketApi, type ClientProject, type ClientTicketDetail as ClientTicketRecord } from './clientApi';
@@ -46,7 +46,7 @@ function useClientProjectConversation(api: typeof clientTicketApi, project: Clie
     const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void load(true); }, REFRESH_MS);
     return () => window.clearInterval(timer);
   }, [load]);
-  return { items: timeline?.items ?? null, discoverySummaries: timeline?.discoverySummaries, requests, setRequests, error, load };
+  return { items: timeline?.items ?? null, requests, setRequests, error, load };
 }
 
 /** What the client does in the conversation itself: send messages and tick requests done. */
@@ -243,15 +243,6 @@ export function ClientProjectConversation(props: Readonly<ClientProjectConversat
     <ClientStagePanel api={api} project={project} summary={stageSummary} busy={stage.busy} actionError={stage.actionError}
       readOnly={props.stageReadOnly ?? readOnly} run={stage.run} />
   </CollapsibleRailCard>;
-  // The project manager's summary of what was agreed at the start: reference material, folded away until asked for.
-  const summaries = conversation.discoverySummaries ?? [];
-  const briefPanel = summaries.length > 0 && <CollapsibleRailCard id={`project-brief-${project.projectId}`} icon={<FileText size={16} />}
-    title="Project brief" initiallyOpen={false} bodyClassName="cx-project-brief">
-    {summaries.map(({ ticketId, title, body }) => <div key={ticketId}>
-      {summaries.length > 1 && <h3>{title}</h3>}
-      <p>{body}</p>
-    </div>)}
-  </CollapsibleRailCard>;
   const picked = <PickedRequest selectedTicketId={selectedTicketId} request={request} rail={props.rail} checklist={checklist} />;
   const requestsPanel = <div className="cx-project-rail-content">
     <section className="cx-project-ticket-list" aria-label="Requests">
@@ -261,8 +252,7 @@ export function ClientProjectConversation(props: Readonly<ClientProjectConversat
     </section>
     {newRequest}
     {picked}
-    {(briefPanel || stagePanel || !shared) && <div className="cx-project-rail-context">
-      {briefPanel}
+    {(stagePanel || !shared) && <div className="cx-project-rail-context">
       {stagePanel}
       {!shared && <PreviewNotShared projectId={project.projectId} onAsk={askAboutPreview} />}
     </div>}
