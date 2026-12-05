@@ -334,7 +334,7 @@ span.cx-button { pointer-events: none; }
 .cx-hero-lead b { color: var(--cx-attention); font-weight: var(--client-weight-semibold); }
 .cx-attention-icon { color: var(--cx-attention); }
 .cx-action-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: var(--client-space-4); }
-.cx-action-card { display: flex; width: 100%; min-width: 0; flex-direction: column; align-items: flex-start; gap: var(--client-space-2); padding: var(--client-space-5); border: 1px solid rgb(var(--ui-status-warning-border)); border-radius: var(--cx-radius);
+.cx-action-card { display: flex; width: 100%; height: auto; min-width: 0; flex-direction: column; align-items: flex-start; gap: var(--client-space-2); padding: var(--client-space-5); border: 1px solid rgb(var(--ui-status-warning-border)); border-radius: var(--cx-radius);
   background: linear-gradient(135deg, var(--cx-attention-soft), var(--cx-surface) 72%); color: var(--cx-ink); font: inherit; text-align: left; cursor: pointer; transition: transform .16s ease, box-shadow .16s ease; }
 .cx-action-card:hover:not(:disabled) { box-shadow: 0 12px 30px rgb(var(--ui-overlay) / .2); transform: translateY(-2px); }
 .cx-action-card:disabled { opacity: .6; cursor: not-allowed; }

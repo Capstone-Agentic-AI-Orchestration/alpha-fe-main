@@ -16,8 +16,11 @@
 
 .cx-main:has(> .cx-overview) { display: flex; flex-direction: column; scrollbar-gutter: auto; }
 .cx-main:has(> .cx-overview) > .cx-notice { width: auto; margin-inline: var(--client-space-5); }
-.cx-page.cx-overview { width: 100%; min-height: 0; flex: 1; gap: clamp(.75rem, 2dvh, 1.5rem); padding: clamp(.75rem, 3dvh, 2rem) var(--client-space-5); }
-.cx-overview > .cx-section { max-height: 9rem; overflow-y: auto; padding: 2px; }
+/* Home fills the screen when it fits and grows (cx-main scrolls) when it doesn't, e.g. on a phone
+   with "Waiting on you" cards. The showcase layout is size-contained, so it counts only its
+   min-height, then takes any room left. */
+.cx-page.cx-overview { width: 100%; min-height: 0; flex: 1 0 auto; gap: clamp(.75rem, 2dvh, 1.5rem); padding: clamp(.75rem, 3dvh, 2rem) var(--client-space-5); }
+.cx-overview > .cx-section { padding: 2px; }
 .cx-overview > :is(.cx-home-hero, .cx-overview-alerts) { flex-shrink: 0; }
 .cx-home-hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 1.5rem; min-width: 0; }
 .cx-home-hero-copy { min-width: 0; }
@@ -27,8 +30,8 @@
 .cx-home-hero-actions .cx-new-request { min-height: 42px; border-radius: var(--client-radius-pill); padding-inline: 1.15rem; }
 .cx-home-hero-actions .cx-new-request-label { display: inline; }
 .cx-overview-alerts { display: grid; gap: .75rem; }
-.cx-showcase-section { display: flex; min-width: 0; min-height: 0; flex: 1; flex-direction: column; gap: .65rem; }
-.cx-showcase-layout { display: grid; min-width: 0; min-height: 11rem; flex: 1; grid-template-columns: minmax(0, 1fr) clamp(17.5rem, 25%, 27rem); grid-template-rows: minmax(0, 1fr); gap: 1rem; }
+.cx-showcase-section { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: .65rem; }
+.cx-showcase-layout { display: grid; min-width: 0; min-height: 11rem; flex: 1; contain: size; grid-template-columns: minmax(0, 1fr) clamp(17.5rem, 25%, 27rem); grid-template-rows: minmax(0, 1fr); gap: 1rem; }
 .cx-showcase-feature, .cx-showcase-updates { min-width: 0; overflow: hidden; border-color: color-mix(in srgb, var(--cx-line) 88%, transparent); background: color-mix(in srgb, var(--cx-surface) 82%, transparent); backdrop-filter: blur(10px); }
 .cx-showcase-feature { display: flex; flex-direction: column; }
 .cx-showcase-stage { display: flex; min-width: 0; min-height: 0; flex: 1; flex-direction: column; background: color-mix(in srgb, var(--cx-raised) 88%, transparent); }
