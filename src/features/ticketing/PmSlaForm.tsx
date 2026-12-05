@@ -64,11 +64,27 @@ export function SlaFields({ value, onChange, disabled }: Readonly<{ value: SlaTe
     set({ supportHours: { ...value.supportHours, days: days.sort((a, b) => a - b) } });
   };
   const window = value.maintenanceWindow;
+  // Only the uptime promise and the contract number are asked up front; everything else
+  // keeps the workspace standard unless the PM opens "Other terms".
   return <div className="space-y-5 text-[12.5px]">
     <div className="grid gap-4 sm:grid-cols-2">
-      <label className="space-y-1"><span className={label}>Production availability target (%)</span>
+      <label className="space-y-1"><span className={label}>Uptime promised for the live site (%)</span>
         <Input type="number" min={90} max={100} step={0.1} value={value.availabilityTarget} disabled={disabled} className="h-8"
           onChange={event => set({ availabilityTarget: Number(event.target.value) })} /></label>
+      <label className="space-y-1"><span className={label}>Contract number (optional)</span>
+        <Input value={value.contractReference} disabled={disabled} maxLength={200} className="h-8" placeholder="From the signed copy"
+          onChange={event => set({ contractReference: event.target.value })} /></label>
+    </div>
+    <p className="text-[11.5px] text-content-muted">
+      Support hours: {formatSupportHours(value.supportHours)}. Urgent tickets: reply within {formatMinutes(value.ticketTargets.urgent.responseMinutes)}.
+      {' '}Client accepts deliveries within {value.acceptanceWindowDays} days.
+    </p>
+
+    <details className="group space-y-4">
+      <summary className="cursor-pointer select-none text-[12px] font-medium text-content-secondary hover:text-content">
+        Other terms — only change these if the contract says something different</summary>
+    <div className="space-y-5 pt-3">
+    <div className="grid gap-4 sm:grid-cols-2">
       <label className="space-y-1"><span className={label}>Days the client has to accept a delivery</span>
         <Input type="number" min={1} max={90} value={value.acceptanceWindowDays} disabled={disabled} className="h-8"
           onChange={event => set({ acceptanceWindowDays: Math.round(Number(event.target.value)) })} /></label>
@@ -134,10 +150,8 @@ export function SlaFields({ value, onChange, disabled }: Readonly<{ value: SlaTe
             onChange={event => set({ maintenanceWindow: { ...window, durationMinutes: Math.round(Number(event.target.value)) } })} /></label>
       </div>}
     </fieldset>
-
-    <label className="block space-y-1"><span className={label}>Contract reference (optional)</span>
-      <Input value={value.contractReference} disabled={disabled} maxLength={200} className="h-8" placeholder="e.g. the number on the signed copy"
-        onChange={event => set({ contractReference: event.target.value })} /></label>
+    </div>
+    </details>
   </div>;
 }
 

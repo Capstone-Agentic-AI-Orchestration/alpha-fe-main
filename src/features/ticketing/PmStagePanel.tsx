@@ -137,8 +137,7 @@ function MoveStageDialog(props: Readonly<PmStagePanelProps & { open: boolean; to
       {needsSla && <div className="space-y-3 border-t border-divider pt-4">
         <div>
           <h3 className="text-[13px] font-semibold text-content">Service levels in the signed contract</h3>
-          <p className="mt-1 text-[12px] text-content-muted">Filled in from the workspace standard. Change anything to match what the contract promises;
-            the client sees these, and the Operations Center measures the project against them.</p>
+          <p className="mt-1 text-[12px] text-content-muted">Already filled in with your usual terms. Most projects can keep them as they are.</p>
         </div>
         {sla ? <SlaFields value={sla} onChange={setSla} disabled={busy} /> : <p className="text-content-muted">Loading the workspace standard…</p>}
       </div>}
