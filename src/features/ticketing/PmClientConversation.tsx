@@ -13,7 +13,6 @@ import { REQUEST_TASK_LINKED_EVENT, type LinkedRequestDraft } from './requestTas
 import { useProjectStage } from './useProjectStage';
 import { ProjectStageTracker } from './ProjectStageTracker';
 import { PmStagePanel } from './PmStagePanel';
-import { ProjectDiscoverySummaries } from './ProjectDiscoverySummaries';
 import type { StageSummary } from './projectStages';
 
 const REFRESH_MS = 30_000;
@@ -80,7 +79,7 @@ function usePmProjectConversation(api: typeof pmTicketApi, projectId: string | n
     await load(true);
   }, [api, clientId, projectId, load]);
 
-  return { items: timeline?.items ?? null, discoverySummaries: timeline?.discoverySummaries, requests, setRequests, error, load, send };
+  return { items: timeline?.items ?? null, requests, setRequests, error, load, send };
 }
 
 /** Why there is no conversation to show: no portal account yet, a load error, or no shared projects. */
@@ -156,7 +155,7 @@ export function PmClientConversationTab({ api = pmTicketApi, documentsApi = pmTi
   const [contextTicketId, setContextTicketId] = useState<string | null>(focus?.ticketId ?? null);
   const [contextVersion, setContextVersion] = useState(0);
   const [requestReplyFor, setRequestReplyFor] = useState<string | null>(null);
-  const { items, discoverySummaries, requests, setRequests, error, load, send } = usePmProjectConversation(api, projectId, clientId, refreshToken);
+  const { items, requests, setRequests, error, load, send } = usePmProjectConversation(api, projectId, clientId, refreshToken);
   const loadStage = useCallback(() => api.getProjectStage(projectId!, clientId!), [api, projectId, clientId]);
   const afterStageWrite = useCallback(() => { void load(true); }, [load]);
   const stage = useProjectStage(projectId && clientId && typeof api.getProjectStage === 'function' ? loadStage : null, afterStageWrite);
@@ -261,7 +260,6 @@ export function PmClientConversationTab({ api = pmTicketApi, documentsApi = pmTi
         <p className="text-[12px] text-content-muted">Project conversation</p>
       </div>
     </header>}
-    <ProjectDiscoverySummaries summaries={discoverySummaries} />
   </>;
   return <div className="flex h-full min-h-0 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
     {projects && projects.length > 0 && <nav aria-label="Projects" className="shrink-0 border-b border-divider lg:w-52 lg:border-b-0 lg:border-r">

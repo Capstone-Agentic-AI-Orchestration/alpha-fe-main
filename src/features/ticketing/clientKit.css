@@ -550,9 +550,6 @@ span.cx-button { pointer-events: none; }
 /* The stage steps share the title row: title, then stage, then the controls on the right. */
 .cx-reqchat-head.has-stage { grid-template-columns: auto minmax(0, max-content) minmax(0, 1fr) auto; }
 .cx-reqchat-head > .cx-project-head-stage { padding-left: var(--client-space-4); border-left: 1px solid var(--cx-line); }
-.cx-project-brief { display: flex; flex-direction: column; gap: var(--client-space-3); }
-.cx-project-brief h3 { margin: 0 0 var(--client-space-1); color: var(--cx-ink); font-size: var(--client-type-meta); font-weight: var(--client-weight-semibold); }
-.cx-project-brief p { margin: 0; color: var(--cx-muted); font-size: var(--client-type-meta); line-height: var(--client-line-copy); white-space: pre-wrap; overflow-wrap: anywhere; }
 .cx-main-chat-pane { display: flex; min-height: 0; flex: 1; flex-direction: column; }
 .cx-reqrail.is-tabs:has(> .is-docking) { overflow: visible; }
 :is(.cx-main-chat-pane, .cx-railchat).is-docking {

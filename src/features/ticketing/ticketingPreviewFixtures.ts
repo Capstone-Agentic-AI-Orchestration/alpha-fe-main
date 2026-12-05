@@ -1,5 +1,5 @@
 import { createTicketPreview, type PreviewSeedTicket } from './previewModel';
-import { PREVIEW_CONVERSATION_ITEMS, PREVIEW_CONVERSATION_PROJECT, PREVIEW_CONVERSATION_REQUESTS, PREVIEW_DISCOVERY_PROPOSAL, PREVIEW_DISCOVERY_SUMMARIES } from './conversationPreviewFixtures';
+import { PREVIEW_CONVERSATION_ITEMS, PREVIEW_CONVERSATION_PROJECT, PREVIEW_CONVERSATION_REQUESTS, PREVIEW_DISCOVERY_PROPOSAL } from './conversationPreviewFixtures';
 import { previewDelay, withPreviewLatency } from './previewLatency';
 import type { TicketDocumentsReadApi } from './ticketDocuments';
 import { PREVIEW_SLA_DEFAULTS, previewStage, previewStageEvents, previewStageSummary } from './stagePreviewFixtures';
@@ -219,7 +219,7 @@ const localMethods: Partial<typeof pmTicketApi> = {
     return [{ ...PREVIEW_CONVERSATION_PROJECT, openRequests: 2, lastActivityAt: '2026-10-06T08:40:00+08:00' }];
   },
   async getProjectConversation() { return { items: [...PREVIEW_CONVERSATION_ITEMS, ...previewStageEvents()],
-    clientId: 'preview-northstar', discoverySummaries: PREVIEW_DISCOVERY_SUMMARIES }; },
+    clientId: 'preview-northstar' }; },
   async getProjectStage(_projectId: string, clientId: string) { return previewStageSummary('pm', clientId); },
   async setStage(_projectId: string, _clientId: string, input: { stage: SettableStage; revisionsUsed?: number; sla?: SlaTerms }) {
     return previewStage.setStage(input);

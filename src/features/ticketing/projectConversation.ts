@@ -20,16 +20,9 @@ export interface ConversationItem {
   stage?: StageEventInfo;
 }
 
-export interface ProjectDiscoverySummary {
-  ticketId: string;
-  title: string;
-  body: string;
-}
-
 export interface ProjectConversationTimeline {
   items: ConversationItem[];
   clientId?: string;
-  discoverySummaries?: ProjectDiscoverySummary[];
 }
 
 export type RequestChecklistStatus = 'open' | 'in_progress' | 'ready_to_check' | 'done' | 'declined' | 'cancelled';
@@ -95,14 +88,7 @@ export function parseConversation(value: unknown): ProjectConversationTimeline {
     return { id: raw.id, kind: raw.kind as ConversationItemKind, author: raw.author, body: raw.body, createdAt: raw.createdAt, request, task,
       ...(stage ? { stage } : {}) };
   });
-  const summaries = value.discoverySummaries;
-  if (summaries !== undefined && !Array.isArray(summaries)) invalid();
-  const discoverySummaries = summaries?.map((row): ProjectDiscoverySummary => {
-    if (!record(row) || !nonEmpty(row.ticketId) || !text(row.title) || !nonEmpty(row.body)) invalid();
-    return { ticketId: row.ticketId, title: row.title, body: row.body };
-  });
-  return { items, ...(nonEmpty(value.clientId) ? { clientId: value.clientId } : {}),
-    ...(discoverySummaries ? { discoverySummaries } : {}) };
+  return { items, ...(nonEmpty(value.clientId) ? { clientId: value.clientId } : {}) };
 }
 
 export function parseConversationRequest(raw: unknown): ConversationRequest {
