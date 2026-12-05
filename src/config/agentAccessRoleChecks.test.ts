@@ -28,7 +28,7 @@ const ALLOWED: Array<[string, string]> = [
   ['src/features/delivery/WorkspaceOverview.tsx', "role === 'dev' ? 'Assigned tasks'"],
   ['src/features/delivery/DocumentsView.tsx', "{role !== 'dev' && ("],
   // UAT promotion lists every internal role; the developer roster lists members, not the viewer.
-  ['src/features/projects/repository/ProjectRepositoryView.tsx', "canPromoteUat={role === 'dev' || role === 'pm' || role === 'admin'}"],
+  ['src/features/projects/repository/ProjectRepositoryView.tsx', "const canPromoteUat = canPromote || role === 'dev'"],
   ['src/features/settings/WorkspaceAccessPanel.tsx', "member.role === 'dev' && member.status === 'active'"],
 ];
 

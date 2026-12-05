@@ -16,6 +16,7 @@ import { RepoLogsTab } from './RepoLogsTab';
 import { RepoEnvEditor } from './RepoEnvEditor';
 import { RepoPullsList } from './RepoPullsList';
 import { ProjectActionsView } from './ProjectActionsView';
+import { ProjectPromotion } from './ProjectPromotion';
 import { defaultBranch } from './repoFormat';
 import { REPO_TABS, resolveRepoTab, tabForKey, type RepoTab } from './repoTabs';
 import { SectionError, SectionLoading } from './SectionState';
@@ -74,6 +75,14 @@ export const ProjectRepositoryView: React.FC<ProjectRepositoryViewProps> = ({
   }, [initialRepository, requestedRepository, onInitialRepositoryApplied, setStoredTab]);
   const [repositoryOpened, setRepositoryOpened] = useState(repoSection);
   const [cloneOpen, setCloneOpen] = useState(false);
+  // Promotion lives on the Pull requests tab; a promotion reloads the pull request list below it.
+  const [pullsVersion, setPullsVersion] = useState(0);
+  const canPromote = role === 'pm' || role === 'admin';
+  const canPromoteUat = canPromote || role === 'dev';
+  const promotion = role !== 'client' && repositories.length > 0
+    ? <ProjectPromotion projectId={projectId} repositories={repositories} canPromote={canPromote} canPromoteUat={canPromoteUat}
+      onPromoted={() => setPullsVersion(version => version + 1)} />
+    : null;
   // Clients never get code; everyone else may clone onto their own computer in the desktop app.
   const canClone = role !== 'client' && repositories.length > 0 && canCloneToComputer();
   useEffect(() => {
@@ -163,7 +172,7 @@ export const ProjectRepositoryView: React.FC<ProjectRepositoryViewProps> = ({
         hidden={tab !== 'runs'} className={tab === 'runs' ? 'min-h-0 flex-1 overflow-y-auto p-4 sm:p-5 select-text' : 'hidden'}>
         <ProjectActionsView key={`${activeWorkspaceId}|${identity?.login}|${projectId}`} projectId={projectId} repositories={repositories}
           repository={actionsRepo && repositories.includes(actionsRepo) ? actionsRepo : null} active={tab === 'runs' && isActiveTab}
-          canPromote={role === 'pm' || role === 'admin'} canPromoteUat={role === 'dev' || role === 'pm' || role === 'admin'} />
+          onOpenPromotion={() => setStoredTab('pulls')} />
       </div>}
 
       {repoSection && (!repo || repositoryPending) && (
@@ -198,6 +207,8 @@ export const ProjectRepositoryView: React.FC<ProjectRepositoryViewProps> = ({
             canSetUpHosting={can('manage_deployments')}
             canManagePreviewEnv={can('manage_preview_env')}
             canManageDomains={role === 'pm' || role === 'admin'}
+            promotion={promotion}
+            pullsVersion={pullsVersion}
           />
         </div>
       )}
@@ -214,7 +225,11 @@ const RepoPanel: React.FC<{
   canManagePreviewEnv: boolean;
   /** A client's own domain on production is a release decision, like promotion: a PM's or an admin's. */
   canManageDomains: boolean;
-}> = ({ projectId, repo, tab, idBase, canSetUpHosting, canManagePreviewEnv, canManageDomains }) => {
+  /** Branch promotion for every repository, shown above the pull requests. */
+  promotion: React.ReactNode;
+  /** Bumped by a promotion, so the pull request list shows what it opened. */
+  pullsVersion: number;
+}> = ({ projectId, repo, tab, idBase, canSetUpHosting, canManagePreviewEnv, canManageDomains, promotion, pullsVersion }) => {
   const { projects } = useApp();
   // A monorepo hosts its frontend and backend separately; logs and variables are per app.
   const apps = useMemo(
@@ -229,7 +244,7 @@ const RepoPanel: React.FC<{
     () => apiService.getRepoBranches(projectId, repo), `${projectId}|${repo}|branches`
   );
   const pulls = useRepoResource<{ pullRequests: RepoPullRequest[] }>(
-    () => apiService.getRepoPulls(projectId, repo, 'open'), `${projectId}|${repo}|pulls`
+    () => apiService.getRepoPulls(projectId, repo, 'open'), `${projectId}|${repo}|pulls|${pullsVersion}`
   );
   const branchList = useMemo(() => branches.data?.branches ?? [], [branches.data]);
   const branchNames = useMemo(() => branchList.map(b => b.name), [branchList]);
@@ -254,7 +269,7 @@ const RepoPanel: React.FC<{
         {branch && <RepoFileBrowser key={branch} projectId={projectId} repo={repo} branch={branch} />}
       </BranchGate>
     ),
-    pulls: () => <RepoPullsList repo={repo} pulls={pulls} />,
+    pulls: () => <>{promotion}<RepoPullsList repo={repo} pulls={pulls} /></>,
     logs: () => (
       <>
         {appSwitch('logs')}

@@ -554,6 +554,12 @@ export type PublishResult = (
   | { status: 'nothing_to_promote' }
 ) & { enforcement: ReleaseEnforcement };
 
+/** Whether the commit now on uat may go to production: the client approved it, or no client can see the project. */
+export type ProductionReadiness =
+  | { state: 'approved'; repository: string; sha: string; round: number; submittedAt: string }
+  | { state: 'no_client'; repository: string; sha: string; reason: string }
+  | { state: 'not_approved'; repository: string; sha: string; reason: string };
+
 /** What removing a repository's hosting did, one readable line per platform resource. */
 export interface HostingTeardown {
   repo: string;
