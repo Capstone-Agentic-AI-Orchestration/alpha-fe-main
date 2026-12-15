@@ -9,8 +9,9 @@ import modes from './modes.json';
 import mist from './palettes/mist.json';
 
 describe('theme model',()=>{
-  it('provides the nine reviewed palettes, default violet, genuinely light blue Mist and dark-only Ash',()=>{
-    expect(THEMES).toHaveLength(9);
+  it('provides the ten reviewed palettes, including Gold',()=>{
+    expect(THEMES).toHaveLength(10);
+    expect(getTheme('gold')).toMatchObject({mode:'light',colors:{action:'#FFB800',onAction:'#141414'}});
     expect(getTheme(DEFAULT_THEME_ID).colors.canvas).toBe('#09090B');
     expect(getTheme('mist')).toMatchObject({mode:'light',colors:{canvas:'#E8F1FD',accent:'#2563EB',secondary:'#A63F22'}});
     expect(getTheme('ash')).toMatchObject({mode:'dark',colors:{accent:'#E5484D',secondary:'#B4B4BE'}});

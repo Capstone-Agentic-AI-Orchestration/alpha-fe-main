@@ -10,6 +10,7 @@
     "sand": "palettes/sand.json",
     "graphite": "palettes/graphite.json",
     "mist": "palettes/mist.json",
-    "ash": "palettes/ash.json"
+    "ash": "palettes/ash.json",
+    "gold": "palettes/gold.json"
   }
 }

@@ -122,7 +122,7 @@ export function SidebarFrame({
       style={floating ? { width } : undefined}
       // The page panel's left line is the sidebar's edge; only a floating sidebar draws its own.
       // No border unless floating, so the 56px rail's logo and icons sit exactly on its center line.
-      className={'sidebar-flyout app-no-drag absolute inset-y-0 left-0 flex h-full flex-col bg-shell font-sans text-sm text-content-secondary '
+      className={'theme-navigation sidebar-flyout app-no-drag absolute inset-y-0 left-0 flex h-full flex-col bg-shell font-sans text-sm text-content-secondary '
         + (floating ? 'border-r border-divider shadow-[14px_0_36px_-28px_rgb(var(--ui-overlay)/0.9)] ' : 'w-full shadow-none ') + asideClassName}
     >
       {children({ compact, expanded, closeIfFloating: () => { if (floating) collapse(); } })}

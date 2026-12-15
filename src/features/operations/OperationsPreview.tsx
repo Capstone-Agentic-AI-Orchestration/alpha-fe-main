@@ -1,3 +1,4 @@
+import { PreviewAppearanceSelect } from '@/shared/theme/view/PreviewAppearanceSelect';
 import { useMemo, useState } from 'react';
 import { FlaskConical } from 'lucide-react';
 import alphaMarkUrl from '@/assets/alpha-mark.png';
@@ -100,7 +101,7 @@ export default function OperationsPreview() {
   const select = 'h-8 w-full rounded-md border border-divider bg-canvas px-2 text-xs text-content';
   return <OperationsApiContext.Provider value={api}>
     <div className="flex h-dvh w-full overflow-hidden bg-background font-sans text-sm text-content">
-      <aside aria-label="Admin navigation (preview)" className="hidden h-full w-60 md:flex shrink-0 flex-col border-r border-divider bg-shell px-3 py-3 text-content-secondary">
+      <aside aria-label="Admin navigation (preview)" className="theme-navigation hidden h-full w-60 md:flex shrink-0 flex-col border-r border-divider bg-shell px-3 py-3 text-content-secondary">
         <div className="flex items-center gap-2.5 px-2 py-1.5">
           <span className="flex h-8 w-8 items-center justify-center rounded-md bg-surface-raised ring-1 ring-inset ring-content/[0.08]"><img src={alphaMarkUrl} alt="" className="h-7 w-6 object-contain" /></span>
           <span className="truncate text-sm font-semibold text-content">Alpha · Admin</span>
@@ -127,6 +128,7 @@ export default function OperationsPreview() {
         </div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex justify-end border-b border-divider bg-surface px-4 py-2"><PreviewAppearanceSelect /></div>
         <label className="flex items-center gap-2 border-b border-divider bg-shell px-4 py-2 text-[11px] text-content-muted md:hidden">Preview view
           <select className={select} value={panel} onChange={event => setPanel(event.target.value as OperationsView)}>
             {OPERATIONS_VIEWS.map(view => <option key={view.id} value={view.id}>{view.label}</option>)}

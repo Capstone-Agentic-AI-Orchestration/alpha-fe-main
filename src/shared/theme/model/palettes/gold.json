@@ -1,0 +1,28 @@
+{
+  "id": "gold",
+  "name": "Gold",
+  "description": "White \u00b7 black and gold",
+  "mode": "light",
+  "colors": {
+    "canvas": "#EDEDEB",
+    "shell": "#E7E7E4",
+    "surface": "#FFFFFF",
+    "raised": "#E5E5E2",
+    "high": "#F5F3EC",
+    "well": "#F8F8F6",
+    "textPrimary": "#141414",
+    "textSecondary": "#333333",
+    "textMuted": "#595959",
+    "accent": "#805500",
+    "secondary": "#765400",
+    "action": "#FFB800",
+    "actionHover": "#E6A500",
+    "link": "#5C4100",
+    "linkHover": "#453100",
+    "focus": "#896100",
+    "divider": "#D1D0CA",
+    "control": "#818078",
+    "sceneIdle": "#77736A",
+    "onAction": "#141414"
+  }
+}

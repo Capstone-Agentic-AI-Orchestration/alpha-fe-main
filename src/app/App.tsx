@@ -348,7 +348,7 @@ export const App: React.FC = () => {
             between the window's top edge and the page panel's line at 44px; the
             sidebar's workspace switcher uses the same row. Pixel units on
             purpose: the root font is 15px, so rem-based sizes would drift. */}
-        <div className={`pointer-events-none absolute inset-x-0 top-0 z-30 pt-[6px] pl-5 ${nativeWindowControls ? 'pr-[9.5rem]' : 'pr-5'}`}>
+        <div className={`theme-navigation pointer-events-none absolute inset-x-0 top-0 z-30 h-[44px] bg-shell pt-[6px] pl-5 ${nativeWindowControls ? 'pr-[9.5rem]' : 'pr-5'}`}>
           <WorkspaceToolbar draggable={nativeWindowControls} actions={<>{isDesktop && <RunningIndicator />}
             {activeView && resolveView(activeView) === 'clients' && <button type="button" title="Refresh clients" aria-label="Refresh clients"
               onClick={() => window.dispatchEvent(new CustomEvent(PM_CLIENTS_REFRESH_EVENT, { detail: { tabId: activeTabId } }))}

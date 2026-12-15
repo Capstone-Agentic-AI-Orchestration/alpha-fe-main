@@ -64,6 +64,13 @@
       "canvas": "#1C1C1F",
       "shell": "#212124",
       "symbol": "#D0D0D6"
+    },
+    "gold": {
+      "id": "gold",
+      "mode": "light",
+      "canvas": "#EDEDEB",
+      "shell": "#171717",
+      "symbol": "#E0E0E0"
     }
   }
 }
