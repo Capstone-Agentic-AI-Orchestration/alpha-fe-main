@@ -1,6 +1,6 @@
 # Appearance: MVVM and shared tokens
 
-Alpha Violet is the default. The nine approved themes are Violet, Slate Blue, Forest, Ember, Pearl, Sand, Graphite, light-blue Mist and dark-only Ash (charcoal, crimson and silver). Every theme has two accents: `accent` (primary: actions, links, focus, selection) and `secondary` (tags, outline buttons, parent and project bars, charts). Neither carries status meaning. Appearance is personal to the current browser profile or desktop profile, applies across chats/workspaces, and does not alter session memory, permissions, agent configuration or preview websites.
+Alpha Violet is the default. The catalog includes Violet, Slate Blue, Forest, Ember, Pearl, Sand, Graphite, Mist, Ash and Gold. Gold uses white surfaces, charcoal navigation and yellow actions. Its navigation palette also supplies the colors for the native title bar. Every theme has two accents: `accent` (primary: actions, links, focus, selection) and `secondary` (tags, outline buttons, parent and project bars, charts). Neither carries status meaning. Appearance is personal to the current browser profile or desktop profile, applies across chats/workspaces, and does not alter session memory, permissions, agent configuration or preview websites.
 
 ## Where to change what
 
@@ -38,7 +38,7 @@ Run `npm run theme:generate` after editing palette data. It validates role compl
 
 `model/legacy-color-baseline.json` records existing intentional content/identity/public-branding colors and retained legacy exceptions. This is a text-based ratchet, not a CSS parser or an accessibility audit. Decreasing existing usage passes; new literals require semantic roles or an explicit reviewed baseline change. Do not automatically regenerate the baseline to silence failures. The generator/model owns its intentional color calculations separately.
 
-The manifest discovers each palette through Vite glob imports; adding a palette and its manifest entry automatically adds the picker choice. Required fields and contrast checks still apply. The existing nine-choice acceptance test must be updated deliberately when approving another theme.
+The manifest discovers each palette through Vite glob imports; adding a palette and its manifest entry automatically adds the picker choice. Required fields and contrast checks still apply. The existing choice-count acceptance test must be updated deliberately when approving another theme.
 
 Vite inlines the generated classic startup script in the head before styles/React. It validates preferences, leaves public branded entries at their intended default, and restores appearance for internal/client workspace routes. ThemeProvider stays mounted across entry changes; body portals inherit the document root. No page reload, scene remount, camera reset or execution restart is used to change appearance.
 

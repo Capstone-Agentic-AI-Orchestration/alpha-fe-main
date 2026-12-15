@@ -37,7 +37,7 @@ export function ClientTopBar({ page, onNavigate, actions, account }: {
   actions: ReactNode;
   account: ReactNode;
 }) {
-  return <header className="cx-topbar">
+  return <header className="cx-topbar theme-navigation">
     <Brand />
     <PageLinks page={page} onNavigate={onNavigate} />
     <div className="cx-topbar-actions">{actions}{account}</div>

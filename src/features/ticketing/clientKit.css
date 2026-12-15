@@ -3,7 +3,7 @@
  * and spacing (clientDesignTokens.css). Nothing on a client page is smaller than 12px.
  */
 /* .cx-scope carries the same values into pop-ups that render outside the page shell. */
-.cx-shell, .cx-scope {
+.cx-shell, .cx-scope, .cx-topbar {
   --cx-surface: rgb(var(--ui-surface));
   --cx-raised: rgb(var(--ui-raised));
   --cx-line: rgb(var(--ui-divider));
@@ -55,6 +55,7 @@
   border-bottom: 1px solid color-mix(in srgb, var(--cx-line) 70%, transparent); background: rgb(var(--ui-canvas)); }
 .cx-brand { display: flex; flex: none; align-items: center; }
 .cx-brand img { width: 132px; height: 44px; object-fit: contain; }
+html[data-theme="gold"] .cx-brand img { filter: none; }
 .cx-nav { display: flex; min-width: 0; align-items: center; gap: var(--client-space-1); }
 .cx-nav button { position: relative; display: inline-flex; min-height: 36px; align-items: center; gap: var(--client-space-2); padding: 0 var(--client-space-3); border: 0; border-radius: var(--client-radius-control); background: none; color: var(--cx-muted); font-size: var(--client-type-caption); font-weight: var(--client-weight-medium); cursor: pointer; }
 .cx-nav button:hover { background: var(--cx-raised); color: var(--cx-ink); }
@@ -510,6 +511,7 @@ span.cx-button { pointer-events: none; }
 .cx-workspace { display: flex; min-width: 0; min-height: 0; flex: 1 1 auto; flex-direction: column; }
 .cx-workspace > .cx-main { width: 100%; }
 .cx-main { scrollbar-gutter: stable; }
+html[data-theme="gold"] .cx-brand img { filter: none; }
 .cx-nav { display: flex; min-width: 0; align-items: center; gap: 4px; }
 .cx-nav-item { min-height: 38px; gap: 7px; padding-inline: 11px; color: var(--cx-muted); font-size: 12.5px; }
 .cx-nav-item.is-current { background: var(--cx-accent-soft); color: var(--cx-ink); }

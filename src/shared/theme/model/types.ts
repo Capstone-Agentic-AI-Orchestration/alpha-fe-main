@@ -8,7 +8,7 @@ export interface ThemeDefinition {
   name: string;
   description: string;
   mode: ThemeMode;
-  colors: Record<ThemeColorRole, string>;
+  colors: Record<ThemeColorRole, string> & { onAction?: string };
 }
 export interface ScenePalette {
   background: string; hub: string; hubEmissive: string; idle: string; orbit: string; ring: string;

@@ -1,3 +1,4 @@
+import { PreviewAppearanceSelect } from '@/shared/theme/view/PreviewAppearanceSelect';
 import { useMemo, useState } from 'react';
 import { ChevronDown, Edit3, FlaskConical, HelpCircle, Pin, PinOff, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
 import alphaMarkUrl from '@/assets/alpha-mark.png';
@@ -38,7 +39,7 @@ function AlphaPmPreviewShell({ onViewAsClient, onReset }: { onViewAsClient: () =
         onFocusCapture={() => setFocused(true)} onBlurCapture={event => {
           if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false);
         }}
-        className={`absolute inset-y-0 left-0 flex h-full flex-col border-r border-divider bg-shell/95 text-content-secondary backdrop-blur-xl transition-[width] duration-200 ${expanded ? 'w-64 shadow-[14px_0_36px_-28px_rgb(var(--ui-overlay)/0.9)]' : 'w-[4.5rem]'}`}>
+        className={`theme-navigation absolute inset-y-0 left-0 flex h-full flex-col border-r border-divider bg-shell/95 text-content-secondary backdrop-blur-xl transition-[width] duration-200 ${expanded ? 'w-64 shadow-[14px_0_36px_-28px_rgb(var(--ui-overlay)/0.9)]' : 'w-[4.5rem]'}`}>
         <div className={`space-y-3 pb-3 pt-3 ${expanded ? 'px-3' : 'px-2'}`}>
           <div className={`flex items-center ${expanded ? 'gap-1' : 'flex-col gap-1'}`}>
             <div className={`flex min-w-0 items-center rounded-lg py-1.5 ${expanded ? 'flex-1 gap-2.5 px-2' : 'h-9 w-9 justify-center'}`} title="Alpha · demo workspace">
@@ -105,6 +106,7 @@ function AlphaPmPreviewShell({ onViewAsClient, onReset }: { onViewAsClient: () =
           <button type="button" disabled title="Opening other Alpha pages is outside this preview" aria-label="Open new tab" className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl text-content-muted"><Plus className="h-4 w-4" /></button>
           <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
             <span className="hidden items-center gap-1 text-[10px] text-status-warning lg:flex"><FlaskConical className="h-3 w-3" />Local preview · sample data only</span>
+            <PreviewAppearanceSelect />
             <button type="button" onClick={onViewAsClient} className="rounded-lg border border-divider px-2.5 py-1.5 text-[10px] text-content-secondary transition-colors hover:bg-surface-high">View as Client</button>
             <button type="button" onClick={onReset} className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-[10px] text-content-muted transition-colors hover:bg-surface-high hover:text-content"><Trash2 className="h-3 w-3" />Reset preview</button>
           </div>
@@ -144,7 +146,7 @@ export default function TicketingPreview({ initialRole }: { initialRole: Preview
   return <div className="ticketing-client-preview bg-canvas">
     <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-status-warning-border bg-status-warning-subtle px-4 py-2 text-[11px] text-status-warning">
       <p className="flex items-center gap-2"><FlaskConical size={13} />Local UI inspection · fictional records, no real account or server writes</p>
-      <div className="flex gap-3"><button type="button" onClick={() => setRole('pm')} className="text-link hover:text-content">Project Manager</button><a href="/#/request" className="text-content-secondary hover:text-content">Inquiry form</a><a href="/#/client" className="text-content-secondary hover:text-content">Client access</a></div>
+      <div className="flex flex-wrap items-center gap-3"><PreviewAppearanceSelect /><button type="button" onClick={() => setRole('pm')} className="text-link hover:text-content">Project Manager</button><a href="/#/request" className="text-content-secondary hover:text-content">Inquiry form</a><a href="/#/client" className="text-content-secondary hover:text-content">Client access</a></div>
     </div>
     <ClientPortal api={clientPreviewApi} inspectionOnly communicationEnabled stageActionsInInspection />
   </div>;
